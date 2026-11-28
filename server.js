@@ -17042,7 +17042,8 @@ app.post('/api/capas/discord', (req, res) => {
         // sombra oscura y puntos azules de "max change" de cada strike (para dibujarlo igual que GexBot)
         sombras: Array.isArray(gb.sombras) ? gb.sombras.slice(0, 80).map((x) => [num(x[0]), num(x[1])]).filter((x) => x[0] !== null && x[1] !== null) : [],
         puntos: Array.isArray(gb.puntos) ? gb.puntos.slice(0, 80).map((x) => [num(x[0]), (Array.isArray(x[1]) ? x[1] : []).slice(0, 8)
-          .map((q) => [num(q[0]), Array.isArray(q[1]) ? q[1].slice(0, 3).map((c) => Math.max(0, Math.min(255, +c || 0))) : [80, 140, 220]]).filter((q) => q[0] !== null)]).filter((x) => x[0] !== null) : [] },
+          // 28-nov: 3.er elemento = ventana del punto (1/5/10/15/30 min) que deduce el lector por el color de la leyenda
+          .map((q) => [num(q[0]), Array.isArray(q[1]) ? q[1].slice(0, 3).map((c) => Math.max(0, Math.min(255, +c || 0))) : [80, 140, 220], [1, 5, 10, 15, 30].includes(q[2]) ? q[2] : null]).filter((q) => q[0] !== null)]).filter((x) => x[0] !== null) : [] },
       gexbot_state: st.freno_gamma == null && st.acelerador_gamma == null ? null : { freno: num(st.freno_gamma), acelerador: num(st.acelerador_gamma),
         // histograma de State: [strike, largo cian (long gamma, derecha), largo violeta (short gamma, izquierda, negativo)]
         barras: Array.isArray(st.barras) ? st.barras.slice(0, 80).map((x) => [num(x[0]), num(x[1]) || 0, num(x[2]) || 0]).filter((x) => x[0] !== null) : [],
@@ -17169,6 +17170,14 @@ app.post('/api/capturas/subir', (req, res) => {
     fs.writeFileSync(path.join(dir, archivo), buf);
     res.json({ ok: true, bytes: buf.length });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+// borra UNA captura subida (para corregir un nombre mal puesto); pasa por la puerta de escritura
+app.post('/api/capturas/borrar', (req, res) => {
+  const { fecha, archivo } = req.body || {};
+  if (!fechaValida(fecha) || !archivoCapturaOk(archivo)) return res.status(400).json({ ok: false, error: 'fecha y archivo requeridos' });
+  const f = path.join(CAPTURAS_DIR, fecha, archivo);
+  if (!fs.existsSync(f)) return res.json({ ok: true, borrado: false });
+  fs.unlinkSync(f); res.json({ ok: true, borrado: true });
 });
 app.get('/api/capturas', (req, res) => {
   try {

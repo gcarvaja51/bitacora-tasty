@@ -448,7 +448,7 @@ function normGB(r) {
   const dom = [];
   for (const x of [...perfil].sort((a, b) => Math.abs(b[1]) + Math.abs(b[2]) - Math.abs(a[1]) - Math.abs(a[2]))) { if (dom.length === 2) break; if (dom.every((k) => Math.abs(k - x[0]) >= 10)) dom.push(x[0]); }
   return { fuente: 'GexBot', at: r.at.slice(0, 16), spot: r.spx, flip: g.flip, pos: ok(g.imanPos), neg: ok(g.imanNeg), posOi: ok(g.imanPosOi), negOi: ok(g.imanNegOi),
-    dom, perfil, puntosGB: g.puntos || [], regimen: r.spx && r.spx < g.flip ? 'NEGATIVO' : 'POSITIVO' };
+    dom, perfil, puntosGB: puntosGB(g.puntos), regimen: r.spx && r.spx < g.flip ? 'NEGATIVO' : 'POSITIVO' };
 }
 function gammaPorVela(horas) {
   const out = new Map(), fin = ahoraT(), paso = tf * 60;
@@ -1071,7 +1071,7 @@ function lienzoNiveles() {
   const g = ultimo((x) => (x.gexbot_classic?.barras?.length ? x.gexbot_classic : null)); if (!g) return;
   // Igual que GexBot Classic (control de calidad 20-nov contra la captura): barra brillante centrada en el strike con
   // extremos redondeados, sombra oscura debajo pegada al cero y puntos azules de "max change" con su color original.
-  const barras = g.v.barras, sombras = new Map(g.v.sombras || []), puntos = g.v.puntos || [];
+  const barras = g.v.barras, sombras = new Map(g.v.sombras || []), puntos = puntosGB(g.v.puntos);
   const ancho = W - gM.priceScale('right').width(), altoT = 28;
   const cero = Math.round(ancho * 0.45), maxIzq = cero - 12, maxDer = (ancho - cero) * 0.55;
   const todos = [...barras.map((b) => b[1]), ...[...sombras.values()], ...puntos.flatMap((p) => p[1].map((q) => q[0]))];
@@ -1098,7 +1098,7 @@ function lienzoNiveles() {
     const yc = sBase.priceToCoordinate(k), y5 = sBase.priceToCoordinate(k + 5);
     if (yc == null || y5 == null || yc < 0 || yc > H - altoT) continue;
     const u = Math.max(4, yc - y5), rad = Math.max(1.5, Math.min(4, u * 0.11));
-    for (const [dx, c] of lista) { const xx = cero + (dx < 0 ? -escala(dx) : escala(dx)); ctx.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${solido ? 1 : 0.6})`; ctx.beginPath(); ctx.arc(xx, yc + u * 0.06, rad, 0, Math.PI * 2); ctx.fill(); zona(xx - rad, yc + u * 0.06 - rad, rad * 2, rad * 2, AY.punto('GexBot Classic', k)); }
+    for (const [dx, , ven] of lista) { const xx = cero + (dx < 0 ? -escala(dx) : escala(dx)), r2 = Math.max(3, rad); puntoCambio(ctx, xx, yc + u * 0.06, r2, ven); zona(xx - r2, yc + u * 0.06 - r2, r2 * 2, r2 * 2, AY.puntoGB(k, ven, dx, barras.find((b) => b[0] === k)?.[1])); }
   }
   ctx.strokeStyle = 'rgba(200,200,200,0.22)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(cero + .5, 0); ctx.lineTo(cero + .5, H - altoT); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = 'rgba(255,152,0,.8)'; ctx.font = '11px Inter, system-ui'; ctx.fillText('GexBot Classic ' + g.at.slice(11, 16) + (est.gbc.oi !== false && sombras.size ? '  ·  clara = volumen · oscura = OI' : ''), cero + 6, H - altoT - 6);
@@ -1107,7 +1107,29 @@ function lienzoNiveles() {
 // Izquierda: GEX por strike desde el borde (verde frena · rojo acelera; la barra oscura de abajo es la del OI).
 // Pelotitas: dónde más cambió la gamma hace 1 (blanca), 5 (celeste) y 15 min (gris). Derecha, junto al eje: convexidad
 // (aguamarina = ahí frenarían, resorte · púrpura = ahí acelerarían, tobogán). Fondo violeta en las velas con gamma negativa.
-const GP_MC = { 1: ['#ffffff', '1 min'], 5: ['#38bdf8', '5 min'], 15: ['#94a3b8', '15 min'] };
+const GP_MC = { 1: ['#ffffff', '1 min'], 5: ['#facc15', '5 min'], 10: ['#fb923c', '10 min'], 15: ['#22d3ee', '15 min'], 30: ['#c084fc', '30 min'] };
+// 28-nov (Guillermo: "cuando los punticos estan dentro de la barra, se ven muy tenues"): los puntos de cambio de GexBot
+// se dibujan con un color claro por ventana (no el azul original, que dentro de la barra casi no se ve), más grandes y
+// con borde oscuro. El lector manda la ventana de cada punto (3.er elemento); las lecturas viejas sin ella van en gris.
+// Puntos de una lectura de GexBot con su ventana. Las lecturas guardadas antes del 28-nov no la traen y además tienen
+// puntos falsos (el lector viejo tomaba el verde de la barra y la línea vertical de la hora como puntos): aquí se
+// descarta lo que no es azul, la columna que se repite en casi todos los strikes (la línea de la hora) y la ventana
+// se deduce del color más cercano de la leyenda de GexBot (medida en la captura del 25-nov 13:46).
+const LEYENDA_GB = { 1: [198, 221, 224], 5: [128, 210, 238], 10: [42, 153, 199], 15: [33, 104, 163], 30: [23, 43, 115] };
+function puntosGB(puntos) {
+  if (!Array.isArray(puntos) || !puntos.length) return [];
+  if (puntos.some(([, l]) => l.some((q) => q.length > 2))) return puntos;   // lector nuevo: ya trae la ventana
+  const esAzul = (c) => c && c[2] > 100 && c[2] > c[0] + 20 && c[2] >= c[1] - 25;
+  const cuenta = new Map();
+  for (const [, l] of puntos) for (const dx of new Set(l.map((q) => Math.round(q[0] / 4)))) cuenta.set(dx, (cuenta.get(dx) || 0) + 1);
+  const linea = new Set([...cuenta].filter(([, n]) => puntos.length >= 6 && n >= puntos.length * 0.4).map(([dx]) => dx));
+  const ven = (c) => +Object.entries(LEYENDA_GB).reduce((m, [n, v]) => { const d = v.reduce((a, x, i) => a + (x - c[i]) ** 2, 0); return d < m[1] ? [n, d] : m; }, [null, 1e9])[0];
+  return puntos.map(([k, l]) => [k, l.filter((q) => esAzul(q[1]) && !linea.has(Math.round(q[0] / 4))).map((q) => [q[0], q[1], ven(q[1])])]).filter(([, l]) => l.length);
+}
+function puntoCambio(ctx, x, y, r, ventana) {
+  ctx.fillStyle = GP_MC[ventana]?.[0] || '#9ca3af'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
+}
 function lienzoGammaPropia(ctx, W, H) {
   const g = [...gpPorVela.values()].pop(); if (!est.gp.on || !g) return;
   const gb = g.fuente === 'GexBot';
@@ -1132,18 +1154,22 @@ function lienzoGammaPropia(ctx, W, H) {
       if (est.gp.oi && oi) { const lo = Math.max(2, Math.abs(oi) * px), ho = Math.max(1.5, u * 0.16); ctx.fillStyle = oi < 0 ? 'rgba(127,29,29,.95)' : 'rgba(20,83,45,.95)'; ctx.fillRect(x0, yc + h / 2, lo, ho); zona(x0, yc + h / 2, lo, ho, AY.gpBarra(k, v, oi, g.at, gb)); }
     }
     if (est.gp.puntos && gb) for (const [k, lista] of g.puntosGB || []) {   // puntos de cambio de GexBot con su color original
-      const f = fila(k); if (!f) continue; const r = Math.max(1.8, Math.min(4, f[1] * 0.14));
-      for (const [dx, c] of lista) { const xx = x0 + Math.abs(dx) * px; ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.beginPath(); ctx.arc(xx, f[0], r, 0, Math.PI * 2); ctx.fill(); zona(xx - r, f[0] - r, r * 2, r * 2, AY.punto('GexBot Classic', k)); }
+      const f = fila(k); if (!f) continue; const r = Math.max(3, Math.min(5, f[1] * 0.2));
+      for (const [dx, , ven] of lista) { const xx = x0 + Math.abs(dx) * px; puntoCambio(ctx, xx, f[0], r, ven); zona(xx - r, f[0] - r, r * 2, r * 2, AY.puntoGB(k, ven, dx, g.perfil.find((b) => b[0] === k)?.[1])); }
     }
     if (est.gp.puntos && !gb) for (const n of [15, 5, 1]) {   // la de 1 min queda encima
       const m = g.mc?.[n]; if (!m) continue; const f = fila(m[0]); if (!f) continue;
       const r = Math.max(2.5, Math.min(5, f[1] * 0.22)), xx = x0 + Math.max(r, Math.abs(m[1]) * px);
-      ctx.fillStyle = GP_MC[n][0]; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.arc(xx, f[0], r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      puntoCambio(ctx, xx, f[0], r, n);
       zona(xx - r, f[0] - r, r * 2, r * 2, AY.gpPunto(n, m, g.at));
     }
     ctx.fillStyle = 'rgba(245,197,66,.85)'; ctx.font = '11px Inter, system-ui'; ctx.textAlign = 'left';
     ctx.fillStyle = gb ? 'rgba(255,152,0,.9)' : 'rgba(245,197,66,.85)';
-    ctx.fillText((gb ? 'GexBot Classic (Discord) ' : 'Cálculo propio (GexBot sin dato) ') + g.at.slice(11, 16) + ' · verde frena · rojo acelera', x0 + 2, H - altoT - 6);
+    ctx.fillText((gb ? 'GexBot Classic (Discord) ' : 'Cálculo propio (GexBot sin dato) ') + g.at.slice(11, 16) + ' · verde frena · rojo acelera', x0 + 2, H - altoT - 20);
+    if (est.gp.puntos) {   // leyenda de las pelotitas: hace cuánto estaba ahí la barra
+      let lx = x0 + 2; ctx.fillStyle = '#9a9a9a'; ctx.fillText('puntos = la barra hace', lx, H - altoT - 6); lx += ctx.measureText('puntos = la barra hace ').width;
+      for (const n of gb ? [1, 5, 10, 15, 30] : [1, 5, 15]) { puntoCambio(ctx, lx + 4, H - altoT - 9, 3.5, n); ctx.fillStyle = '#bbb'; ctx.fillText(GP_MC[n][1], lx + 10, H - altoT - 6); lx += 16 + ctx.measureText(GP_MC[n][1]).width; }
+    }
   }
   if (est.gp.conv && g.conv?.length) {
     const maxC = Math.max(0.001, ...g.conv.map((c) => Math.abs(c[1]))), largo = ancho * 0.12;
@@ -1165,6 +1191,11 @@ const fP = (p) => (+p).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const hh = (at) => (at ? String(at).slice(11, 16) : '');
 const caja = (titulo, color, cuerpo, pie) => `<b class="t" style="color:${color}">${titulo}</b>${cuerpo}${pie ? `<br><span class="g">${pie}</span>` : ''}`;
 const AY = {
+  puntoGB: (k, ven, dx, barra) => caja('GexBot · punto de cambio' + (ven ? ` · hace ${ven} min` : ''), GP_MC[ven]?.[0] === '#ffffff' ? '#e5e5e5' : (GP_MC[ven]?.[0] || '#9ca3af'),
+    `Strike <span class="v">${fP(k)}</span><br>` + (ven ? `Hasta aquí llegaba la barra <b>hace ${ven} min</b>. ` : 'Hasta aquí llegaba la barra hace un rato (lectura vieja: sin la ventana). ')
+      + (barra != null && dx != null ? (Math.abs(dx) < Math.abs(barra) - 3 ? 'El punto queda <b>dentro</b> de la barra: la gamma de este strike <b>creció</b> desde entonces (el nivel se fortalece).'
+        : Math.abs(dx) > Math.abs(barra) + 3 ? 'El punto queda <b>fuera</b> de la barra: la gamma de este strike <b>se achicó</b> desde entonces (el nivel pierde fuerza).' : 'Pegado al final de la barra: casi no cambió.') : ''),
+    'Blanco 1 min · amarillo 5 · naranja 10 · celeste 15 · violeta 30. Colores propios para que se vean (GexBot los pinta en tonos de azul).'),
   gpBarra: (k, v, oi, at, gb) => caja(gb ? 'GexBot Classic (Discord) · gamma del strike' : 'Cálculo propio · GEX del strike', v < 0 ? '#ef4444' : '#22c55e',
     `Strike <span class="v">${fP(k)}</span> · ` + (gb ? `volumen <b>${v > 0 ? 'positiva' : v < 0 ? 'negativa' : '—'}</b> · OI <b>${oi > 0 ? 'positiva' : oi < 0 ? 'negativa' : '—'}</b> (largo en la escala de GexBot)<br>`
       : `volumen <b>${(v > 0 ? '+' : '') + (+v).toFixed(2)}B</b> · OI <b>${(oi > 0 ? '+' : '') + (+oi).toFixed(2)}B</b><br>`) + (v < 0
