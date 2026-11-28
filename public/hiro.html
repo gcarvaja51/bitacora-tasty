@@ -152,7 +152,7 @@
 <footer>
   <span class="punto" id="punto"></span><span id="estado">cargando…</span> · <span id="estadoCapas"></span><br>
   Cada capa se prende o apaga por separado (▾ para elegir qué elementos mostrar); la página recuerda tu combinación. Eje vertical = precio del SPX
-  para todo lo que es un nivel o un strike; la franja HIRO comparte el eje de tiempo. Estilo de línea = fuente: sólida Sigma · raya GexBot · punteada Bola 8 · filas de puntos = capa Gamma (un punto por vela: se ve cuánto lleva quieto cada nivel; dato de GexBot del Discord y, si falta más de 10 min, cálculo propio).
+  para todo lo que es un nivel o un strike; la franja HIRO comparte el eje de tiempo. Estilo de línea = fuente: sólida Sigma · raya GexBot · punteada Bola 8 · filas de puntos = capa Gamma (un punto por vela: fuerte si el nivel lleva 3 velas quieto, tenue si es un salto suelto — "confía en el nivel que lleva más tiempo quieto"; dato de GexBot del Discord y, si falta más de 10 min, cálculo propio).
   Prueba en sombra: no es una recomendación de inversión.
 </footer>
 <script>
@@ -253,7 +253,11 @@ const L = {
 };
 // Gamma propia (28-nov): cada nivel es una fila de puntos, uno por vela, como GAMMAlito: se ve cuánto lleva quieto
 const pts = (color, radio) => gM.addLineSeries({ color, lineWidth: 1, lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: radio, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: autoscale });
-Object.assign(L, { gpDom1: pts('#f5c542', 2.6), gpDom2: pts('rgba(245,197,66,.6)', 1.6), gpFlip: pts('#d4d4d4', 1.4), gpPos: pts('#22c55e', 1.6), gpNeg: pts('#ef4444', 1.6) });
+Object.assign(L, { gpDom1: pts('#f5c542', 2.6), gpDom2: pts('rgba(245,197,66,.6)', 1.6), gpFlip: pts('#d4d4d4', 1.8), gpPos: pts('#22c55e', 1.8), gpNeg: pts('#ef4444', 1.8) });
+// 28-nov (regla de GAMMAlito: "confía más en el nivel que lleva más tiempo quieto"): el punto que repite el nivel de las
+// velas anteriores va fuerte (serie de arriba); un salto suelto va tenue y chico en su gemela, sin etiqueta en el eje.
+const GP_QUIETO = 3, GP_TOL = 5;   // quieto = 3 lecturas seguidas (no velas) dentro de ±5 pts
+const LX = { gpDom1: pts('rgba(245,197,66,.28)', 1.2), gpFlip: pts('rgba(212,212,212,.25)', 1), gpPos: pts('rgba(34,197,94,.28)', 1), gpNeg: pts('rgba(239,68,68,.28)', 1) };
 const ETQ = { gpDom1: 'Dominante', gpDom2: 'Dominante 2', gpFlip: 'Flip propio', gpPos: 'Mayor +', gpNeg: 'Mayor −', gbFlip: 'Gamma Flip GB', gbPos: 'Imán + GB', gbNeg: 'Imán − GB', gbPosOi: 'Imán + GB OI', gbNegOi: 'Imán − GB OI',
   freno: 'Freno gamma', acel: 'Acelerador gamma', sgCall: 'Call Wall', sgPut: 'Put Wall', sgFlip: 'Gamma Flip', sgMvs: 'Key Gamma', sgMp: 'Max Pain' };
 // Series de las medias móviles (8 casillas configurables)
@@ -409,6 +413,7 @@ const ahoraT = () => { if (corte != null) return ts(fecha, balde(hmDe(corte))); 
   return t; };
 const ultimo = (f) => { for (let i = capas.length - 1; i >= 0; i--) { const v = f(capas[i]); if (v != null) return { v, at: capas[i].at }; } return null; };
 
+let gpQuietud = {};   // por nivel: último valor, minutos que lleva quieto y último tramo estable (regla de GAMMAlito)
 let gpPorVela = new Map();   // capa Gamma: tiempo de la vela → lectura unificada (GexBot o propia), ver gammaPorVela
 const GB_FRESCO = 10 * 60, GP_FRESCO = 3 * 60;   // segundos: GexBot vale 10 min (la captura rota escenarios); la propia, 3 (es por minuto)
 // Lectura de GexBot Classic (capa de Discord) llevada a la forma de la capa Gamma. Mismo filtro que las líneas GB: niveles
@@ -520,10 +525,23 @@ function redibujar() {
   gpPorVela = gammaPorVela(horas);
   { const u = [...gpPorVela.values()].pop(), gb = u?.fuente === 'GexBot';
     Object.assign(ETQ, { gpFlip: gb ? 'Gamma Flip GB' : 'Flip propio', gpPos: gb ? 'Imán + GB' : 'Imán + propio', gpNeg: gb ? 'Imán − GB' : 'Imán − propio' }); }
-  const gpSerie = (serie, on, f) => { const datos = []; if (est.gp.on && on) for (const [time, x] of gpPorVela) { const v = f(x); if (v > 1000) datos.push({ time, value: v }); } serie.setData(datos); serie.applyOptions({ visible: datos.length > 0 }); };
-  gpSerie(L.gpDom1, est.gp.dom, (x) => x.dom?.[0]); gpSerie(L.gpDom2, est.gp.dom, (x) => x.dom?.[1]);
-  gpSerie(L.gpFlip, est.gp.flip, (x) => x.flip);
-  gpSerie(L.gpPos, est.gp.mayores, (x) => x.pos); gpSerie(L.gpNeg, est.gp.mayores, (x) => x.neg);
+  gpQuietud = {};
+  const gpSerie = (clave, on, f) => {
+    const fuerte = [], tenue = [], serie = L[clave], gemela = LX[clave]; let racha = 0, prev = null, desde = null, estable = null, ultAt = null;
+    if (est.gp.on && on) for (const [time, x] of gpPorVela) {
+      const v = f(x); if (!(v > 1000)) { racha = 0; prev = null; ultAt = null; continue; }
+      // la quietud se cuenta por LECTURAS, no por velas: una misma lectura de GexBot repetida en varias velas no es "quieta"
+      if (x.at !== ultAt) { if (prev != null && Math.abs(v - prev) <= GP_TOL) racha++; else { racha = 1; desde = time; } prev = v; ultAt = x.at; }
+      if (!gemela || racha >= GP_QUIETO) { fuerte.push({ time, value: v }); if (racha >= GP_QUIETO) estable = { v, desde, hasta: time }; } else tenue.push({ time, value: v });
+    }
+    serie.setData(fuerte); serie.applyOptions({ visible: fuerte.length > 0 });
+    if (gemela) { gemela.setData(tenue); gemela.applyOptions({ visible: tenue.length > 0 }); }
+    const u = [...gpPorVela.values()].pop(), vu = u ? f(u) : null;
+    gpQuietud[clave] = { ultimo: vu, quieto: racha >= GP_QUIETO, minQuieto: estable && racha >= GP_QUIETO ? Math.round((estable.hasta - estable.desde) / 60) + tf : 0, estable };
+  };
+  gpSerie('gpDom1', est.gp.dom, (x) => x.dom?.[0]); gpSerie('gpDom2', est.gp.dom, (x) => x.dom?.[1]);
+  gpSerie('gpFlip', est.gp.flip, (x) => x.flip);
+  gpSerie('gpPos', est.gp.mayores, (x) => x.pos); gpSerie('gpNeg', est.gp.mayores, (x) => x.neg);
   const hoyNY = new Date().toLocaleString('en-CA', { timeZone: 'America/New_York' }).slice(0, 10);
   if (est.sigma.on && muros && !murosTodo.length && corte == null && fecha === hoyNY) {
     if (est.sigma.callWall) add(muros.callWall, 'Call Wall', '#2e8b57');
@@ -580,6 +598,13 @@ function redibujar() {
 // minutos entre una lectura (sello ISO con hora de NY) y el momento que se está viendo (corte de la reproducción o ahora)
 const edadMin = (at) => { const ref = (ahoraT() % 86400) / 60, m = +at.slice(11, 13) * 60 + +at.slice(14, 16); return ref - m; };
 const avisoEdad = (at) => { const e = Math.round(edadMin(at)); return e > 20 ? ` <span class="neg" title="Lectura vieja: no se capturó una más nueva">⚠ hace ${e >= 60 ? Math.floor(e / 60) + ' h ' + (e % 60) + ' min' : e + ' min'}</span>` : ''; };
+// "(quieto 14 min)" = 3+ lecturas seguidas dentro de ±5 pts, o, si el último dato es un salto, "(saltó · estable 7.044 por 12 min)": la regla de GAMMAlito en palabras
+function quietoTxt(clave) {
+  const q = gpQuietud[clave]; if (!q || q.ultimo == null) return '';
+  if (q.quieto) return ` <span style="color:#9a9a9a">(quieto ${q.minQuieto} min)</span>`;
+  const e = q.estable;
+  return e && Math.abs(e.v - q.ultimo) > GP_TOL ? ` <span class="neg">(saltó · estable ${f0(e.v)} por ${Math.round((e.hasta - e.desde) / 60) + tf} min)</span>` : ' <span style="color:#9a9a9a">(recién llegado)</span>';
+}
 function recuadros() {
   const r = [];
   const nom = (s) => (s === 'bearish' ? ['Bajista', 'neg'] : s === 'bullish' ? ['Alcista', 'pos'] : ['Neutral', '']);
@@ -611,8 +636,8 @@ function recuadros() {
     const atraso = Math.round((ahoraT() - ts(fecha, g.at.slice(11, 16))) / 60);   // la vela vista ya no tiene dato fresco de ninguna fuente
     const sinDato = atraso > GB_FRESCO / 60 ? ` · <span class="neg">⚠ sin dato fresco de GexBot ni propio hace ${atraso} min</span>` : '';
     gpHtml = (`<div class="rec"><b style="color:#f5c542">Gamma</b> · ${fuente}${sinDato}`
-      + `<br>¿Equilibrio? ${gb ? 'Gamma Flip GB' : 'Flip propio'} <b style="color:#d4d4d4">${g.flip != null ? f0(g.flip) : '—'}</b> · régimen <b class="${neg ? 'neg' : 'pos'}">${neg ? 'negativo' : 'positivo'}</b>${gb ? ' (precio ' + (neg ? 'bajo' : 'sobre') + ' el flip)' : ''}${nt}`
-      + `<br>¿Imanes? Dominantes <b style="color:#f5c542">${(g.dom || []).map(f0).join(' / ') || '—'}</b> · Imán + <b class="pos">${g.pos != null ? f0(g.pos) : '—'}</b> · Imán − <b class="neg">${g.neg != null ? f0(g.neg) : '—'}</b>`
+      + `<br>¿Equilibrio? ${gb ? 'Gamma Flip GB' : 'Flip propio'} <b style="color:#d4d4d4">${g.flip != null ? f0(g.flip) : '—'}</b>${quietoTxt('gpFlip')} · régimen <b class="${neg ? 'neg' : 'pos'}">${neg ? 'negativo' : 'positivo'}</b>${gb ? ' (precio ' + (neg ? 'bajo' : 'sobre') + ' el flip)' : ''}${nt}`
+      + `<br>¿Imanes? Dominantes <b style="color:#f5c542">${(g.dom || []).map(f0).join(' / ') || '—'}</b>${quietoTxt('gpDom1')} · Imán + <b class="pos">${g.pos != null ? f0(g.pos) : '—'}</b>${quietoTxt('gpPos')} · Imán − <b class="neg">${g.neg != null ? f0(g.neg) : '—'}</b>${quietoTxt('gpNeg')}`
       + (cs != null ? `<br>¿Frena o acelera? Convexidad en el precio <b style="color:${cs >= 0 ? 'rgb(45,212,191)' : 'rgb(168,85,247)'}">${fB(cs)}</b> (${cs >= 0 ? 'resorte' : 'tobogán'}; cálculo propio)` : '')
       + (mc ? `<br>Máximo cambio: ${mc}` : gb && g.puntosGB?.length ? '<br>Máximo cambio: puntos azules de GexBot sobre el histograma' : '') + `<br><span style="color:#aaa">${lect}</span></div>`);
   }
@@ -1160,7 +1185,7 @@ const AY = {
 const AY_LINEA = {
   gpDom1: ['Dominante primaria (de GexBot; si falta, cálculo propio)', '#f5c542', 'El strike con más gamma absoluta sumando el flujo de hoy y el posicionamiento: el <b>imán</b> del día. El precio tiende a volver a él. Cuanto más tiempo lleva quieto (fila larga de puntos), más confiable.'],
   gpDom2: ['Dominante secundaria', 'rgba(245,197,66,.8)', 'El segundo imán. Dos señales juntas (dominante sobre la Mayor − o la Mayor +) es un nivel fuerte.'],
-  gpFlip: ['Gamma flip (GexBot; si falta, cálculo propio)', '#d4d4d4', 'La frontera: encima la gamma es positiva y el precio tiende a quedarse en rango; debajo es negativa y tiende a hacer tendencia.'],
+  gpFlip: ['Gamma flip (GexBot; si falta, cálculo propio)', '#d4d4d4', 'La frontera: encima la gamma es positiva y el precio tiende a quedarse en rango; debajo es negativa y tiende a hacer tendencia. Punto fuerte = el nivel lleva 3 velas o más quieto; tenue = salto suelto (cuando el GEX neto es muy grande el flip queda lejos y salta mucho: vale el que se queda quieto).'],
   gpPos: ['Imán + (GexBot; si falta, cálculo propio)', '#22c55e', 'Strike con más gamma positiva por volumen: el <b>techo</b> o freno.'],
   gpNeg: ['Imán − (GexBot; si falta, cálculo propio)', '#ef4444', 'Strike con más gamma negativa por volumen: un <b>piso</b>, o un <b>acelerador</b> si se rompe.'],
   gbFlip: ['Gamma Flip GB', '#ff9800', 'Precio donde la gamma total de GexBot (por volumen) cambia de signo. <b>Encima</b>: gamma positiva, el precio tiende a frenarse (rango). <b>Debajo</b>: negativa, tiende a acelerar (tendencia).'],
