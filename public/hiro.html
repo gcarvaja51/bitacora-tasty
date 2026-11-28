@@ -460,9 +460,12 @@ function gammaPorVela(horas) {
     while (i < gbs.length && gbs[i][0] <= t + paso - 1) { const n = normGB(gbs[i][1]); if (n) ultGB = [gbs[i][0], n]; i++; }
     while (j < gps.length && gps[j][0] <= t + paso - 1) { ultGP = gps[j]; j++; }
     const gpOk = ultGP && t - ultGP[0] <= GP_FRESCO ? ultGP[1] : null;
+    const gpCerca = ultGP && t - ultGP[0] <= GB_FRESCO ? ultGP[1] : null;   // para completar lo que GexBot no muestra (días cargados de la PC: cada ~3 min)
     if (ultGB && t - ultGB[0] <= GB_FRESCO) {
       const o = { ...ultGB[1] };
-      if (gpOk) Object.assign(o, { conv: gpOk.conv, convSpot: gpOk.convSpot, net: gpOk.net, netOi: gpOk.netOi, atPropio: gpOk.at });   // lo que GexBot no publica
+      // lo que GexBot no publica (convexidad, GEX neto) y los strikes fuera de SU pantalla (centra el gráfico en el precio
+      // y muestra ~±55 pts: el 25-nov 12:45 solo 7060-7170; 7200 no se veía)
+      if (gpCerca) Object.assign(o, { conv: gpCerca.conv, convSpot: gpCerca.convSpot, net: gpCerca.net, netOi: gpCerca.netOi, atPropio: gpCerca.at, complemento: gpCerca.perfil });
       out.set(t, o);
     } else if (gpOk) out.set(t, { ...gpOk, fuente: 'propio', gbHasta: ultGB ? ultGB[1].at : null });
   }
@@ -1145,6 +1148,15 @@ function lienzoGammaPropia(ctx, W, H) {
   const fila = (k) => { const yc = sBase.priceToCoordinate(k), y5 = sBase.priceToCoordinate(k + 5); return yc == null || y5 == null || yc < 0 || yc > H - altoT ? null : [yc, Math.max(4, yc - y5)]; };
   if (est.gp.hist) {
     const extra = gb ? (g.puntosGB || []).flatMap((p) => p[1].map((q) => Math.abs(q[0]))) : Object.values(g.mc || {}).map((m) => Math.abs(m[1]));
+    // strikes fuera de la pantalla de GexBot: cálculo propio llevado a la escala de GexBot con los strikes que se ven en los
+    // dos (mediana de barra GexBot / GEX propio por volumen, mismo signo)
+    let compl = [];
+    if (gb && g.complemento?.length && g.perfil.length >= 3) {
+      const ks = g.perfil.map((r) => r[0]), kmin = Math.min(...ks), kmax = Math.max(...ks), prop = new Map(g.complemento.map((r) => [r[0], r[1]]));
+      const ratios = g.perfil.map(([k, v]) => [v, prop.get(k)]).filter(([v, q]) => v && q && Math.sign(v) === Math.sign(q)).map(([v, q]) => v / q).sort((a, b) => a - b);
+      if (ratios.length >= 3) { const f = ratios[Math.floor(ratios.length / 2)]; compl = g.complemento.filter(([k, v]) => (k < kmin || k > kmax) && v).map(([k, v, oi]) => [k, v * f, oi * f]); }
+    }
+    extra.push(...compl.map((c) => Math.abs(c[1])));
     const maxV = Math.max(0.001, ...g.perfil.map((r) => Math.max(Math.abs(r[1]), est.gp.oi ? Math.abs(r[2]) : 0)), ...extra);
     const px = (ancho * 0.2) / maxV, x0 = 2;
     for (const [k, v, oi] of g.perfil) {
@@ -1152,6 +1164,12 @@ function lienzoGammaPropia(ctx, W, H) {
       const h = Math.max(2, u * 0.34), l = Math.max(v ? 2 : 0, Math.abs(v) * px);
       if (l) { ctx.fillStyle = v < 0 ? 'rgb(239,68,68)' : 'rgb(34,197,94)'; ctx.fillRect(x0, yc - h / 2, l, h); zona(x0, yc - h / 2, l, h, AY.gpBarra(k, v, oi, g.at, gb)); }
       if (est.gp.oi && oi) { const lo = Math.max(2, Math.abs(oi) * px), ho = Math.max(1.5, u * 0.16); ctx.fillStyle = oi < 0 ? 'rgba(127,29,29,.95)' : 'rgba(20,83,45,.95)'; ctx.fillRect(x0, yc + h / 2, lo, ho); zona(x0, yc + h / 2, lo, ho, AY.gpBarra(k, v, oi, g.at, gb)); }
+    }
+    for (const [k, v] of compl) {   // tenues y con borde punteado: no son de GexBot
+      const f = fila(k); if (!f) continue; const [yc, u] = f, h = Math.max(2, u * 0.34), l = Math.max(2, Math.abs(v) * px);
+      ctx.fillStyle = v < 0 ? 'rgba(239,68,68,.35)' : 'rgba(34,197,94,.35)'; ctx.fillRect(x0, yc - h / 2, l, h);
+      ctx.setLineDash([3, 3]); ctx.strokeStyle = v < 0 ? 'rgba(239,68,68,.8)' : 'rgba(34,197,94,.8)'; ctx.strokeRect(x0 + 0.5, yc - h / 2 + 0.5, l - 1, h - 1); ctx.setLineDash([]);
+      zona(x0, yc - h / 2, l, h, AY.gpCompl(k, g.complemento.find((r) => r[0] === k)?.[1], g.atPropio));
     }
     if (est.gp.puntos && gb) for (const [k, lista] of g.puntosGB || []) {   // puntos de cambio de GexBot con su color original
       const f = fila(k); if (!f) continue; const r = Math.max(3, Math.min(5, f[1] * 0.2));
@@ -1191,6 +1209,9 @@ const fP = (p) => (+p).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const hh = (at) => (at ? String(at).slice(11, 16) : '');
 const caja = (titulo, color, cuerpo, pie) => `<b class="t" style="color:${color}">${titulo}</b>${cuerpo}${pie ? `<br><span class="g">${pie}</span>` : ''}`;
 const AY = {
+  gpCompl: (k, v, at) => caja('Cálculo propio · strike fuera de la pantalla de GexBot', v < 0 ? '#ef4444' : '#22c55e',
+    `Strike <span class="v">${fP(k)}</span> · GEX por volumen <b>${(v > 0 ? '+' : '') + (+v).toFixed(2)}B</b><br>GexBot centra su gráfico en el precio y este strike no salía en su pantalla: la barra es nuestro cálculo, llevada a la escala de GexBot.`,
+    `Tenue y con borde punteado = no es de GexBot. Lectura propia de las ${hh(at)}.`),
   puntoGB: (k, ven, dx, barra) => caja('GexBot · punto de cambio' + (ven ? ` · hace ${ven} min` : ''), GP_MC[ven]?.[0] === '#ffffff' ? '#e5e5e5' : (GP_MC[ven]?.[0] || '#9ca3af'),
     `Strike <span class="v">${fP(k)}</span><br>` + (ven ? `Hasta aquí llegaba la barra <b>hace ${ven} min</b>. ` : 'Hasta aquí llegaba la barra hace un rato (lectura vieja: sin la ventana). ')
       + (barra != null && dx != null ? (Math.abs(dx) < Math.abs(barra) - 3 ? 'El punto queda <b>dentro</b> de la barra: la gamma de este strike <b>creció</b> desde entonces (el nivel se fortalece).'

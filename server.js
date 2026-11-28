@@ -17226,6 +17226,29 @@ app.get('/api/capturas/:fecha/:archivo', (req, res) => {
   res.sendFile(f);
 });
 
+// 28-nov: carga la gamma propia de un día PASADO calculada en la PC (gexbot-sombra/historial_<día>.jsonl, cada ~3 min),
+// para días anteriores a que el servidor la calculara. No pisa un día que ya tenga lecturas del servidor salvo ?forzar=1.
+app.post('/api/gamma-propia/importar', (req, res) => {
+  try {
+    const { fecha, lecturas } = req.body || {};
+    if (!fechaValida(fecha) || !Array.isArray(lecturas) || !lecturas.length || fecha >= calendario.fechaET()) return res.status(400).json({ ok: false, error: 'fecha pasada y lecturas requeridas' });
+    const f = gammaPropia.archivo(fecha);
+    if (fs.existsSync(f) && req.query.forzar !== '1') return res.status(409).json({ ok: false, error: 'ese día ya tiene gamma propia (usar ?forzar=1)' });
+    const num = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
+    const limpias = lecturas.filter((x) => x && num(x.t) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(x.at || ''))).map((x) => ({
+      t: x.t, at: x.at, spot: num(x.spot), expiry: String(x.expiry || '').slice(0, 10), net: num(x.net), netOi: num(x.netOi),
+      regimen: x.regimen === 'NEGATIVO' ? 'NEGATIVO' : 'POSITIVO', flip: num(x.flip), pos: num(x.pos), neg: num(x.neg),
+      dom: (Array.isArray(x.dom) ? x.dom : []).map(num).filter((v) => v != null).slice(0, 2), convSpot: num(x.convSpot),
+      mc: x.mc && typeof x.mc === 'object' ? Object.fromEntries(Object.entries(x.mc).filter(([n]) => ['1', '5', '15'].includes(n)).map(([n, v]) => [n, [num(v[0]), num(v[1])]])) : {},
+      perfil: (Array.isArray(x.perfil) ? x.perfil : []).slice(0, 200).map((r) => [num(r[0]), num(r[1]) || 0, num(r[2]) || 0]).filter((r) => r[0] != null),
+      conv: (Array.isArray(x.conv) ? x.conv : []).slice(0, 200).map((r) => [num(r[0]), num(r[1])]).filter((r) => r[0] != null && r[1] != null),
+      importado: 'pc' })).sort((a, b) => a.t - b.t);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, limpias.map((x) => JSON.stringify(x)).join('\n') + '\n');
+    res.json({ ok: true, lecturas: limpias.length });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+
 // Gamma propia del día (src/gamma_propia.js): una lectura por minuto. ?desde=<t en ms> devuelve solo las nuevas.
 app.get('/api/gamma-propia', (req, res) => {
   try {
