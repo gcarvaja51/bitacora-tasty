@@ -17007,6 +17007,21 @@ const CAPAS_DIR = path.join(DATA_DIR, 'capas');
 const capasCache = { fecha: null, registros: [] };
 // fecha AAAA-MM-DD válida de verdad (auditoría 20-nov: la regex sola aceptaba 2026-02-30)
 const fechaValida = (f) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(f || '')) return false; const d = new Date(f + 'T12:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === f; };
+// Lectura de GexBot Classic tal como la manda el lector de la PC → forma guardada en las capas (28-nov: separada del POST
+// para poder re-leer un día sin tocar el resto de sus lecturas, ver POST /api/capas/gexbot-classic)
+function limpiarGexbotClassic(gb) {
+  gb = gb || {};
+  const num = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
+  return gb.gamma_flip_gb == null && !Array.isArray(gb.barras) ? null : {
+        flip: num(gb.gamma_flip_gb), imanPos: num(gb.iman_pos_gb), imanNeg: num(gb.iman_neg_gb),
+        imanPosOi: num(gb.iman_pos_gb_oi), imanNegOi: num(gb.iman_neg_gb_oi),
+        barras: Array.isArray(gb.barras) ? gb.barras.slice(0, 80).map((x) => [num(x[0]), num(x[1])]).filter((x) => x[0] !== null && x[1] !== null) : [],
+        // sombra oscura y puntos azules de "max change" de cada strike (para dibujarlo igual que GexBot)
+        sombras: Array.isArray(gb.sombras) ? gb.sombras.slice(0, 80).map((x) => [num(x[0]), num(x[1])]).filter((x) => x[0] !== null && x[1] !== null) : [],
+        puntos: Array.isArray(gb.puntos) ? gb.puntos.slice(0, 80).map((x) => [num(x[0]), (Array.isArray(x[1]) ? x[1] : []).slice(0, 10)
+          // 28-nov: 3.er elemento = ventana del punto (1/5/10/15/30 min) que deduce el lector por el color de la leyenda
+          .map((q) => [num(q[0]), Array.isArray(q[1]) ? q[1].slice(0, 3).map((c) => Math.max(0, Math.min(255, +c || 0))) : [80, 140, 220], [1, 5, 10, 15, 30].includes(q[2]) ? q[2] : null]).filter((q) => q[0] !== null)]).filter((x) => x[0] !== null) : [] };
+}
 function capasDelDia(fecha) {
   // 26-nov: la caché vale solo para HOY. Antes, pasada la medianoche sin reinicio, el día anterior seguía saliendo de la
   // caché vieja y lo que se agregaba después (rellenos) quedaba en el archivo pero no se veía hasta reiniciar.
@@ -17035,15 +17050,7 @@ app.post('/api/capas/discord', (req, res) => {
       at: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(b.at || '')) ? String(b.at).slice(0, 25)
         : new Date().toLocaleString('sv-SE', { timeZone: 'America/New_York' }).replace(' ', 'T'),
       spx: num(b.spx), fase5m: num(b.fase5m), fase2m: num(b.fase2m),
-      gexbot_classic: gb.gamma_flip_gb == null && !Array.isArray(gb.barras) ? null : {
-        flip: num(gb.gamma_flip_gb), imanPos: num(gb.iman_pos_gb), imanNeg: num(gb.iman_neg_gb),
-        imanPosOi: num(gb.iman_pos_gb_oi), imanNegOi: num(gb.iman_neg_gb_oi),
-        barras: Array.isArray(gb.barras) ? gb.barras.slice(0, 80).map((x) => [num(x[0]), num(x[1])]).filter((x) => x[0] !== null && x[1] !== null) : [],
-        // sombra oscura y puntos azules de "max change" de cada strike (para dibujarlo igual que GexBot)
-        sombras: Array.isArray(gb.sombras) ? gb.sombras.slice(0, 80).map((x) => [num(x[0]), num(x[1])]).filter((x) => x[0] !== null && x[1] !== null) : [],
-        puntos: Array.isArray(gb.puntos) ? gb.puntos.slice(0, 80).map((x) => [num(x[0]), (Array.isArray(x[1]) ? x[1] : []).slice(0, 8)
-          // 28-nov: 3.er elemento = ventana del punto (1/5/10/15/30 min) que deduce el lector por el color de la leyenda
-          .map((q) => [num(q[0]), Array.isArray(q[1]) ? q[1].slice(0, 3).map((c) => Math.max(0, Math.min(255, +c || 0))) : [80, 140, 220], [1, 5, 10, 15, 30].includes(q[2]) ? q[2] : null]).filter((q) => q[0] !== null)]).filter((x) => x[0] !== null) : [] },
+      gexbot_classic: limpiarGexbotClassic(gb),
       gexbot_state: st.freno_gamma == null && st.acelerador_gamma == null ? null : { freno: num(st.freno_gamma), acelerador: num(st.acelerador_gamma),
         // histograma de State: [strike, largo cian (long gamma, derecha), largo violeta (short gamma, izquierda, negativo)]
         barras: Array.isArray(st.barras) ? st.barras.slice(0, 80).map((x) => [num(x[0]), num(x[1]) || 0, num(x[2]) || 0]).filter((x) => x[0] !== null) : [],
@@ -17081,6 +17088,25 @@ app.post('/api/capas/discord', (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // Vaciar las lecturas de un día (para recargarlas con el lector corregido: gexbot-sombra/recargar_capas.py)
+// 28-nov: re-lectura de GexBot Classic de un día con el lector corregido. Reemplaza SOLO el campo gexbot_classic de las
+// lecturas cuyo `at` coincide (las demás capas del día quedan como estaban). Copia de respaldo <día>.jsonl.bak antes.
+app.post('/api/capas/gexbot-classic', (req, res) => {
+  if (capasSinClave(req, res)) return;
+  try {
+    const { fecha, lecturas } = req.body || {};
+    if (!fechaValida(fecha) || !Array.isArray(lecturas)) return res.status(400).json({ ok: false, error: 'fecha y lecturas [{at, gexbot_classic}] requeridos' });
+    const f = path.join(CAPAS_DIR, fecha + '.jsonl');
+    if (!fs.existsSync(f)) return res.status(404).json({ ok: false, error: 'sin capas ese día' });
+    const nuevas = new Map(lecturas.filter((x) => x && typeof x.at === 'string').map((x) => [x.at.slice(0, 19), x.gexbot_classic]));
+    const regs = capasDelDia(fecha).map((r) => ({ ...r }));
+    let n = 0;
+    for (const r of regs) { const k = String(r.at || '').slice(0, 19); if (nuevas.has(k)) { r.gexbot_classic = limpiarGexbotClassic(nuevas.get(k)); n++; } }
+    if (!fs.existsSync(f + '.bak')) fs.copyFileSync(f, f + '.bak');
+    fs.writeFileSync(f, regs.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    if (capasCache.fecha === fecha) capasCache.registros = regs;
+    res.json({ ok: true, reemplazadas: n, total: regs.length });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.post('/api/capas/limpiar', (req, res) => {
   if (capasSinClave(req, res)) return;
   try {
