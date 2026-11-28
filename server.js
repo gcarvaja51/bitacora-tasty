@@ -17151,6 +17151,46 @@ app.get('/api/ttd-fases', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
+// ── Capturas originales de Discord en el servidor (2026-11-28) ─────────────────────────────────────────────────────
+// Guillermo: "quiero ver la captura de discord de dias pasados... sube completo el del dia miercoles para analizarlo".
+// Las PNG originales viven en la PC (gexbot-sombra/capturas, ~1 GB/día) y después en MEGA; al servidor se suben SOLO
+// los días que se piden, comprimidas a JPEG por gexbot-sombra/subir_capturas.py, para verlas en la hoja Discord data
+// junto a la reproducción. DATA_DIR/capturas_discord/<día>/<HHMMSS>_<plataforma>.jpg
+const CAPTURAS_DIR = path.join(DATA_DIR, 'capturas_discord');
+const archivoCapturaOk = (n) => /^\d{6}_[A-Za-z0-9_.-]{1,80}\.jpg$/.test(String(n || '')) && !String(n).includes('..');
+app.post('/api/capturas/subir', (req, res) => {
+  try {
+    const { fecha, archivo, datos } = req.body || {};
+    if (!fechaValida(fecha) || !archivoCapturaOk(archivo) || typeof datos !== 'string') return res.status(400).json({ ok: false, error: 'fecha, archivo (HHMMSS_nombre.jpg) y datos (base64) requeridos' });
+    const buf = Buffer.from(datos, 'base64');
+    if (buf.length < 100 || buf.length > 4 * 1024 * 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) return res.status(400).json({ ok: false, error: 'no es un JPEG válido de hasta 4 MB' });
+    const dir = path.join(CAPTURAS_DIR, fecha);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, archivo), buf);
+    res.json({ ok: true, bytes: buf.length });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+app.get('/api/capturas', (req, res) => {
+  try {
+    const dias = fs.existsSync(CAPTURAS_DIR) ? fs.readdirSync(CAPTURAS_DIR).filter(fechaValida).sort() : [];
+    const fecha = fechaValida(req.query.fecha) ? req.query.fecha : null;
+    const dir = fecha ? path.join(CAPTURAS_DIR, fecha) : null;
+    const lista = dir && fs.existsSync(dir) ? fs.readdirSync(dir).filter(archivoCapturaOk).sort().map((archivo) => ({
+      archivo, hora: `${archivo.slice(0, 2)}:${archivo.slice(2, 4)}:${archivo.slice(4, 6)}`,
+      plataforma: (/^bola8_.*_paneles$/.test(archivo.slice(7, -4)) ? 'bola8_paneles' : /^bola8_.*_sonar$/.test(archivo.slice(7, -4)) ? 'bola8_sonar'
+        : archivo.slice(7, -4)) })).filter((c) => !c.plataforma.includes('SIN_VIDEO')) : [];
+    res.json({ ok: true, dias, fecha, capturas: lista });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+app.get('/api/capturas/:fecha/:archivo', (req, res) => {
+  const { fecha, archivo } = req.params;
+  if (!fechaValida(fecha) || !archivoCapturaOk(archivo)) return res.status(400).end();
+  const f = path.join(CAPTURAS_DIR, fecha, archivo);
+  if (!fs.existsSync(f)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(f);
+});
+
 // Gamma propia del día (src/gamma_propia.js): una lectura por minuto. ?desde=<t en ms> devuelve solo las nuevas.
 app.get('/api/gamma-propia', (req, res) => {
   try {

@@ -62,6 +62,24 @@
   .rotulo { position:absolute; left:10px; top:6px; z-index:3; font-size:11px; color:var(--suave); letter-spacing:.4px; pointer-events:none; }
   /* 28-nov: recuadro de Gamma propia a la derecha del histograma (que ocupa el 20 % izquierdo), para no taparlo */
   #gpEstado { position:absolute; left:calc(20% + 14px); top:24px; z-index:4; pointer-events:none; }
+  /* 28-nov: días pasados y capturas originales de Discord */
+  .navFecha { display:inline-flex; align-items:center; gap:4px; }
+  .navFecha button { background:transparent; border:1px solid #3a3a3a; color:#bbb; border-radius:5px; padding:4px 8px; cursor:pointer; font-size:12px; }
+  .navFecha input { background:#1c1f26; color:#ddd; border:1px solid #3a3a3a; border-radius:5px; padding:4px 6px; font-size:12px; color-scheme:dark; }
+  .bRepro:disabled { opacity:.4; cursor:default; }
+  #capPanel { position:absolute; right:92px; top:26px; z-index:6; width:min(560px, 62%); display:none; background:rgba(14,14,18,.97); border:1px solid #3a3a3a; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.6); }
+  #capPanel.on { display:block; }
+  #capPanel .tabs { display:flex; flex-wrap:wrap; gap:4px; padding:6px; border-bottom:1px solid #2a2a2a; }
+  #capPanel .tabs button { background:#1c1f26; color:#aaa; border:1px solid #333; border-radius:4px; padding:3px 8px; font-size:11.5px; cursor:pointer; }
+  #capPanel .tabs button.on { background:#2962ff; border-color:#2962ff; color:#fff; }
+  #capPanel .pie { display:flex; align-items:center; gap:8px; padding:5px 8px; font-size:12px; color:#bbb; }
+  #capPanel .pie button { background:#1c1f26; color:#ddd; border:1px solid #333; border-radius:4px; padding:2px 9px; cursor:pointer; }
+  #capPanel .pie b { color:#fff; font-variant-numeric:tabular-nums; }
+  #capPanel img { display:block; width:100%; border-radius:0 0 8px 8px; cursor:zoom-in; }
+  #capPanel .vacio { padding:18px; font-size:12px; color:#888; }
+  #capModal { position:fixed; inset:0; z-index:100; background:rgba(0,0,0,.9); display:none; align-items:center; justify-content:center; cursor:zoom-out; }
+  #capModal.on { display:flex; }
+  #capModal img { max-width:96vw; max-height:94vh; }
   #recuadros { position:absolute; left:10px; top:24px; z-index:4; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
   #ayuda { position:fixed; z-index:50; pointer-events:none; display:none; max-width:340px; background:rgba(12,12,16,.96); border:1px solid #444; border-radius:7px; padding:7px 10px; font-size:12px; line-height:1.4; color:#ddd; box-shadow:0 4px 14px rgba(0,0,0,.5); }
   #ayuda b.t { display:block; font-size:12.5px; margin-bottom:2px; }
@@ -116,12 +134,14 @@
 </header>
 <div class="barra">
   <span class="fecha" id="fecha">—</span>
+  <span class="navFecha" title="Ver un día pasado (el análisis y, si se subieron, las capturas de Discord de ese día)"><button id="fAnt" title="Día de mercado anterior">◀</button><input type="date" id="selFecha"><button id="fSig" title="Día de mercado siguiente">▶</button><button id="fHoy" title="Volver al último día">Hoy</button></span>
   <div class="seg tf" id="tfs">
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
     <button data-tf="10">10m</button><button data-tf="15">15m</button><button data-tf="30">30m</button><button data-tf="60">1h</button>
   </div>
   <div class="capas" id="capas"></div>
   <button class="bRepro" id="bRepro" title="Reproducir el día como un video: todas las capas avanzan juntas minuto a minuto">⏯ Reproducir</button>
+  <button class="bRepro" id="bCap" disabled title="Captura original de Discord a la hora que se está viendo (solo días subidos con subir_capturas.py)">📷 Capturas</button>
   <button class="restablecer" id="bReset" title="Volver al esquema inicial">↺ Esquema inicial</button>
 </div>
 <div id="repro">
@@ -141,6 +161,7 @@
     <div id="recuadros"></div>
     <div id="gpEstado"></div>
     <div id="flujo"></div>
+    <div id="capPanel"><div class="tabs" id="capTabs"></div><div class="pie"><button id="capAnt" title="Captura anterior de esta plataforma">◀</button><span id="capHora">—</span><button id="capSig" title="Captura siguiente">▶</button><span id="capNota" style="color:#777"></span></div><div id="capCuerpo"></div></div>
     <div id="ttd"></div>
     <div id="gMain"></div>
     <canvas id="lienzo"></canvas>
@@ -149,6 +170,7 @@
   <div id="divisor" title="Arrastra para cambiar el alto de la franja HIRO (doble clic: tamaño normal)"></div>
   <div class="seccion" id="secHiro"><span class="rotulo" id="rotHiro">HEDGING IMPACT</span><div class="modoHiro" title="HIRO normal o invertido (× −1, se mueve con el precio)"><button id="bHiroNormal">Normal</button><button id="bHiroInv">Invertido</button></div><div id="gHiro"></div></div>
 </div>
+<div id="capModal"><img id="capGrande" alt=""></div>
 <footer>
   <span class="punto" id="punto"></span><span id="estado">cargando…</span> · <span id="estadoCapas"></span><br>
   Cada capa se prende o apaga por separado (▾ para elegir qué elementos mostrar); la página recuerda tu combinación. Eje vertical = precio del SPX
@@ -1318,6 +1340,7 @@ async function cargar() {
     const gj = await fetch('/api/gamma-propia?fecha=' + fecha + (inc ? '&desde=' + inc : '')).then((x) => x.json()).catch(() => null);
     if (gj && gj.ok) { gpTodo = (inc ? gpTodo : []).concat(gj.lecturas || []); gpDe = fecha; }
   }
+  $('selFecha').value = fecha; cargarCapturas();
   $('fecha').textContent = new Date(fecha + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   aplicarCorte();
   if (primera) { gM.timeScale().fitContent(); primera = false; }
@@ -1349,12 +1372,58 @@ function aplicarCorte() {
     else { $('tC').textContent = '—'; $('tP').textContent = '—'; }   // reproduciendo antes de la primera lectura
   }
   redibujar();
+  if (corte !== ultCorteCap) { capFija = null; ultCorteCap = corte; }
+  pintarCapturas();
   const uc = capas[capas.length - 1];
   $('estadoCapas').textContent = (corte != null ? `REPRODUCIENDO ${hmDe(corte)} ET · ` : '') + (uc ? `Discord: última lectura ${uc.at.slice(11, 16)} ET (${capas.length} en el día)` : 'Discord: sin lecturas hoy');
 }
 
+// ── Días pasados y capturas de Discord (28-nov, Guillermo: "quiero ver la captura de discord de dias pasados...
+// quiero ver ese analisis en dias pasados") ─────────────────────────────────────────────────────────────────────
+const irAFecha = (f) => { const u = new URL(location.href); if (f) u.searchParams.set('fecha', f); else u.searchParams.delete('fecha'); location.href = u.toString(); };
+const diaHabil = (f, paso) => { const d = new Date(f + 'T12:00:00Z'); do d.setUTCDate(d.getUTCDate() + paso); while ([0, 6].includes(d.getUTCDay())); return d.toISOString().slice(0, 10); };
+$('selFecha').onchange = (ev) => ev.target.value && irAFecha(ev.target.value);
+$('fAnt').onclick = () => fecha && irAFecha(diaHabil(fecha, -1));
+$('fSig').onclick = () => fecha && irAFecha(diaHabil(fecha, 1));
+$('fHoy').onclick = () => irAFecha(null);
+const CAP_PLAT = [['gexbot_classic', 'GexBot Classic'], ['gexbot_state', 'GexBot State'], ['hiro', 'HIRO'], ['tradytics', 'Tradytics'], ['option_flow', 'Option flow'], ['bola8_paneles', 'Bola 8 paneles'], ['bola8_sonar', 'Bola 8 Sonar']];
+let capturas = [], capDe = null, capPlat = leer('hiroCapPlat', 'gexbot_classic'), capFija = null;   // capFija: captura elegida a mano con ◀ ▶ (se suelta al mover la hora)
+async function cargarCapturas() {
+  if (!fecha || capDe === fecha) return;
+  capDe = fecha;
+  const j = await fetch('/api/capturas?fecha=' + fecha).then((x) => x.json()).catch(() => null);
+  capturas = j && j.ok ? j.capturas : [];
+  const b = $('bCap'); b.disabled = !capturas.length;
+  b.title = capturas.length ? `${capturas.length} capturas de Discord de este día: la más cercana a la hora que se está viendo` : 'Este día no tiene capturas subidas al servidor' + (j?.dias?.length ? ` (días con capturas: ${j.dias.join(', ')})` : '');
+  pintarCapturas();
+}
+function pintarCapturas() {
+  const panel = $('capPanel'); if (!panel.classList.contains('on')) return;
+  const hay = new Set(capturas.map((c) => c.plataforma));
+  $('capTabs').innerHTML = CAP_PLAT.filter(([k]) => hay.has(k)).map(([k, t]) => `<button data-k="${k}" class="${k === capPlat ? 'on' : ''}">${t}</button>`).join('');
+  const lista = capturas.filter((c) => c.plataforma === capPlat);
+  if (!lista.length) { $('capCuerpo').innerHTML = '<div class="vacio">Sin capturas de esta plataforma este día.</div>'; $('capHora').textContent = '—'; return; }
+  const tope = corte != null ? hmDe(corte) + ':59' : '23:59:59';
+  let i = capFija != null ? lista.findIndex((c) => c.archivo === capFija) : -1;
+  if (i < 0) { i = -1; for (let k = 0; k < lista.length; k++) if (lista[k].hora <= tope) i = k; if (i < 0) i = 0; }
+  const c = lista[i];
+  $('capHora').innerHTML = `<b>${c.hora}</b> ET · ${i + 1}/${lista.length}`;
+  const dif = corte != null ? Math.round((corte * 60 + 59 - (+c.hora.slice(0, 2) * 3600 + +c.hora.slice(3, 5) * 60 + +c.hora.slice(6, 8))) / 60) : null;
+  $('capNota').textContent = capFija ? 'elegida a mano' : dif != null && dif > 5 ? `(la más cercana: hace ${dif} min)` : '';
+  const src = `/api/capturas/${fecha}/${encodeURIComponent(c.archivo)}`;
+  if ($('capCuerpo').dataset.src !== src) { $('capCuerpo').dataset.src = src; $('capCuerpo').innerHTML = `<img src="${src}" alt="${c.plataforma} ${c.hora}" title="Clic para agrandar">`; }
+  panel.dataset.i = i;
+}
+$('bCap').onclick = () => { $('capPanel').classList.toggle('on'); $('bCap').classList.toggle('on', $('capPanel').classList.contains('on')); pintarCapturas(); };
+$('capTabs').onclick = (ev) => { const k = ev.target.dataset?.k; if (!k) return; capPlat = k; capFija = null; guardar('hiroCapPlat', k); pintarCapturas(); };
+const pasoCaptura = (d) => { const lista = capturas.filter((c) => c.plataforma === capPlat), i = +$('capPanel').dataset.i + d; if (lista[i]) { capFija = lista[i].archivo; pintarCapturas(); } };
+$('capAnt').onclick = () => pasoCaptura(-1);
+$('capSig').onclick = () => pasoCaptura(1);
+$('capCuerpo').onclick = (ev) => { if (ev.target.tagName === 'IMG') { $('capGrande').src = ev.target.src; $('capModal').classList.add('on'); } };
+$('capModal').onclick = () => $('capModal').classList.remove('on');
+
 // ── Reproducción tipo video (21-nov, pedido de Guillermo: estudiar qué hacía cada capa mientras el precio subía o bajaba) ──
-let reproTimer = null;
+let reproTimer = null, ultCorteCap = null;
 const finDia = () => { const u = velasTodo[velasTodo.length - 1] || filasTodo[filasTodo.length - 1]; return u ? Math.min(960, +String(u.hora).slice(0, 2) * 60 + +String(u.hora).slice(3, 5)) : 960; };
 function irA(m) {
   corte = Math.max(570, Math.min(finDia(), Math.round(m)));
