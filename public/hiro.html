@@ -60,6 +60,8 @@
   .modoHiro button { background:#1c1c1c; color:#9a9a9a; border:0; padding:3px 10px; font-size:11px; cursor:pointer; }
   .modoHiro button.on { background:#3b82f6; color:#fff; }
   .rotulo { position:absolute; left:10px; top:6px; z-index:3; font-size:11px; color:var(--suave); letter-spacing:.4px; pointer-events:none; }
+  /* 28-nov: recuadro de Gamma propia a la derecha del histograma (que ocupa el 20 % izquierdo), para no taparlo */
+  #gpEstado { position:absolute; left:calc(20% + 14px); top:24px; z-index:4; pointer-events:none; }
   #recuadros { position:absolute; left:10px; top:24px; z-index:4; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
   #ayuda { position:fixed; z-index:50; pointer-events:none; display:none; max-width:340px; background:rgba(12,12,16,.96); border:1px solid #444; border-radius:7px; padding:7px 10px; font-size:12px; line-height:1.4; color:#ddd; box-shadow:0 4px 14px rgba(0,0,0,.5); }
   #ayuda b.t { display:block; font-size:12.5px; margin-bottom:2px; }
@@ -137,6 +139,7 @@
   <div class="seccion" id="secMain">
     <span class="rotulo" id="rotMain">SPX</span>
     <div id="recuadros"></div>
+    <div id="gpEstado"></div>
     <div id="flujo"></div>
     <div id="ttd"></div>
     <div id="gMain"></div>
@@ -149,7 +152,7 @@
 <footer>
   <span class="punto" id="punto"></span><span id="estado">cargando…</span> · <span id="estadoCapas"></span><br>
   Cada capa se prende o apaga por separado (▾ para elegir qué elementos mostrar); la página recuerda tu combinación. Eje vertical = precio del SPX
-  para todo lo que es un nivel o un strike; la franja HIRO comparte el eje de tiempo. Estilo de línea = fuente: sólida Sigma · raya GexBot · punteada Bola 8.
+  para todo lo que es un nivel o un strike; la franja HIRO comparte el eje de tiempo. Estilo de línea = fuente: sólida Sigma · raya GexBot · punteada Bola 8 · filas de puntos = Gamma propia (un punto por vela: se ve cuánto lleva quieto cada nivel).
   Prueba en sombra: no es una recomendación de inversión.
 </footer>
 <script>
@@ -162,6 +165,10 @@ const CAPAS = [
   { id: 'precio', nom: 'Precio', color: '#e8e8e8', opciones: [['velas', 'Velas'], ['linea', 'Línea']], radio: true },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
+  // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): gamma calculada en el servidor cada minuto con la cadena
+  // 0DTE (src/gamma_propia.js), presentada como GAMMAlito: histograma pegado al eje, niveles con historia, pelotitas de
+  // máximo cambio, convexidad a la derecha, recuadro de estado y fondo según régimen. No depende de capturas de Discord.
+  { id: 'gp', nom: 'Gamma propia', color: '#f5c542', opciones: [['hist', 'Histograma GEX por strike (izquierda)'], ['oi', 'Barra oscura = gamma por OI'], ['puntos', 'Pelotitas de máximo cambio (1 · 5 · 15 min)'], ['conv', 'Convexidad (derecha)'], ['dom', 'Dominantes (imanes dorados) con historia'], ['flip', 'Gamma flip con historia'], ['mayores', 'Mayor + / Mayor − con historia'], ['estado', 'Recuadro de estado'], ['fondo', 'Fondo violeta cuando la gamma es negativa']] },
   { id: 'gbc', nom: 'GexBot Classic', color: '#ff9800', opciones: [['hist', 'Histograma'], ['solido', 'Colores GexBot (sólido)'], ['puntos', 'Puntos de cambio (azules)'], ['oi', 'Barra oscura = gamma por OI'], ['flip', 'Gamma Flip GB'], ['imanes', 'Imán + / − GB'], ['imanesOi', 'Imanes OI']] },
   { id: 'gbs', nom: 'GexBot State', color: '#00bcd4', opciones: [['hist', 'Histograma State'], ['perfil', 'Options profile (puntos rojo/verde)'], ['freno', 'Freno gamma'], ['acel', 'Acelerador gamma']] },
   { id: 'hiro', nom: 'HIRO', color: '#3b82f6', opciones: [['pc', 'Calls / Puts'], ['total', 'Neto (calls + puts)'], ['ambos', 'Calls / Puts + Neto']], radio: true, extra: [['real', 'HIRO de SpotGamma (Discord Iron Balls)'], ['propio', 'HIRO propio (réplica 0DTE, en sombra)'], ['invertir', 'Invertir (× −1): misma pendiente que el precio']] },
@@ -182,6 +189,7 @@ const DEFECTO = {
     { on: true, tipo: 'EMA', p: 200, color: '#FFFFFF', w: 2 }, { on: false, tipo: 'EMA', p: 8, color: '#00BCD4', w: 1 },
     { on: false, tipo: 'SMA', p: 20, color: '#FF9800', w: 1 }, { on: false, tipo: 'SMA', p: 200, color: '#9E9E9E', w: 2 }] },
   sigma: { on: true, callWall: true, putWall: true, gammaFlip: true, mvs: false, maxPain: false, last: false, suave: true },
+  gp: { on: true, hist: true, oi: true, puntos: true, conv: true, dom: true, flip: true, mayores: true, estado: true, fondo: true },
   gbc: { on: true, hist: true, solido: true, puntos: true, oi: true, flip: true, imanes: false, imanesOi: false },
   gbs: { on: false, hist: true, perfil: true, freno: true, acel: true },
   // 23-nov (Guillermo): manda el HIRO de SpotGamma del Discord; el propio se sigue calculando pero queda en sombra (oculto)
@@ -190,7 +198,7 @@ const DEFECTO = {
   trad: { on: false, rec: true, rango: true },
   conf: { on: false, fases: true, ttd: true, rec: false },
   flow: { on: false, tabla: true, marcas: true, grandes: false },
-  ver: 5,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
+  ver: 6,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
 };
 const copia = (o) => JSON.parse(JSON.stringify(o));
 function cargarEstado() {
@@ -240,7 +248,10 @@ const L = {
   // Muros Sigma con su historial del día (21-nov): escalón sólido, como se fueron moviendo (cada ~2 min)
   sgCall: esc('#2e8b57', 0, 2), sgPut: esc('#b5651d', 0, 2), sgFlip: esc('#c9a227', 0, 2), sgMvs: esc('#7fb2e5', 0, 1), sgMp: esc('#9e9e9e', 0, 1),
 };
-const ETQ = { gbFlip: 'Gamma Flip GB', gbPos: 'Imán + GB', gbNeg: 'Imán − GB', gbPosOi: 'Imán + GB OI', gbNegOi: 'Imán − GB OI',
+// Gamma propia (28-nov): cada nivel es una fila de puntos, uno por vela, como GAMMAlito: se ve cuánto lleva quieto
+const pts = (color, radio) => gM.addLineSeries({ color, lineWidth: 1, lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: radio, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: autoscale });
+Object.assign(L, { gpDom1: pts('#f5c542', 2.6), gpDom2: pts('rgba(245,197,66,.6)', 1.6), gpFlip: pts('#d4d4d4', 1.4), gpPos: pts('#22c55e', 1.6), gpNeg: pts('#ef4444', 1.6) });
+const ETQ = { gpDom1: 'Dominante', gpDom2: 'Dominante 2', gpFlip: 'Flip propio', gpPos: 'Mayor +', gpNeg: 'Mayor −', gbFlip: 'Gamma Flip GB', gbPos: 'Imán + GB', gbNeg: 'Imán − GB', gbPosOi: 'Imán + GB OI', gbNegOi: 'Imán − GB OI',
   freno: 'Freno gamma', acel: 'Acelerador gamma', sgCall: 'Call Wall', sgPut: 'Put Wall', sgFlip: 'Gamma Flip', sgMvs: 'Key Gamma', sgMp: 'Max Pain' };
 // Series de las medias móviles (8 casillas configurables)
 const sMA = Array.from({ length: 8 }, () => gM.addLineSeries({ color: '#fff', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, visible: false }));
@@ -344,6 +355,7 @@ const balde = (hm) => { const m = +hm.slice(0, 2) * 60 + +hm.slice(3, 5); return
 let fecha = null, filasHiro = [], velasDia = [], cierrePrevio = null, muros = null, capas = [], capasDe, capasFecha = null;
 // Reproducción (21-nov): lo cargado completo vive en *Todo; filasHiro / velasDia / capas son la VISTA (recortada a `corte`)
 let filasTodo = [], velasTodo = [], capasTodo = [], corte = null;
+let gpTodo = [], gp = [], gpDe = null;   // gamma propia (28-nov): todas las lecturas del día y la vista recortada a `corte`
 let murosTodo = [], murosHist = [], murosSuaves = [], murosDe = null;   // historial de Muros Sigma del día [{hm, callWall, putWall, gammaFlip, mvs, maxPain}]   // corte = minuto del día (570 = 9:30) o null = día completo
 
 function agrupar(filas) {
@@ -394,6 +406,7 @@ const ahoraT = () => { if (corte != null) return ts(fecha, balde(hmDe(corte))); 
   return t; };
 const ultimo = (f) => { for (let i = capas.length - 1; i >= 0; i--) { const v = f(capas[i]); if (v != null) return { v, at: capas[i].at }; } return null; };
 
+let gpPorVela = new Map();   // gamma propia: tiempo de la vela → última lectura en ella
 let lineasNivel = [], ayudaNiveles = [], etiquetas = [];   // etiquetas: {p, txt, color} de cada nivel, agrupadas por strike en el lienzo   // ayudaNiveles: [precio, título] de cada línea horizontal, para la ayuda memoria
 function redibujar() {
   if (!fecha) return;
@@ -469,6 +482,12 @@ function redibujar() {
   muroSerie(L.sgFlip, est.sigma.on && est.sigma.gammaFlip, 'gammaFlip', 'Gamma Flip');
   muroSerie(L.sgMvs, est.sigma.on && est.sigma.mvs, 'mvs', 'Key Gamma');
   muroSerie(L.sgMp, est.sigma.on && est.sigma.maxPain, 'maxPain', 'Max Pain');
+  // Gamma propia (28-nov): última lectura de cada vela → un punto por vela en cada nivel
+  gpPorVela = new Map(); for (const x of gp) gpPorVela.set(ts(fecha, balde(x.at.slice(11, 16))), x);
+  const gpSerie = (serie, on, f) => { const datos = []; if (est.gp.on && on) for (const [time, x] of gpPorVela) { const v = f(x); if (v > 1000) datos.push({ time, value: v }); } serie.setData(datos); serie.applyOptions({ visible: datos.length > 0 }); };
+  gpSerie(L.gpDom1, est.gp.dom, (x) => x.dom?.[0]); gpSerie(L.gpDom2, est.gp.dom, (x) => x.dom?.[1]);
+  gpSerie(L.gpFlip, est.gp.flip, (x) => x.flip);
+  gpSerie(L.gpPos, est.gp.mayores, (x) => x.pos); gpSerie(L.gpNeg, est.gp.mayores, (x) => x.neg);
   const hoyNY = new Date().toLocaleString('en-CA', { timeZone: 'America/New_York' }).slice(0, 10);
   if (est.sigma.on && muros && !murosTodo.length && corte == null && fecha === hoyNY) {
     if (est.sigma.callWall) add(muros.callWall, 'Call Wall', '#2e8b57');
@@ -542,6 +561,19 @@ function recuadros() {
       + (rg && rg[0] ? `<br>SPY range: <b style="color:#3b82f6">$${rg[0]} – $${rg[1]}</b>${tr.v.spy ? ` (SPY $${tr.v.spy})` : ''}` : '')
       + (tr.v.vol || vd ? `<br>Volatility pricing: <b style="color:#f59e0b">${(tr.v.vol || '').replace(/^iv/i, 'IV')}</b>${vd ? ` · implícita ${vd.implicita}% vs realizada ${vd.realizada}%` : ''}` : '') + '</div>');
   }
+  const g = gp[gp.length - 1]; let gpHtml = '';
+  if (est.gp.on && est.gp.estado && g) {   // como el panel de GAMMAlito: equilibrio, imanes, ¿frena o acelera?, qué cambió
+    const spx = spxActual() ?? g.spot, sobre = g.flip != null && spx >= g.flip, cs = g.convSpot ?? 0;
+    const fB = (v) => (v > 0 ? '+' : '') + (+v).toFixed(2) + 'B';
+    const mc = [1, 5, 15].filter((n) => g.mc?.[n]).map((n) => `${n}m <b>${f0(g.mc[n][0])}</b> <span class="${g.mc[n][1] < 0 ? 'neg' : 'pos'}">${fB(g.mc[n][1])}</span>`).join(' · ');
+    const lect = g.regimen === 'NEGATIVO' ? 'gamma negativa: los dealers <b>aceleran</b> → tendencia, cuidado con ir contra el movimiento'
+      : sobre ? 'sobre el flip con gamma positiva: los dealers <b>frenan</b> → rango, rebotes en los imanes' : 'gamma positiva pero <b>bajo el flip</b>: zona de transición, puede pasar de rango a tendencia';
+    gpHtml = (`<div class="rec"><b style="color:#f5c542">Gamma propia</b> · ${g.at.slice(11, 16)}${avisoEdad(g.at)}`
+      + `<br>¿Equilibrio? Flip <b style="color:#d4d4d4">${g.flip != null ? f0(g.flip) : '—'}</b> · régimen <b class="${g.regimen === 'NEGATIVO' ? 'neg' : 'pos'}">${g.regimen === 'NEGATIVO' ? 'negativo' : 'positivo'}</b> (${fB(g.net)}; OI ${fB(g.netOi)})`
+      + `<br>¿Imanes? Dominantes <b style="color:#f5c542">${(g.dom || []).map(f0).join(' / ') || '—'}</b> · Mayor + <b class="pos">${g.pos != null ? f0(g.pos) : '—'}</b> · Mayor − <b class="neg">${g.neg != null ? f0(g.neg) : '—'}</b>`
+      + `<br>¿Frena o acelera? Convexidad en el precio <b style="color:${cs >= 0 ? 'rgb(45,212,191)' : 'rgb(168,85,247)'}">${fB(cs)}</b> (${cs >= 0 ? 'resorte' : 'tobogán'})`
+      + (mc ? `<br>Máximo cambio: ${mc}` : '') + `<br><span style="color:#aaa">${lect}</span></div>`);
+  }
   const cf = ultimo((x) => x.confluencia);
   // 23-nov (Guillermo: "pongamos bullish o bearish, no sé qué muestra"): dirección en palabras + por qué, en vez del nombre del spread
   const dirConf = (sp) => (sp === 'BULL PUT' ? '<b class="pos">Bullish ▲</b>' : sp === 'BEAR CALL' ? '<b class="neg">Bearish ▼</b>' : '<b style="color:#aaa">Sin señal</b>');
@@ -555,6 +587,10 @@ function recuadros() {
   // 23-nov: simple (pedido de Guillermo): solo Bullish/Bearish/Sin señal, sin el motivo
   if (est.conf.on && est.conf.rec && cf) r.push(`<div class="rec"><b style="color:#a78bfa">Confluencia (sombra)</b> · ${cf.at.slice(11, 16)}<br>A (tendencia): ${dirConf(cf.v.A)} · B contratendencia (fade): ${dirConf(cf.v.B)}</div>`);
   $('recuadros').innerHTML = r.join('');
+  $('gpEstado').innerHTML = gpHtml;
+  // con el histograma de Gamma propia a la vista, los demás recuadros también se corren a su derecha
+  $('recuadros').style.left = est.gp.on && est.gp.hist && g ? 'calc(20% + 14px)' : '10px';
+  $('gpEstado').style.top = est.gp.on && est.gp.hist && g && r.length ? (24 + $('recuadros').offsetHeight + 6) + 'px' : '24px';
   pintarTTD();
 }
 
@@ -941,6 +977,7 @@ function lienzoNiveles() {
       ctx.closePath(); ctx.fill(); zona(x - r, y - r, r * 2, r * 2, AY.orden(o));
     }
   }
+  lienzoGammaPropia(ctx, W, H);
   if (!(est.gbc.on && est.gbc.hist)) return;
   const g = ultimo((x) => (x.gexbot_classic?.barras?.length ? x.gexbot_classic : null)); if (!g) return;
   // Igual que GexBot Classic (control de calidad 20-nov contra la captura): barra brillante centrada en el strike con
@@ -977,6 +1014,51 @@ function lienzoNiveles() {
   ctx.strokeStyle = 'rgba(200,200,200,0.22)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(cero + .5, 0); ctx.lineTo(cero + .5, H - altoT); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = 'rgba(255,152,0,.8)'; ctx.font = '11px Inter, system-ui'; ctx.fillText('GexBot Classic ' + g.at.slice(11, 16) + (est.gbc.oi !== false && sombras.size ? '  ·  clara = volumen · oscura = OI' : ''), cero + 6, H - altoT - 6);
 }
+// ── Gamma propia en el lienzo (28-nov, forma de GAMMAlito) ──────────────────────────────────────────────────────
+// Izquierda: GEX por strike desde el borde (verde frena · rojo acelera; la barra oscura de abajo es la del OI).
+// Pelotitas: dónde más cambió la gamma hace 1 (blanca), 5 (celeste) y 15 min (gris). Derecha, junto al eje: convexidad
+// (aguamarina = ahí frenarían, resorte · púrpura = ahí acelerarían, tobogán). Fondo violeta en las velas con gamma negativa.
+const GP_MC = { 1: ['#ffffff', '1 min'], 5: ['#38bdf8', '5 min'], 15: ['#94a3b8', '15 min'] };
+function lienzoGammaPropia(ctx, W, H) {
+  const g = gp[gp.length - 1]; if (!est.gp.on || !g) return;
+  const ancho = W - gM.priceScale('right').width(), altoT = 28;
+  if (est.gp.fondo) {   // historia del régimen: cada vela con gamma negativa queda con fondo violeta tenue
+    const paso = tf * 60; ctx.fillStyle = 'rgba(168,85,247,0.07)';
+    for (const [time, x] of gpPorVela) {
+      if (x.regimen !== 'NEGATIVO') continue;
+      const xa = gM.timeScale().timeToCoordinate(time), xb = gM.timeScale().timeToCoordinate(time + paso);
+      if (xa == null) continue; const w = xb != null ? xb - xa : 6; ctx.fillRect(xa - w / 2, 0, w, H - altoT);
+    }
+  }
+  const fila = (k) => { const yc = sBase.priceToCoordinate(k), y5 = sBase.priceToCoordinate(k + 5); return yc == null || y5 == null || yc < 0 || yc > H - altoT ? null : [yc, Math.max(4, yc - y5)]; };
+  if (est.gp.hist) {
+    const maxV = Math.max(0.001, ...g.perfil.map((r) => Math.max(Math.abs(r[1]), est.gp.oi ? Math.abs(r[2]) : 0)), ...Object.values(g.mc || {}).map((m) => Math.abs(m[1])));
+    const px = (ancho * 0.2) / maxV, x0 = 2;
+    for (const [k, v, oi] of g.perfil) {
+      const f = fila(k); if (!f) continue; const [yc, u] = f;
+      const h = Math.max(2, u * 0.34), l = Math.max(v ? 2 : 0, Math.abs(v) * px);
+      if (l) { ctx.fillStyle = v < 0 ? 'rgb(239,68,68)' : 'rgb(34,197,94)'; ctx.fillRect(x0, yc - h / 2, l, h); zona(x0, yc - h / 2, l, h, AY.gpBarra(k, v, oi, g.at)); }
+      if (est.gp.oi && oi) { const lo = Math.max(2, Math.abs(oi) * px), ho = Math.max(1.5, u * 0.16); ctx.fillStyle = oi < 0 ? 'rgba(127,29,29,.95)' : 'rgba(20,83,45,.95)'; ctx.fillRect(x0, yc + h / 2, lo, ho); zona(x0, yc + h / 2, lo, ho, AY.gpBarra(k, v, oi, g.at)); }
+    }
+    if (est.gp.puntos) for (const n of [15, 5, 1]) {   // la de 1 min queda encima
+      const m = g.mc?.[n]; if (!m) continue; const f = fila(m[0]); if (!f) continue;
+      const r = Math.max(2.5, Math.min(5, f[1] * 0.22)), xx = x0 + Math.max(r, Math.abs(m[1]) * px);
+      ctx.fillStyle = GP_MC[n][0]; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.arc(xx, f[0], r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      zona(xx - r, f[0] - r, r * 2, r * 2, AY.gpPunto(n, m, g.at));
+    }
+    ctx.fillStyle = 'rgba(245,197,66,.85)'; ctx.font = '11px Inter, system-ui'; ctx.textAlign = 'left';
+    ctx.fillText('Gamma propia ' + g.at.slice(11, 16) + ' · verde frena · rojo acelera', x0 + 2, H - altoT - 6);
+  }
+  if (est.gp.conv && g.conv?.length) {
+    const maxC = Math.max(0.001, ...g.conv.map((c) => Math.abs(c[1]))), largo = ancho * 0.12;
+    for (const [p, v] of g.conv) {
+      const f = fila(p); if (!f) continue; const [yc, u] = f;
+      const h = Math.max(2, u * 0.45), l = Math.max(2, Math.abs(v) / maxC * largo);
+      ctx.fillStyle = v >= 0 ? 'rgba(45,212,191,.85)' : 'rgba(168,85,247,.85)'; ctx.fillRect(ancho - 4 - l, yc - h / 2, l, h);
+      zona(ancho - 4 - l, yc - h / 2, l, h, AY.gpConv(p, v, g.at));
+    }
+  }
+}
 gM.timeScale().subscribeVisibleLogicalRangeChange(pedirLienzo);
 (function vigilar() { pedirLienzo(); setTimeout(vigilar, 250); })();   // también al arrastrar el eje de precio
 
@@ -987,6 +1069,19 @@ const fP = (p) => (+p).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const hh = (at) => (at ? String(at).slice(11, 16) : '');
 const caja = (titulo, color, cuerpo, pie) => `<b class="t" style="color:${color}">${titulo}</b>${cuerpo}${pie ? `<br><span class="g">${pie}</span>` : ''}`;
 const AY = {
+  gpBarra: (k, v, oi, at) => caja('Gamma propia · GEX del strike', v < 0 ? '#ef4444' : '#22c55e',
+    `Strike <span class="v">${fP(k)}</span> · volumen <b>${(v > 0 ? '+' : '') + (+v).toFixed(2)}B</b> · OI <b>${(oi > 0 ? '+' : '') + (+oi).toFixed(2)}B</b><br>` + (v < 0
+      ? 'Gamma negativa: los dealers <b>aceleran</b> aquí. Si el precio rompe este strike, el movimiento tiende a estirarse.'
+      : 'Gamma positiva: los dealers <b>frenan</b> aquí (venden si sube, compran si baja). Más larga la barra, más pesa.'),
+    `Barra clara = flujo de hoy (volumen); oscura = posicionamiento (OI). Cálculo propio con la cadena 0DTE, lectura de las ${hh(at)}.`),
+  gpPunto: (n, m, at) => caja('Gamma propia · máximo cambio ' + GP_MC[n][1], GP_MC[n][0] === '#ffffff' ? '#e5e5e5' : GP_MC[n][0],
+    `Strike <span class="v">${fP(m[0])}</span> · cambió <b>${(m[1] > 0 ? '+' : '') + (+m[1]).toFixed(2)}B</b> en ${GP_MC[n][1]}<br>Es el strike donde más se movió la gamma: hacia ahí va el flujo <b>ahora</b>. Los cambios aparecen primero en 1 min y después en 5 y 15.`,
+    `Blanca 1 min · celeste 5 min · gris 15 min. Lectura de las ${hh(at)}.`),
+  gpConv: (p, v, at) => caja('Gamma propia · convexidad', v >= 0 ? 'rgb(45,212,191)' : 'rgb(168,85,247)',
+    `Nivel <span class="v">${fP(p)}</span> · <b>${(v > 0 ? '+' : '') + (+v).toFixed(2)}B</b><br>` + (v >= 0
+      ? '<b>Resorte</b>: si el precio llega aquí, los dealers quedarían largos de gamma y lo frenarían (rebotes, rango).'
+      : '<b>Tobogán</b>: si el precio llega aquí, los dealers quedarían cortos de gamma y acelerarían el movimiento (tendencia).'),
+    `Gamma total que tendrían los dealers con el precio en ese nivel. Donde cambia de color está el gamma flip. Lectura de las ${hh(at)}.`),
   gbcVol: (k, neg, at) => caja('GexBot Classic · gamma por volumen', neg ? '#ef494d' : '#38d678',
     `Strike <span class="v">${fP(k)}</span> · gamma <b>${neg ? 'negativa' : 'positiva'}</b><br>` + (neg
       ? 'Los creadores de mercado <b>aceleran</b> el movimiento aquí (venden si baja, compran si sube).'
@@ -1013,6 +1108,11 @@ const AY = {
 };
 // Líneas: qué es cada una (series escalonadas y líneas horizontales por título)
 const AY_LINEA = {
+  gpDom1: ['Dominante primaria (gamma propia)', '#f5c542', 'El strike con más gamma absoluta sumando el flujo de hoy y el posicionamiento: el <b>imán</b> del día. El precio tiende a volver a él. Cuanto más tiempo lleva quieto (fila larga de puntos), más confiable.'],
+  gpDom2: ['Dominante secundaria (gamma propia)', 'rgba(245,197,66,.8)', 'El segundo imán. Dos señales juntas (dominante sobre la Mayor − o la Mayor +) es un nivel fuerte.'],
+  gpFlip: ['Gamma flip propio', '#d4d4d4', 'La frontera: encima la gamma es positiva y el precio tiende a quedarse en rango; debajo es negativa y tiende a hacer tendencia.'],
+  gpPos: ['Mayor + (gamma propia)', '#22c55e', 'Strike con más gamma positiva por volumen: el <b>techo</b> o freno.'],
+  gpNeg: ['Mayor − (gamma propia)', '#ef4444', 'Strike con más gamma negativa por volumen: un <b>piso</b>, o un <b>acelerador</b> si se rompe.'],
   gbFlip: ['Gamma Flip GB', '#ff9800', 'Precio donde la gamma total de GexBot (por volumen) cambia de signo. <b>Encima</b>: gamma positiva, el precio tiende a frenarse (rango). <b>Debajo</b>: negativa, tiende a acelerar (tendencia).'],
   gbPos: ['Imán + GB', '#5eead4', 'Strike con más gamma neta positiva por volumen (GexBot): atrae y frena el precio.'],
   gbNeg: ['Imán − GB', '#ff6b6b', 'Strike con más gamma neta negativa por volumen (GexBot): acelera; si se rompe, el movimiento se estira.'],
@@ -1138,6 +1238,11 @@ async function cargar() {
     capasDe = q; capasFecha = c.fecha;
     if (ult && c.total != null && base.length + nuevos.length !== c.total) capasDe = undefined;   // no cuadra: la próxima vez, completo
   }
+  {   // gamma propia: completa al cambiar de fecha, después solo lo nuevo
+    const inc = gpDe === fecha && gpTodo.length ? gpTodo[gpTodo.length - 1].t : 0;
+    const gj = await fetch('/api/gamma-propia?fecha=' + fecha + (inc ? '&desde=' + inc : '')).then((x) => x.json()).catch(() => null);
+    if (gj && gj.ok) { gpTodo = (inc ? gpTodo : []).concat(gj.lecturas || []); gpDe = fecha; }
+  }
   $('fecha').textContent = new Date(fecha + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   aplicarCorte();
   if (primera) { gM.timeScale().fitContent(); primera = false; }
@@ -1156,6 +1261,7 @@ function aplicarCorte() {
     capas = capasTodo.filter((x) => x.at.slice(11, 16) <= hm);
   }
   murosHist = corte == null ? murosTodo : murosTodo.filter((x) => x.hm <= hmDe(corte));
+  gp = corte == null ? gpTodo : gpTodo.filter((x) => x.at.slice(11, 16) <= hmDe(corte));
   murosSuaves = suavizarMuros(murosHist);
   const precios = velasDia.length ? velasDia.map((v) => ({ spx: v.c })) : filasHiro;
   if (precios.length) {

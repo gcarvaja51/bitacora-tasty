@@ -275,6 +275,14 @@ const { Hiro } = require('./src/hiro');
 const hiro = new Hiro({ tt, dataDir: DATA_DIR });
 if (!MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1') hiro.start();
 
+// ── Gamma propia minuto a minuto (2026-11-28) — ver src/gamma_propia.js. Cadena 0DTE del SPX cada 60 s en horario de
+// mercado → GEX por strike, flip, mayores, dominantes, max change y convexidad para la hoja "Discord data" (estilo
+// GAMMAlito). Solo lee la cadena; no decide nada. Apagar con GAMMA_PROPIA_APAGADO=1.
+const { GammaPropia } = require('./src/gamma_propia');
+const gammaPropia = new GammaPropia({ dataDir: DATA_DIR, puerto: process.env.PORT || 3000,
+  spotRespaldo: () => { try { return getFreshSigmaLevels()?.spxPrice || null; } catch { return null; } } });
+if (!MODO_PRUEBAS && process.env.GAMMA_PROPIA_APAGADO !== '1') gammaPropia.start();
+
 // ── Cliente Tradier (sandbox) — ejecución automática de spreads SPX ──
 const tradier = new TradierClient({});
 
@@ -17140,6 +17148,16 @@ app.get('/api/ttd-fases', async (req, res) => {
       filas.push({ tf, ...(f || { fase: null }), vela: velas.length ? velas[velas.length - 1].t : null });
     }
     res.json({ ok: true, criterio: 'EMA10/EMA20 + cierre sobre/bajo ambas', hasta, filas });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+
+// Gamma propia del día (src/gamma_propia.js): una lectura por minuto. ?desde=<t en ms> devuelve solo las nuevas.
+app.get('/api/gamma-propia', (req, res) => {
+  try {
+    const fecha = fechaValida(req.query.fecha) ? req.query.fecha : calendario.fechaHojaHiro();
+    const todas = gammaPropia.serie(fecha), desde = +req.query.desde || 0;
+    res.json({ ok: true, fecha, total: todas.length, error: fecha === gammaPropia.fecha ? gammaPropia.ultimoError : null,
+      lecturas: desde ? todas.filter((x) => x.t > desde) : todas });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 

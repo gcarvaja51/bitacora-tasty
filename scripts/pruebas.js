@@ -2570,6 +2570,28 @@ seccion('Señales Sigma: SPX PM y cierres a decisión de Guillermo (2026-11-19)'
   })());
 }
 
+seccion('Gamma propia minuto a minuto (src/gamma_propia.js, 2026-11-28)');
+{
+  const { calcular } = require('../src/gamma_propia');
+  // cadena sintética: calls con volumen arriba del spot, puts abajo → gamma positiva arriba, negativa abajo
+  const mk = (k, vc, vp) => ({ strike: k, call: { gamma: 0.004, iv: 16, volume: vc, oi: vc }, put: { gamma: 0.004, iv: 16, volume: vp, oi: vp } });
+  const exp = { expiry: '2026-11-30', strikes: [] };
+  for (let k = 6950; k <= 7450; k += 5) exp.strikes.push(mk(k, k >= 7200 ? (k === 7300 ? 9000 : 1500) : 200, k < 7200 ? (k === 7100 ? 9000 : 1500) : 200));
+  const T = 390 / (365 * 24 * 60), t = Date.UTC(2026, 10, 30, 16, 0);
+  const r = calcular(exp, 7200, T, [], t);
+  chequear('el flip cae cerca del cambio de calls a puts (7200)', r.flip != null && Math.abs(r.flip - 7200) <= 15, String(r.flip));
+  chequear('Mayor + = 7300 y Mayor − = 7100', r.pos === 7300 && r.neg === 7100, `${r.pos} / ${r.neg}`);
+  chequear('dominantes = los dos imanes, separados ≥ 10 pts', r.dom.length === 2 && r.dom.includes(7300) && r.dom.includes(7100), JSON.stringify(r.dom));
+  const c = new Map(r.conv);
+  chequear('convexidad: resorte arriba del flip, tobogán abajo', c.get(7300) > 0 && c.get(7100) < 0, `${c.get(7300)} / ${c.get(7100)}`);
+  const prev = { t: t - 5 * 60000, perfil: r.perfil.map(([k, v, o]) => [k, k === 7250 ? v - 0.3 : v, o]) };
+  const r2 = calcular(exp, 7200, T, [prev], t);
+  chequear('max change de 5 min detecta el strike que cambió', r2.mc[5] && r2.mc[5][0] === 7250 && Math.abs(r2.mc[5][1] - 0.3) < 1e-6, JSON.stringify(r2.mc));
+  chequear('sin lectura de hace 1 min no inventa el max change de 1 min', !r2.mc[1], JSON.stringify(r2.mc));
+  const viejo = { t: t - 40 * 60000, perfil: prev.perfil };
+  chequear('un hueco largo (servidor reiniciado) no se usa como "hace 15 min"', !calcular(exp, 7200, T, [viejo], t).mc[15]);
+}
+
 (async () => {
   // Pruebas de unidad asincronas (2026-11-09, ejecutor de TastyTrade): se esperan antes del resumen.
   await Promise.all(pruebasAsync);

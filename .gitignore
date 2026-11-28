@@ -147,3 +147,6 @@ informes_libros/
 hiro/
 capas/
 errores_globales.json
+
+# Gamma propia (2026-11-28): lecturas por minuto en DATA_DIR/gamma_propia (en local DATA_DIR es el repo)
+gamma_propia/

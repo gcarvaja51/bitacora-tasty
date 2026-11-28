@@ -50,6 +50,7 @@ Tradier. Node.js/Express + vanilla JS (sin framework frontend).
 | `gamma_daemon/` | Proceso local de Node que refresca los muros de Gamma. No se despliega |
 | `scripts/pruebas.js` | Batería de pruebas + humo |
 | `src/hiro.js` + `public/hiro.html` | **HIRO propio** (2026-11-20): colector dxLink de TastyTrade (solo lectura) de las operaciones 0DTE del SPX con lado agresor → impacto de cobertura acumulado (calls/puts). `/api/hiro`, página `/hiro.html`. Excluye patas de spreads (dxFeed les pone el mismo lado a todas). Apagar con `HIRO_APAGADO=1` |
+| `src/gamma_propia.js` | **Gamma propia minuto a minuto** (2026-11-28, forma de GAMMAlito): cadena 0DTE del SPX cada 60 s en horario de mercado → GEX por strike (volumen y OI), flip, Mayor ±, dominantes (2 strikes con más gamma absoluta vol+OI), max change 1/5/15 min y convexidad (GEX total si el precio llegara a cada nivel). `DATA_DIR/gamma_propia/<día>.jsonl`, `GET /api/gamma-propia`, capa **Gamma propia** de `/hiro.html`. Solo lee; no decide nada. Apagar con `GAMMA_PROPIA_APAGADO=1` |
 | `scripts/control_cambios.py` | Genera los libros de control de cambios desde git |
 
 > ### ⚠️ El frontend que se sirve es `public/index.html` — el `index.html` de la raíz NO
