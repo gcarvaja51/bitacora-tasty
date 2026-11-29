@@ -1126,8 +1126,8 @@ function lienzoNiveles() {
 // Izquierda: GEX por strike desde el borde (verde frena · rojo acelera; la barra oscura de abajo es la del OI).
 // Pelotitas: dónde más cambió la gamma hace 1 (blanca), 5 (celeste) y 15 min (gris). Derecha, junto al eje: convexidad
 // (aguamarina = ahí frenarían, resorte · púrpura = ahí acelerarían, tobogán). Fondo violeta en las velas con gamma negativa.
-// 28-nov (Guillermo: "rojo 5 amarillo 10 celeste 15 violeta 30 (hagamos este codigo de colores)"); blanco 1 min solo en el cálculo propio
-const GP_MC = { 1: ['#ffffff', '1 min'], 5: ['#ff3b3b', '5 min'], 10: ['#facc15', '10 min'], 15: ['#22d3ee', '15 min'], 30: ['#c084fc', '30 min'] };
+// 28-nov (Guillermo): blanco 5 · amarillo 10 · celeste 15 · violeta 30 (el rojo de 5 min no se veía sobre barras rojas). El 1 min (solo cálculo propio) va gris claro
+const GP_MC = { 1: ['#9ca3af', '1 min'], 5: ['#ffffff', '5 min'], 10: ['#facc15', '10 min'], 15: ['#22d3ee', '15 min'], 30: ['#c084fc', '30 min'] };
 // 28-nov (Guillermo: "cuando los punticos estan dentro de la barra, se ven muy tenues"): los puntos de cambio de GexBot
 // se dibujan con un color claro por ventana (no el azul original, que dentro de la barra casi no se ve), más grandes y
 // con borde oscuro. El lector manda la ventana de cada punto (3.er elemento); las lecturas viejas sin ella van en gris.
@@ -1147,7 +1147,7 @@ function puntosGB(puntos) {
   return puntos.map(([k, l]) => [k, l.filter((q) => esAzul(q[1]) && !linea.has(Math.round(q[0] / 4))).map((q) => [q[0], q[1], ven(q[1])])]).filter(([, l]) => l.length);
 }
 function puntoCambio(ctx, x, y, r, ventana) {
-  ctx.fillStyle = GP_MC[ventana]?.[0] || '#9ca3af'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 1.5;
+  ctx.fillStyle = GP_MC[ventana]?.[0] || '#6b7280'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
 }
 function lienzoGammaPropia(ctx, W, H) {
@@ -1234,7 +1234,7 @@ const AY = {
     `Strike <span class="v">${fP(k)}</span><br>` + (ven ? `Hasta aquí llegaba la barra <b>hace ${ven} min</b>. ` : 'Hasta aquí llegaba la barra hace un rato (lectura vieja: sin la ventana). ')
       + (barra != null && dx != null ? (Math.abs(dx) < Math.abs(barra) - 3 ? 'El punto queda <b>dentro</b> de la barra: la gamma de este strike <b>creció</b> desde entonces (el nivel se fortalece).'
         : Math.abs(dx) > Math.abs(barra) + 3 ? 'El punto queda <b>fuera</b> de la barra: la gamma de este strike <b>se achicó</b> desde entonces (el nivel pierde fuerza).' : 'Pegado al final de la barra: casi no cambió.') : ''),
-    'Rojo 5 min · amarillo 10 · celeste 15 · violeta 30 (blanco 1 min solo en el cálculo propio). Colores propios para que se vean: GexBot los pinta en tonos de azul.'),
+    'Blanco 5 min · amarillo 10 · celeste 15 · violeta 30 (gris 1 min solo en el cálculo propio). Colores propios para que se vean: GexBot los pinta en tonos de azul.'),
   gpBarra: (k, v, oi, at, gb) => caja(gb ? 'GexBot Classic (Discord) · gamma del strike' : 'Cálculo propio · GEX del strike', v < 0 ? '#ef4444' : '#22c55e',
     `Strike <span class="v">${fP(k)}</span> · ` + (gb ? `volumen <b>${v > 0 ? 'positiva' : v < 0 ? 'negativa' : '—'}</b> · OI <b>${oi > 0 ? 'positiva' : oi < 0 ? 'negativa' : '—'}</b> (largo en la escala de GexBot)<br>`
       : `volumen <b>${(v > 0 ? '+' : '') + (+v).toFixed(2)}B</b> · OI <b>${(oi > 0 ? '+' : '') + (+oi).toFixed(2)}B</b><br>`) + (v < 0
