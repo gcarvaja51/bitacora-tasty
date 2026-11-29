@@ -80,6 +80,13 @@
   #capModal { position:fixed; inset:0; z-index:100; background:rgba(0,0,0,.9); display:none; align-items:center; justify-content:center; cursor:zoom-out; }
   #capModal.on { display:flex; }
   #capModal img { max-width:96vw; max-height:94vh; }
+  /* 28-nov: HIRO grande, como la pantalla de SpotGamma (precio y HIRO superpuestos, ocupa todo el gráfico) */
+  #hiroGrande { position:absolute; inset:0; z-index:30; background:#141414; display:none; flex-direction:column; }
+  #hiroGrande.on { display:flex; }
+  #hiroGrande .cab { display:flex; align-items:center; gap:14px; padding:6px 12px; font-size:12px; color:#aaa; border-bottom:1px solid #222; flex-wrap:wrap; }
+  #hiroGrande .cab b { color:#fff; }
+  #hiroGrande .cab .x { margin-left:auto; background:#1c1f26; color:#ddd; border:1px solid #333; border-radius:5px; padding:3px 10px; cursor:pointer; }
+  #gHiroG { flex:1; position:relative; min-height:300px; }
   #recuadros { position:absolute; left:10px; top:24px; z-index:4; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
   #ayuda { position:fixed; z-index:50; pointer-events:none; display:none; max-width:340px; background:rgba(12,12,16,.96); border:1px solid #444; border-radius:7px; padding:7px 10px; font-size:12px; line-height:1.4; color:#ddd; box-shadow:0 4px 14px rgba(0,0,0,.5); }
   #ayuda b.t { display:block; font-size:12.5px; margin-bottom:2px; }
@@ -141,6 +148,7 @@
   </div>
   <div class="capas" id="capas"></div>
   <button class="bRepro" id="bRepro" title="Reproducir el día como un video: todas las capas avanzan juntas minuto a minuto">⏯ Reproducir</button>
+  <button class="bRepro" id="bHiroG" title="HIRO en grande como en SpotGamma: precio y calls/puts superpuestos">📈 HIRO grande</button>
   <button class="bRepro" id="bCap" disabled title="Captura original de Discord a la hora que se está viendo (solo días subidos con subir_capturas.py)">📷 Capturas</button>
   <button class="restablecer" id="bReset" title="Volver al esquema inicial">↺ Esquema inicial</button>
 </div>
@@ -156,6 +164,7 @@
   <button id="rSalir" title="Volver a ver el día completo">✕ Salir</button>
 </div>
 <div id="zona">
+  <div id="hiroGrande"><div class="cab"><span><b>HIRO</b> · <span id="hgFuente">—</span></span><span><b style="color:#e8e8e8">— SPX</b> (eje izquierdo)</span><span><b style="color:#3b82f6">— Calls</b></span><span><b style="color:#f07a2a">— Puts</b></span><span id="hgNeto"></span><span style="color:#777">eje derecho = impacto de cobertura acumulado</span><button class="x" id="hgCerrar">✕ Cerrar</button></div><div id="gHiroG"></div></div>
   <div class="seccion" id="secMain">
     <span class="rotulo" id="rotMain">SPX</span>
     <div id="recuadros"></div>
@@ -619,6 +628,7 @@ function redibujar() {
   pedirLienzo();
   $('rotMain').textContent = 'SPX' + (est.precio.on ? ' · ' + (tf === 60 ? '1h' : tf + 'm') : ' (precio oculto)');
   requestAnimationFrame(medir);
+  pintarHiroGrande();
 }
 
 // minutos entre una lectura (sello ISO con hora de NY) y el momento que se está viendo (corte de la reproducción o ahora)
@@ -1491,6 +1501,47 @@ $('capAnt').onclick = () => pasoCaptura(-1);
 $('capSig').onclick = () => pasoCaptura(1);
 $('capCuerpo').onclick = (ev) => { if (ev.target.tagName === 'IMG') { $('capGrande').src = ev.target.src; $('capModal').classList.add('on'); } };
 $('capModal').onclick = () => $('capModal').classList.remove('on');
+
+// ── HIRO grande (28-nov, Guillermo: "nuestro grafico de hiro se ve muy diferente al grafico de la captura... visualmente
+// es muy claro en la captura que hay muchas mas call que puts compradas"): como la pantalla de SpotGamma — ocupa todo el
+// gráfico, precio (blanco, eje izquierdo) y calls/puts (azul/naranja, eje derecho) superpuestos, líneas gruesas. Usa la
+// curva completa de la última captura de HIRO del Discord (o el HIRO propio si está marcado) y sigue a la reproducción.
+const gG = LightweightCharts.createChart($('gHiroG'), { ...base, leftPriceScale: { visible: true, borderColor: '#2a2a2a' }, rightPriceScale: { visible: true, borderColor: '#2a2a2a', minimumWidth: 80 },
+  localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : p.toFixed(2)) } });
+const hgPrecio = gG.addLineSeries({ priceScaleId: 'left', color: '#e8e8e8', lineWidth: 1, priceLineVisible: false, lastValueVisible: true });
+const hgCalls = gG.addLineSeries({ priceScaleId: 'right', color: '#3b82f6', lineWidth: 3, priceFormat: fmtSerie, priceLineVisible: false });
+const hgPuts = gG.addLineSeries({ priceScaleId: 'right', color: '#f07a2a', lineWidth: 3, priceFormat: fmtSerie, priceLineVisible: false });
+const hgNeto = gG.addLineSeries({ priceScaleId: 'right', color: '#22c3b8', lineWidth: 2, priceFormat: fmtSerie, priceLineVisible: false });
+hgCalls.createPriceLine({ price: 0, color: '#555', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '' });
+function pintarHiroGrande() {
+  if (!$('hiroGrande').classList.contains('on') || !fecha) return;
+  const t = (hm) => ts(fecha, balde(hm)), sg = est.hiro.invertir ? -1 : 1;
+  const precio = new Map(); for (const v of velasDia) precio.set(t(v.hora), v.c);
+  hgPrecio.setData([...precio].map(([time, value]) => ({ time, value })));
+  let calls = new Map(), puts = new Map(), fuente;
+  const cc = ultimo((x) => (x.hiro?.curva?.length ? x.hiro : null));
+  if (!est.hiro.propio && cc) {
+    fuente = `SpotGamma (Discord), captura de las ${cc.at.slice(11, 16)}`;
+    for (const f of cc.v.curva) if (/^\d{2}:\d{2}$/.test(f[0]) && f[0] >= '09:30' && f[0] <= '16:15') { if (f[1] != null) calls.set(t(f[0]), f[1] * 1e9); if (f[2] != null) puts.set(t(f[0]), f[2] * 1e9); }
+  } else {
+    fuente = 'HIRO propio (réplica 0DTE)';
+    for (const f of filasHiro) { calls.set(t(f.hora), f.calls); puts.set(t(f.hora), f.puts); }
+  }
+  const serie = (m) => [...m].filter(([time]) => Number.isFinite(time)).sort((a, b) => a[0] - b[0]).map(([time, v]) => ({ time, value: sg * v }));
+  const sc = serie(calls), sp = serie(puts);
+  hgCalls.setData(sc); hgPuts.setData(sp);
+  const verN = est.hiro.sel !== 'pc', mp = new Map(sp.map((x) => [x.time, x.value]));
+  hgNeto.setData(verN ? sc.filter((x) => mp.has(x.time)).map((x) => ({ time: x.time, value: x.value + mp.get(x.time) })) : []);
+  $('hgFuente').textContent = fuente + (est.hiro.invertir ? ' · INVERTIDO (× −1)' : '');
+  const uc = sc[sc.length - 1], up = sp[sp.length - 1];
+  $('hgNeto').innerHTML = uc && up ? `último: calls <b style="color:#3b82f6">${fmtB(uc.value)}</b> · puts <b style="color:#f07a2a">${fmtB(up.value)}</b> · diferencia <b>${fmtB(uc.value - up.value)}</b>` : '';
+  gG.timeScale().setVisibleRange({ from: ts(fecha, '09:30'), to: ts(fecha, '16:00') });
+}
+const abrirHiroG = (on) => { $('hiroGrande').classList.toggle('on', on); $('bHiroG').classList.toggle('on', on);
+  if (on) { gG.applyOptions({ width: $('gHiroG').clientWidth, height: $('gHiroG').clientHeight }); pintarHiroGrande(); } };
+$('bHiroG').onclick = () => abrirHiroG(!$('hiroGrande').classList.contains('on'));
+$('hgCerrar').onclick = () => abrirHiroG(false);
+new ResizeObserver(() => { if ($('hiroGrande').classList.contains('on')) gG.applyOptions({ width: $('gHiroG').clientWidth, height: $('gHiroG').clientHeight }); }).observe($('gHiroG'));
 
 // ── Reproducción tipo video (21-nov, pedido de Guillermo: estudiar qué hacía cada capa mientras el precio subía o bajaba) ──
 let reproTimer = null, ultCorteCap = null;
