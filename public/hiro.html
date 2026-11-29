@@ -148,7 +148,6 @@
   </div>
   <div class="capas" id="capas"></div>
   <button class="bRepro" id="bRepro" title="Reproducir el día como un video: todas las capas avanzan juntas minuto a minuto">⏯ Reproducir</button>
-  <button class="bRepro" id="bHiroG" title="HIRO en grande como en SpotGamma: precio y calls/puts superpuestos">📈 HIRO grande</button>
   <button class="bRepro" id="bCap" disabled title="Captura original de Discord a la hora que se está viendo (solo días subidos con subir_capturas.py)">📷 Capturas</button>
   <button class="restablecer" id="bReset" title="Volver al esquema inicial">↺ Esquema inicial</button>
 </div>
@@ -204,7 +203,8 @@ const CAPAS = [
   { id: 'gp', nom: 'Gamma (GexBot · respaldo propio)', color: '#f5c542', opciones: [['hist', 'Histograma GEX por strike (izquierda)'], ['oi', 'Barra oscura = gamma por OI'], ['puntos', 'Pelotitas de máximo cambio (1 · 5 · 15 min)'], ['conv', 'Convexidad (derecha, cálculo propio)'], ['dom', 'Dominantes (imanes dorados) con historia'], ['flip', 'Gamma flip con historia'], ['mayores', 'Imán + / Imán − con historia'], ['estado', 'Recuadro de estado'], ['fondo', 'Fondo violeta cuando la gamma es negativa']] },
   { id: 'gbc', nom: 'GexBot Classic', color: '#ff9800', opciones: [['hist', 'Histograma'], ['solido', 'Colores GexBot (sólido)'], ['puntos', 'Puntos de cambio (azules)'], ['oi', 'Barra oscura = gamma por OI'], ['flip', 'Gamma Flip GB'], ['imanes', 'Imán + / − GB'], ['imanesOi', 'Imanes OI']] },
   { id: 'gbs', nom: 'GexBot State', color: '#00bcd4', opciones: [['hist', 'Histograma State'], ['perfil', 'Options profile (puntos rojo/verde)'], ['freno', 'Freno gamma'], ['acel', 'Acelerador gamma']] },
-  { id: 'hiro', nom: 'HIRO', color: '#3b82f6', opciones: [['pc', 'Calls / Puts'], ['total', 'Neto (calls + puts)'], ['ambos', 'Calls / Puts + Neto']], radio: true, extra: [['real', 'HIRO de SpotGamma (Discord Iron Balls)'], ['propio', 'HIRO propio (réplica 0DTE, en sombra)'], ['invertir', 'Invertir (× −1): misma pendiente que el precio']] },
+  // 28-nov (Guillermo: "el hiro grande ponlo dentro del icono de hiro, como otra opcion, al principio del desplegable")
+  { id: 'hiro', nom: 'HIRO', color: '#3b82f6', primero: [['grande', '📈 HIRO grande (como SpotGamma: precio y calls/puts superpuestos)']], opciones: [['pc', 'Calls / Puts'], ['total', 'Neto (calls + puts)'], ['ambos', 'Calls / Puts + Neto']], radio: true, extra: [['real', 'HIRO de SpotGamma (Discord Iron Balls)'], ['propio', 'HIRO propio (réplica 0DTE, en sombra)'], ['invertir', 'Invertir (× −1): misma pendiente que el precio']] },
   { id: 'bola8', nom: 'Bola 8', color: '#ffa500', opciones: [['curva', 'Curva Sonar'], ['obj', 'Objetivos 1 y 2'], ['rec', 'Recuadro sesgo/fuerza']] },
   { id: 'trad', nom: 'Tradytics', color: '#ef4444', opciones: [['rec', 'Tarjetas (sentimiento, rango, volatilidad)'], ['rango', 'Rango SPY convertido a SPX']] },
   // 24-nov (Guillermo): la capa Confluencia muestra el "TTD de plataformas" (tabla tipo Traders Trend Dashboard: una fila
@@ -341,11 +341,15 @@ function armarBarra() {
     if (cp.opciones.length) {
       const m = document.createElement('button'); m.className = 'mas'; m.textContent = '▾';
       const menu = document.createElement('div'); menu.className = 'menu';
-      menu.innerHTML = `<div class="t">${cp.nom}</div>` + cp.opciones.map(([k, t]) => cp.radio
+      menu.innerHTML = `<div class="t">${cp.nom}</div>`
+        + (cp.primero || []).map(([k, t]) => `<label style="border-bottom:1px solid #333;padding-bottom:7px;margin-bottom:3px"><input type="checkbox" data-vista="1" value="${k}" ${k === 'grande' && $('hiroGrande').classList.contains('on') ? 'checked' : ''}> ${t}</label>`).join('')
+        + cp.opciones.map(([k, t]) => cp.radio
         ? `<label><input type="radio" name="r_${cp.id}" value="${k}" ${e.sel === k ? 'checked' : ''}> ${t}</label>`
         : `<label><input type="checkbox" value="${k}" ${e[k] ? 'checked' : ''}> ${t}</label>`).join('')
         + (cp.extra || []).map(([k, t]) => `<label><input type="checkbox" data-extra="1" value="${k}" ${e[k] ? 'checked' : ''}> ${t}</label>`).join('');
-      menu.onchange = (ev) => { const i = ev.target; if (cp.radio && !i.dataset.extra) e.sel = i.value; else e[i.value] = i.checked; e.on = true; guardar('hiroCapas', est); div.classList.add('on'); redibujar(); };
+      menu.onchange = (ev) => { const i = ev.target;
+        if (i.dataset.vista) { if (i.value === 'grande') abrirHiroG(i.checked); menu.classList.remove('abierto'); return; }   // vista, no se guarda
+        if (cp.radio && !i.dataset.extra) e.sel = i.value; else e[i.value] = i.checked; e.on = true; guardar('hiroCapas', est); div.classList.add('on'); redibujar(); };
       m.onclick = (ev) => { ev.stopPropagation(); document.querySelectorAll('.menu.abierto').forEach((x) => x !== menu && x.classList.remove('abierto')); menu.classList.toggle('abierto'); };
       div.appendChild(m); div.appendChild(menu);
     }
@@ -1537,9 +1541,9 @@ function pintarHiroGrande() {
   $('hgNeto').innerHTML = uc && up ? `último: calls <b style="color:#3b82f6">${fmtB(uc.value)}</b> · puts <b style="color:#f07a2a">${fmtB(up.value)}</b> · diferencia <b>${fmtB(uc.value - up.value)}</b>` : '';
   gG.timeScale().setVisibleRange({ from: ts(fecha, '09:30'), to: ts(fecha, '16:00') });
 }
-const abrirHiroG = (on) => { $('hiroGrande').classList.toggle('on', on); $('bHiroG').classList.toggle('on', on);
+const abrirHiroG = (on) => { $('hiroGrande').classList.toggle('on', on);
+  if (!on) document.querySelectorAll('input[data-vista][value="grande"]').forEach((x) => { x.checked = false; });
   if (on) { gG.applyOptions({ width: $('gHiroG').clientWidth, height: $('gHiroG').clientHeight }); pintarHiroGrande(); } };
-$('bHiroG').onclick = () => abrirHiroG(!$('hiroGrande').classList.contains('on'));
 $('hgCerrar').onclick = () => abrirHiroG(false);
 new ResizeObserver(() => { if ($('hiroGrande').classList.contains('on')) gG.applyOptions({ width: $('gHiroG').clientWidth, height: $('gHiroG').clientHeight }); }).observe($('gHiroG'));
 
