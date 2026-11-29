@@ -449,7 +449,7 @@ function normGB(r) {
   const dom = [];
   for (const x of [...perfil].sort((a, b) => Math.abs(b[1]) + Math.abs(b[2]) - Math.abs(a[1]) - Math.abs(a[2]))) { if (dom.length === 2) break; if (dom.every((k) => Math.abs(k - x[0]) >= 10)) dom.push(x[0]); }
   return { fuente: 'GexBot', at: r.at.slice(0, 16), spot: r.spx, flip: g.flip, pos: ok(g.imanPos), neg: ok(g.imanNeg), posOi: ok(g.imanPosOi), negOi: ok(g.imanNegOi),
-    dom, perfil, puntosGB: puntosGB(g.puntos), regimen: r.spx && r.spx < g.flip ? 'NEGATIVO' : 'POSITIVO' };
+    dom, perfil, puntosGB: puntosGB(g.puntos), mcGB: g.cambio || null, regimen: r.spx && r.spx < g.flip ? 'NEGATIVO' : 'POSITIVO' };
 }
 function gammaPorVela(horas) {
   const out = new Map(), fin = ahoraT(), paso = tf * 60;
@@ -652,7 +652,9 @@ function recuadros() {
   if (est.gp.on && est.gp.estado && g) {   // como el panel de GAMMAlito: equilibrio, imanes, ¿frena o acelera?, qué cambió
     const gb = g.fuente === 'GexBot', spx = spxActual() ?? g.spot, sobre = g.flip != null && spx >= g.flip, cs = g.convSpot;
     const fB = (v) => (v > 0 ? '+' : '') + (+v).toFixed(2) + 'B';
-    const mc = gb ? '' : [1, 5, 15].filter((n) => g.mc?.[n]).map((n) => `${n}m <b>${f0(g.mc[n][0])}</b> <span class="${g.mc[n][1] < 0 ? 'neg' : 'pos'}">${fB(g.mc[n][1])}</span>`).join(' · ');
+    // 28-nov (Guillermo: "sí, agrégala al recuadro"): con fuente GexBot, su tabla "max change gex" (1/5/10/15/30 min)
+    const fuenteMc = gb ? g.mcGB || {} : g.mc || {}, vent = gb ? [1, 5, 10, 15, 30] : [1, 5, 15];
+    const mc = vent.filter((n) => fuenteMc[n]).map((n) => `${n}m <b>${f0(fuenteMc[n][0])}</b> <span class="${fuenteMc[n][1] < 0 ? 'neg' : 'pos'}">${fB(fuenteMc[n][1])}</span>`).join(' · ');
     const neg = g.regimen === 'NEGATIVO';
     const lect = neg ? 'gamma negativa: los dealers <b>aceleran</b> → tendencia, cuidado con ir contra el movimiento'
       : sobre ? 'sobre el flip con gamma positiva: los dealers <b>frenan</b> → rango, rebotes en los imanes' : 'gamma positiva pero <b>bajo el flip</b>: zona de transición, puede pasar de rango a tendencia';
@@ -665,7 +667,7 @@ function recuadros() {
       + `<br>¿Equilibrio? ${gb ? 'Gamma Flip GB' : 'Flip propio'} <b style="color:#d4d4d4">${g.flip != null ? f0(g.flip) : '—'}</b>${quietoTxt('gpFlip')} · régimen <b class="${neg ? 'neg' : 'pos'}">${neg ? 'negativo' : 'positivo'}</b>${gb ? ' (precio ' + (neg ? 'bajo' : 'sobre') + ' el flip)' : ''}${nt}`
       + `<br>¿Imanes? Dominantes <b style="color:#f5c542">${(g.dom || []).map(f0).join(' / ') || '—'}</b>${quietoTxt('gpDom1')} · Imán + <b class="pos">${g.pos != null ? f0(g.pos) : '—'}</b>${quietoTxt('gpPos')} · Imán − <b class="neg">${g.neg != null ? f0(g.neg) : '—'}</b>${quietoTxt('gpNeg')}`
       + (cs != null ? `<br>¿Frena o acelera? Convexidad en el precio <b style="color:${cs >= 0 ? 'rgb(45,212,191)' : 'rgb(168,85,247)'}">${fB(cs)}</b> (${cs >= 0 ? 'resorte' : 'tobogán'}; cálculo propio)` : '')
-      + (mc ? `<br>Máximo cambio: ${mc}` : gb && g.puntosGB?.length ? '<br>Máximo cambio: puntos azules de GexBot sobre el histograma' : '') + `<br><span style="color:#aaa">${lect}</span></div>`);
+      + (mc ? `<br>Máximo cambio${gb ? ' (tabla de GexBot)' : ''}: ${mc}` : '') + `<br><span style="color:#aaa">${lect}</span></div>`);
   }
   const cf = ultimo((x) => x.confluencia);
   // 23-nov (Guillermo: "pongamos bullish o bearish, no sé qué muestra"): dirección en palabras + por qué, en vez del nombre del spread

@@ -17015,6 +17015,10 @@ function limpiarGexbotClassic(gb) {
   return gb.gamma_flip_gb == null && !Array.isArray(gb.barras) ? null : {
         flip: num(gb.gamma_flip_gb), imanPos: num(gb.iman_pos_gb), imanNeg: num(gb.iman_neg_gb),
         imanPosOi: num(gb.iman_pos_gb_oi), imanNegOi: num(gb.iman_neg_gb_oi),
+        // 28-nov: tabla "max change gex" de GexBot: {1: [strike, cambio en Bn], 5: [...], 10, 15, 30}
+        cambio: gb.cambio_gamma && typeof gb.cambio_gamma === 'object' ? Object.fromEntries(['1', '5', '10', '15', '30']
+          .map((n) => [n, gb.cambio_gamma[n + 'm']]).filter(([, v]) => v && num(v.strike) != null && num(v.valor_bn) != null)
+          .map(([n, v]) => [n, [num(v.strike), num(v.valor_bn)]])) : null,
         barras: Array.isArray(gb.barras) ? gb.barras.slice(0, 80).map((x) => [num(x[0]), num(x[1])]).filter((x) => x[0] !== null && x[1] !== null) : [],
         // sombra oscura y puntos azules de "max change" de cada strike (para dibujarlo igual que GexBot)
         sombras: Array.isArray(gb.sombras) ? gb.sombras.slice(0, 80).map((x) => [num(x[0]), num(x[1])]).filter((x) => x[0] !== null && x[1] !== null) : [],
