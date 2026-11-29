@@ -1358,7 +1358,7 @@ gM.subscribeCrosshairMove((p) => {
   const z = zonas.filter((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h).sort((a, b) => a.w * a.h - b.w * b.h)[0];
   if (z) return mostrarAyuda(z.html, p, 'gMain');
   if (p.time === undefined) return mostrarAyuda(null);
-  const ls = lineasEnCursor(p);
+  const ls = [...ayudaHiroSobre(p), ...lineasEnCursor(p)];
   mostrarAyuda(ls.length ? ls.slice(0, 2).join(SEP_AY) : null, p, 'gMain');
 });
 const AY_HIRO = [
@@ -1538,9 +1538,10 @@ function datosHiro() {
 }
 // 28-nov (Guillermo: "miremos como queda el hiro grande graficado sobre el grafico actual"): calls/puts gruesas encima
 // del gráfico principal, con su propio eje a la IZQUIERDA (el precio y los niveles siguen a la derecha)
-const sobreCalls = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(59,130,246,.95)', lineWidth: 3, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
-const sobrePuts = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(240,122,42,.95)', lineWidth: 3, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
-const sobreNeto = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(34,195,184,.9)', lineWidth: 2, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
+// 28-nov (Guillermo: "hacer la linea un poco menos gruesa"): 2 px (antes 3)
+const sobreCalls = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(59,130,246,.95)', lineWidth: 2, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
+const sobrePuts = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(240,122,42,.95)', lineWidth: 2, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
+const sobreNeto = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(34,195,184,.9)', lineWidth: 1, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
 sobreCalls.createPriceLine({ price: 0, color: 'rgba(120,120,120,.6)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'HIRO 0' });
 function pintarHiroSobre() {
   const on = !!(fecha && est.hiro.on && est.hiro.sobre);
@@ -1551,6 +1552,28 @@ function pintarHiroSobre() {
   sobreCalls.setData(verPCs ? sc : []); sobrePuts.setData(verPCs ? sp : []);
   sobreNeto.setData(verN ? sc.filter((x) => mp.has(x.time)).map((x) => ({ time: x.time, value: x.value + mp.get(x.time) })) : []);
   sobreCalls.applyOptions({ visible: verPCs }); sobrePuts.applyOptions({ visible: verPCs }); sobreNeto.applyOptions({ visible: verN });
+}
+// 28-nov (Guillermo: "cuando pase el mouse sobre esas lineas me de el dato de la cantidad de dinero que tenemos y la
+// explicacion sencilla que significa cada grafico"): las líneas del HIRO sobre el gráfico van con su propio eje (izquierdo),
+// así que la cercanía se mide con la coordenada de CADA serie, no con la del precio
+const AY_SOBRE = [
+  [() => sobreCalls, 'HIRO · Calls', '#3b82f6', 'Dinero de cobertura que generó hoy el flujo de <b>calls</b>. <b>Sube</b> = están comprando calls: los creadores de mercado tienen que <b>comprar SPX</b> para cubrirse (empuja hacia arriba). <b>Baja</b> = venden calls: presión bajista.'],
+  [() => sobrePuts, 'HIRO · Puts', '#f07a2a', 'Dinero de cobertura que generó hoy el flujo de <b>puts</b>. <b>Sube</b> = venden puts (apuestan a que no cae): los creadores de mercado <b>compran SPX</b>, es soporte. <b>Baja</b> = compran puts (protección o apuesta bajista): los creadores de mercado <b>venden SPX</b>, presión bajista.'],
+  [() => sobreNeto, 'HIRO · Neto (calls + puts)', '#22c3b8', 'El empuje <b>total</b> del flujo de opciones. Sube = en conjunto obliga a comprar SPX (alcista); baja = obliga a vender (bajista).'],
+];
+function ayudaHiroSobre(p) {
+  if (!(est.hiro.on && est.hiro.sobre) || p.time === undefined) return [];
+  const out = [], vc = enSerie(sobreCalls, p.time), vp = enSerie(sobrePuts, p.time);
+  for (const [s, tit, color, txt] of AY_SOBRE) {
+    const serie = s(); if (!serie.options().visible) continue;
+    const v = enSerie(serie, p.time); if (v == null) continue;
+    const y = serie.priceToCoordinate(v);
+    if (y == null || Math.abs(y - p.point.y) > 6) continue;
+    const dif = vc != null && vp != null ? `<br>Calls − puts: <span class="v">${fmtB(vc - vp)}</span> (${vc > vp ? 'domina el flujo de calls' : 'domina el flujo de puts'})` : '';
+    out.push(caja(tit, color, `${hmDe((p.time % 86400) / 60)} · <span class="v">${fmtB(v)}</span>${est.hiro.invertir ? ' (invertido × −1)' : ''}${dif}<br>${txt}`,
+      'Lo que importa es la pendiente (hacia dónde va), más que el número. Eje izquierdo.'));
+  }
+  return out;
 }
 function pintarHiroGrande() {
   if (!$('hiroGrande').classList.contains('on') || !fecha) return;
