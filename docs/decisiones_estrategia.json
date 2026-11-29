@@ -2,6 +2,34 @@
   "_nota": "Decisiones, analisis, descartes y pendientes que NO son un commit (pedido de Guillermo 2026-11-09: que el analisis quede tambien en el control de cambios). scripts/control_cambios.py los vuelca en la hoja 'Decisiones y analisis' del libro de cada familia. Agregar entradas nuevas arriba.",
   "entradas": [
     {
+      "fecha": "2026-11-29", "familia": "DIRECCIONAL", "tipo": "DECISION",
+      "titulo": "Indicador CIARG_V3 (TradingView): toda señal de entrada exige 15m y 2m alineados, en cualquier temporalidad del grafico",
+      "detalle": "Pedido de Guillermo: 'no aplicaria una entrada en una vela que observe en 5 min si el prerrequisito de accion de precio Fase 2 en 15 min y 2 min no esta correcto'. (1) Flechas, triangulos, velas amarillas/aqua y Buy/Sell del Chandelier solo se dibujan si 15m Y 2m estan en Fase 2 (compra) o Fase 4 (venta). La Fase de 2m se calcula siempre con velas reales de 2m (en 5m/10m se leen las velas de 2m dentro de cada vela). (2) Marca nueva '15/2' + alerta: 15m Fase 2 + 2m Fase 2 + pullback a la EMA10 de 2m (cruce de vuelta o roce <= 0,8 ATR y giro, misma formula que calcPullbackEntry). (3) Fix: la Fase de 15m calculaba las EMAs sobre las velas del grafico (en 2m la 'EMA20 de 15m' abarcaba 40 min); ahora se calcula dentro del marco de 15m. Sin inputs nuevos (IDs posicionales de los muros intactos). Compilado sin errores via API de TradingView. La alerta webhook al robot no cambia de logica, salvo que ahora usa la Fase de 15m corregida.",
+      "evidencia": "Diferencia con el robot: el robot NO exige Fase 2 en 2m en el gatillo (se saco el 3-ago: la mejor entrada del 9-jul llego con el 2m en Fase 3). El indicador ahora es mas estricto que el robot.",
+      "estado": "Listo para aplicar en TradingView (estaba cerrado)", "documento": "01. Pipe/polymarket-bot/tradingview/ciarg_v3.pine"
+    },
+    {
+      "fecha": "2026-11-29", "familia": "DIRECCIONAL", "tipo": "DECISION",
+      "titulo": "El MACD sale del score de entrada: pesos 55/15/15/15 (fase Weinstein / regimen institucional / patron HL-LH / EMAs 10-20), MACD 0",
+      "detalle": "Pedido de Guillermo con base en el esquema de entrada 15m/2m de la mentoria con Alejandro: 'el MACD es solo un apoyo visual, no es relevante en la decision'. Antes 45/10/20/10 + MACD 15. minScore 80 y minScoreTrasPerdida 90 sin cambios. Consecuencias del reparto: con 80 se puede fallar UN check cualquiera (85) pero no dos (70); con 90 (tras perdida, impulso alcista 3+) y para el 2o contrato (score >= 90) hay que pasar los cuatro (100). El check del MACD se sigue calculando y mostrando. En el modo pullback el gatillo ya no usaba el MACD: este era el unico lugar donde pesaba. Cambia la huella de version (algoVersion): abre periodo nuevo.",
+      "evidencia": "Ver la entrada ANALISIS del mismo dia.",
+      "estado": "En produccion desde el 30-nov", "documento": "Esquema_Entrada_Direccional_15m_2m_Alejandro.docx"
+    },
+    {
+      "fecha": "2026-11-29", "familia": "DIRECCIONAL", "tipo": "ANALISIS",
+      "titulo": "Replay de los pesos nuevos sobre los 28 trades direccionales del 10 al 27-nov (demo TastyTrade, v2 encendido)",
+      "detalle": "Se recalculo el score de cada evaluacion archivada (482 eventos, 13 sesiones) con los pesos nuevos y el mismo umbral que tuvo cada una. (1) Ninguno de los 28 trades ejecutados se habria bloqueado (minimo nuevo 85). (2) MACD: los 4 trades con el MACD en contra ganaron 3 (+$392); los 24 con el MACD a favor ganaron 13 (+$105): no discrimina. (3) Contratos: 3 trades bajan de 2 a 1 (fallaba el regimen, los 3 perdieron, -$791) y 4 suben de 1 a 2 (fallaba solo el MACD, +$392); efecto simulado lineal aprox. +$790 en 13 sesiones. (4) Entradas nuevas: 94 evaluaciones que fallaban pasarian, 5 episodios distintos (separados 30 min); 4 son casos con liston 90 donde solo fallaba el MACD. Con el SPX a 30 min, 2 de 5 a favor (12-nov: tres alcistas en contra, -6,8/-7,7/-17,4 pts). No se sabe si el filtro v2 los habria frenado. (5) Alternativa 'solo MACD a 0 sin repartir' (45/10/20/10, total 85, 80% = 68 pts): bloquea 6 trades (P&L -$31), equivalente en la practica; se eligio el reparto del documento.",
+      "evidencia": "Muestra chica: 28 trades y 13 sesiones de un solo periodo. Es replay del score, no simulacion completa (no reproduce el v2 ni la ocupacion de posicion para las entradas nuevas). Script: replay de datos/archivo/estrategia + /api/tradier/executions.",
+      "estado": "Insuficiente (28/30) — revisar con 30 trades del periodo nuevo", "documento": "Esquema_Entrada_Direccional_15m_2m_Alejandro.docx"
+    },
+    {
+      "fecha": "2026-11-29", "familia": "DIRECCIONAL", "tipo": "PENDIENTE",
+      "titulo": "Ventana de entrada desde las 10:00 (30 min despues de la apertura) — NO aplicado",
+      "detalle": "El esquema dice esperar 30 min tras la apertura; el bot abre desde las 9:45. No se cambio: en el mismo periodo los 6 trades abiertos entre 9:45 y 10:00 dieron 4 ganadores y +$343. Correrlo a las 10:00 quitaria eso (aunque el bot podria tomar otro trade despues). Decidir con mas muestra.",
+      "evidencia": "11-11 +93, 11-12 -257, 11-13 +303, 11-19 -147, 11-20 +173, 11-27 +178.",
+      "estado": "Pendiente de decision de Guillermo", "documento": "Esquema_Entrada_Direccional_15m_2m_Alejandro.docx"
+    },
+    {
       "fecha": "2026-11-09", "familia": "DIRECCIONAL", "tipo": "DECISION",
       "titulo": "Direccional v2: freno del premercado + DIR-5 + salida TP 75% / SL 75%, los tres juntos",
       "detalle": "Freno del premercado: no abrir contra el escenario favorito del dia (empate no frena; sin premercado deja pasar). DIR-5: veto del bajista cuyo TP queda del otro lado del Put Wall, medido con TP de referencia 30%. Salida TP 75% / SL 75% de la prima; retira la escalera de TP por impulso. Programado apagado y en sombra (commit 9518ab1); se enciende el miercoles 11-nov 9:15 (Tarea Bitacora_V2_Activar).",

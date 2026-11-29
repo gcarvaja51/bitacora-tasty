@@ -4864,12 +4864,19 @@ const SPX_CONFIG_DEFAULTS = {
     // explícita del usuario) y macd_cruce_pendiente (el único de los checks
     // "menores" con evidencia real de discriminar: 33% vs 62% win rate cuando
     // falla junto con volumen, según el mismo análisis).
-    fase_weinstein:           45, // 40->45 (2026-07-21)
-    regimen_institucional:    10, // GEX + DEX (tabla 4 cuadrantes, 2026-07-28 -- ver calcPlaybookScore)
-    patrones_estructurales:   20, // Higher-Low / Lower-High via fractales 15m
-    ema_10_20_alineadas:      10, // EMAs alineadas 15m y precio no extendido
+    //
+    // Ajuste 2026-11-29 (Guillermo, esquema de entrada 15m/2m de la mentoría con
+    // Alejandro): "el MACD es solo un apoyo visual, no es relevante en la decisión".
+    // macd_cruce_pendiente 15->0 y los pesos quedan 55/15/15/15. Replay sobre los 28
+    // trades del 10 al 27-nov: ninguno se habría bloqueado; los 4 con el MACD en contra
+    // ganaron 3 (+$392) contra 13 de 24 (+$105) con el MACD a favor. Detalle en
+    // docs/decisiones_estrategia.json. El check se sigue calculando y mostrando.
+    fase_weinstein:           55, // 40->45 (2026-07-21) -> 55 (2026-11-29)
+    regimen_institucional:    15, // GEX + DEX (tabla 4 cuadrantes, 2026-07-28) -- 10->15 (2026-11-29)
+    patrones_estructurales:   15, // Higher-Low / Lower-High via fractales 15m -- 20->15 (2026-11-29)
+    ema_10_20_alineadas:      15, // EMAs alineadas 15m y precio no extendido -- 10->15 (2026-11-29)
     volumen_rompimiento:       0, // 10->0 (2026-07-21) — retirado del score, ver nota arriba. Check sigue visible.
-    macd_cruce_pendiente:     15, // 10->15 (2026-07-21) — único check "menor" con evidencia real, ver nota arriba
+    macd_cruce_pendiente:      0, // 10->15 (2026-07-21) -> 0 (2026-11-29): solo apoyo visual, no decide
     confirmacion_algoritmica:  0, // Camino A (Trend Magic + SlingShot + MACD) — apoyo, no gatillo
     macd_doble_marco:          0, // 2026-07-28 (nuevo, en observación) — alerta informativa cuando NI 15m NI 2m
                                   // confirman el MACD; validado contra 42 trades reales (mediana -$340, 1/7
