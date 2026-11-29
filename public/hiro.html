@@ -436,6 +436,7 @@ const ahoraT = () => { if (corte != null) return ts(fecha, balde(hmDe(corte))); 
 const ultimo = (f) => { for (let i = capas.length - 1; i >= 0; i--) { const v = f(capas[i]); if (v != null) return { v, at: capas[i].at }; } return null; };
 
 let gpQuietud = {};   // por nivel: último valor, minutos que lleva quieto y último tramo estable (regla de GAMMAlito)
+let lineasB8 = [];   // 28-nov: metas de la Bola 8, dibujadas en el lienzo a la derecha del histograma (no tapan las barras)
 let gpPorVela = new Map();   // capa Gamma: tiempo de la vela → lectura unificada (GexBot o propia), ver gammaPorVela
 const GB_FRESCO = 10 * 60, GP_FRESCO = 3 * 60;   // segundos: GexBot vale 10 min (la captura rota escenarios); la propia, 3 (es por minuto)
 // Lectura de GexBot Classic (capa de Discord) llevada a la forma de la capa Gamma. Mismo filtro que las líneas GB: niveles
@@ -531,7 +532,7 @@ function redibujar() {
   pon(L.acel, est.gbs.on && est.gbs.acel, (r) => r.gexbot_state?.acelerador);
   // Bola 8: como en la Sonar original, los objetivos son líneas horizontales completas (de la última lectura)
   pon(L.obj1, false, () => null); pon(L.obj2, false, () => null);
-  lineasNivel.forEach((l) => { try { sBase.removePriceLine(l); } catch {} }); lineasNivel = []; ayudaNiveles = []; etiquetas = [];
+  lineasNivel.forEach((l) => { try { sBase.removePriceLine(l); } catch {} }); lineasNivel = []; ayudaNiveles = []; etiquetas = []; lineasB8 = [];
   nivelesCercanos = [];
   const add = (p, tit, color) => { if (!p) return; nivelesCercanos.push(+p); ayudaNiveles.push([+p, tit]); etiquetas.push({ p: +p, txt: tit, color }); lineasNivel.push(sBase.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: 0, axisLabelVisible: false, title: '' })); };
   // Muros Sigma: con historial del día → escalones que respetan la reproducción; sin historial (días viejos) → la
@@ -604,7 +605,7 @@ function redibujar() {
     if (b) {
       // 21-nov: una lectura de más de 20 min (la misma regla del motor de confluencia) se pinta tenue y punteada, con su hora
       const vieja = edadMin(b.at) > 20, h = b.at.slice(11, 16);
-      const lin = (p, tit, color) => { if (!p) return; nivelesCercanos.push(+p); ayudaNiveles.push([+p, tit]); etiquetas.push({ p: +p, txt: tit + (vieja ? ` (${h})` : ''), color, tenue: vieja }); lineasNivel.push(sBase.createPriceLine({ price: +p, color: vieja ? color.replace('rgb(', 'rgba(').replace(')', ',.35)') : color, lineWidth: vieja ? 1 : 3, lineStyle: vieja ? 2 : 0, axisLabelVisible: false, title: '' })); };
+      const lin = (p, tit, color) => { if (!p) return; nivelesCercanos.push(+p); ayudaNiveles.push([+p, tit]); etiquetas.push({ p: +p, txt: tit + (vieja ? ` (${h})` : ''), color, tenue: vieja }); lineasB8.push({ p: +p, color: vieja ? color.replace('rgb(', 'rgba(').replace(')', ',.35)') : color, vieja }); };
       lin(b.v.objetivo1, 'Target 1', 'rgb(255,165,0)'); lin(b.v.objetivo2, 'Target 2', 'rgb(255,209,127)');
     }
   }
@@ -1070,6 +1071,19 @@ function lienzoNiveles() {
     }
   }
   lienzoGammaPropia(ctx, W, H);
+  // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
+  // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
+  // 76 % si está el de GexBot Classic, que va del 45 % hacia la derecha) y van más finas; la etiqueta sigue en el eje.
+  if (lineasB8.length) {
+    const anchoB = W - gM.priceScale('right').width();
+    const desde = est.gbc.on && est.gbc.hist ? anchoB * 0.76 : est.gp.on && est.gp.hist ? anchoB * 0.22 : 0;
+    for (const l of lineasB8) {
+      const y = sBase.priceToCoordinate(l.p); if (y == null || y < 0 || y > H - 28) continue;
+      ctx.strokeStyle = l.color; ctx.lineWidth = l.vieja ? 1 : 2; ctx.setLineDash(l.vieja ? [5, 4] : []);
+      ctx.beginPath(); ctx.moveTo(desde, y + 0.5); ctx.lineTo(anchoB, y + 0.5); ctx.stroke();
+    }
+    ctx.setLineDash([]); ctx.lineWidth = 1;
+  }
   if (!(est.gbc.on && est.gbc.hist)) return;
   const g = ultimo((x) => (x.gexbot_classic?.barras?.length ? x.gexbot_classic : null)); if (!g) return;
   // Igual que GexBot Classic (control de calidad 20-nov contra la captura): barra brillante centrada en el strike con
