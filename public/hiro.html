@@ -204,7 +204,7 @@ const CAPAS = [
   { id: 'gbc', nom: 'GexBot Classic', color: '#ff9800', opciones: [['hist', 'Histograma'], ['solido', 'Colores GexBot (sólido)'], ['puntos', 'Puntos de cambio (azules)'], ['oi', 'Barra oscura = gamma por OI'], ['flip', 'Gamma Flip GB'], ['imanes', 'Imán + / − GB'], ['imanesOi', 'Imanes OI']] },
   { id: 'gbs', nom: 'GexBot State', color: '#00bcd4', opciones: [['hist', 'Histograma State'], ['perfil', 'Options profile (puntos rojo/verde)'], ['freno', 'Freno gamma'], ['acel', 'Acelerador gamma']] },
   // 28-nov (Guillermo: "el hiro grande ponlo dentro del icono de hiro, como otra opcion, al principio del desplegable")
-  { id: 'hiro', nom: 'HIRO', color: '#3b82f6', primero: [['grande', '📈 HIRO grande (como SpotGamma: precio y calls/puts superpuestos)']], opciones: [['pc', 'Calls / Puts'], ['total', 'Neto (calls + puts)'], ['ambos', 'Calls / Puts + Neto']], radio: true, extra: [['real', 'HIRO de SpotGamma (Discord Iron Balls)'], ['propio', 'HIRO propio (réplica 0DTE, en sombra)'], ['invertir', 'Invertir (× −1): misma pendiente que el precio']] },
+  { id: 'hiro', nom: 'HIRO', color: '#3b82f6', primero: [['grande', '📈 HIRO grande (como SpotGamma: precio y calls/puts superpuestos)']], opciones: [['pc', 'Calls / Puts'], ['total', 'Neto (calls + puts)'], ['ambos', 'Calls / Puts + Neto']], radio: true, extra: [['sobre', '📊 HIRO sobre el gráfico (calls/puts encima del precio, eje izquierdo)'], ['real', 'HIRO de SpotGamma (Discord Iron Balls)'], ['propio', 'HIRO propio (réplica 0DTE, en sombra)'], ['invertir', 'Invertir (× −1): misma pendiente que el precio']] },
   { id: 'bola8', nom: 'Bola 8', color: '#ffa500', opciones: [['curva', 'Curva Sonar'], ['obj', 'Objetivos 1 y 2'], ['rec', 'Recuadro sesgo/fuerza']] },
   { id: 'trad', nom: 'Tradytics', color: '#ef4444', opciones: [['rec', 'Tarjetas (sentimiento, rango, volatilidad)'], ['rango', 'Rango SPY convertido a SPX']] },
   // 24-nov (Guillermo): la capa Confluencia muestra el "TTD de plataformas" (tabla tipo Traders Trend Dashboard: una fila
@@ -226,7 +226,7 @@ const DEFECTO = {
   gbc: { on: false, hist: true, solido: true, puntos: true, oi: true, flip: true, imanes: false, imanesOi: false },
   gbs: { on: false, hist: true, perfil: true, freno: true, acel: true },
   // 23-nov (Guillermo): manda el HIRO de SpotGamma del Discord; el propio se sigue calculando pero queda en sombra (oculto)
-  hiro: { on: true, sel: 'pc', real: true, propio: false, invertir: false },   // 23-nov: NORMAL por defecto (Guillermo: "analicemos el modo normal", igual que SpotGamma en el Discord)
+  hiro: { on: true, sel: 'pc', real: true, propio: false, invertir: false, sobre: false },   // 28-nov: sobre = HIRO encima del gráfico principal (prueba)   // 23-nov: NORMAL por defecto (Guillermo: "analicemos el modo normal", igual que SpotGamma en el Discord)
   bola8: { on: false, curva: true, obj: true, rec: true },
   trad: { on: false, rec: true, rango: true },
   conf: { on: false, fases: true, ttd: true, rec: false },
@@ -632,7 +632,7 @@ function redibujar() {
   pedirLienzo();
   $('rotMain').textContent = 'SPX' + (est.precio.on ? ' · ' + (tf === 60 ? '1h' : tf + 'm') : ' (precio oculto)');
   requestAnimationFrame(medir);
-  pintarHiroGrande();
+  pintarHiroGrande(); pintarHiroSobre();
 }
 
 // minutos entre una lectura (sello ISO con hora de NY) y el momento que se está viendo (corte de la reproducción o ahora)
@@ -968,6 +968,7 @@ const zona = (x, y, w, h, html) => { if (w < 0) { x += w; w = -w; } zonas.push({
 function etiquetasNivel() {
   if (!etiquetas.length) return;
   const cv = $('lienzo'), ctx = cv.getContext('2d'), W = $('gMain').clientWidth, H = $('gMain').clientHeight;
+  ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);   // las etiquetas van en coordenadas del contenedor
   const anchoEje = gM.priceScale('right').width(), x0 = W - anchoEje, ALTO = 15;
   const grupos = [];
   for (const e of [...etiquetas].sort((a, b) => b.p - a.p)) {
@@ -1014,9 +1015,12 @@ function lienzo() {
 }
 function lienzoNiveles() {
   // tamaño tomado del contenedor (no del lienzo: si no, el lienzo se agranda solo en cada redibujo)
-  const cv = $('lienzo'), dpr = window.devicePixelRatio || 1, W = $('gMain').clientWidth, H = $('gMain').clientHeight;
+  const cv = $('lienzo'), dpr = window.devicePixelRatio || 1, H = $('gMain').clientHeight; let W = $('gMain').clientWidth;
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); zonas = [];
+  // 28-nov: con "HIRO sobre el gráfico" hay eje a la izquierda: el panel empieza después de él
+  const izq = est.hiro.on && est.hiro.sobre ? gM.priceScale('left').width() : 0;
+  if (izq) { ctx.setTransform(dpr, 0, 0, dpr, izq * dpr, 0); W -= izq; }
   const ancho0 = W - gM.priceScale('right').width(), altoT0 = 28, cero0 = Math.round(ancho0 * 0.45);
   // Histograma de GexBot State (control de calidad 20-nov): cian = long gamma a la derecha, violeta = short gamma a la izquierda
   if (est.gbs.on && est.gbs.hist) {
@@ -1517,11 +1521,9 @@ const hgCalls = gG.addLineSeries({ priceScaleId: 'right', color: '#3b82f6', line
 const hgPuts = gG.addLineSeries({ priceScaleId: 'right', color: '#f07a2a', lineWidth: 3, priceFormat: fmtSerie, priceLineVisible: false });
 const hgNeto = gG.addLineSeries({ priceScaleId: 'right', color: '#22c3b8', lineWidth: 2, priceFormat: fmtSerie, priceLineVisible: false });
 hgCalls.createPriceLine({ price: 0, color: '#555', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '' });
-function pintarHiroGrande() {
-  if (!$('hiroGrande').classList.contains('on') || !fecha) return;
+// Curvas de calls/puts para las vistas grandes (HIRO grande y HIRO sobre el gráfico)
+function datosHiro() {
   const t = (hm) => ts(fecha, balde(hm)), sg = est.hiro.invertir ? -1 : 1;
-  const precio = new Map(); for (const v of velasDia) precio.set(t(v.hora), v.c);
-  hgPrecio.setData([...precio].map(([time, value]) => ({ time, value })));
   let calls = new Map(), puts = new Map(), fuente;
   const cc = ultimo((x) => (x.hiro?.curva?.length ? x.hiro : null));
   if (!est.hiro.propio && cc) {
@@ -1532,7 +1534,30 @@ function pintarHiroGrande() {
     for (const f of filasHiro) { calls.set(t(f.hora), f.calls); puts.set(t(f.hora), f.puts); }
   }
   const serie = (m) => [...m].filter(([time]) => Number.isFinite(time)).sort((a, b) => a[0] - b[0]).map(([time, v]) => ({ time, value: sg * v }));
-  const sc = serie(calls), sp = serie(puts);
+  return { sc: serie(calls), sp: serie(puts), fuente };
+}
+// 28-nov (Guillermo: "miremos como queda el hiro grande graficado sobre el grafico actual"): calls/puts gruesas encima
+// del gráfico principal, con su propio eje a la IZQUIERDA (el precio y los niveles siguen a la derecha)
+const sobreCalls = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(59,130,246,.95)', lineWidth: 3, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
+const sobrePuts = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(240,122,42,.95)', lineWidth: 3, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
+const sobreNeto = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(34,195,184,.9)', lineWidth: 2, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
+sobreCalls.createPriceLine({ price: 0, color: 'rgba(120,120,120,.6)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'HIRO 0' });
+function pintarHiroSobre() {
+  const on = !!(fecha && est.hiro.on && est.hiro.sobre);
+  gM.applyOptions({ leftPriceScale: { visible: on, borderColor: '#2a2a2a', scaleMargins: { top: 0.08, bottom: 0.08 } } });
+  if (!on) { for (const x of [sobreCalls, sobrePuts, sobreNeto]) { x.setData([]); x.applyOptions({ visible: false }); } return; }
+  const { sc, sp } = datosHiro(), mp = new Map(sp.map((x) => [x.time, x.value]));
+  const verPCs = est.hiro.sel !== 'total', verN = est.hiro.sel !== 'pc';
+  sobreCalls.setData(verPCs ? sc : []); sobrePuts.setData(verPCs ? sp : []);
+  sobreNeto.setData(verN ? sc.filter((x) => mp.has(x.time)).map((x) => ({ time: x.time, value: x.value + mp.get(x.time) })) : []);
+  sobreCalls.applyOptions({ visible: verPCs }); sobrePuts.applyOptions({ visible: verPCs }); sobreNeto.applyOptions({ visible: verN });
+}
+function pintarHiroGrande() {
+  if (!$('hiroGrande').classList.contains('on') || !fecha) return;
+  const t = (hm) => ts(fecha, balde(hm));
+  const precio = new Map(); for (const v of velasDia) precio.set(t(v.hora), v.c);
+  hgPrecio.setData([...precio].map(([time, value]) => ({ time, value })));
+  const { sc, sp, fuente } = datosHiro();
   hgCalls.setData(sc); hgPuts.setData(sp);
   const verN = est.hiro.sel !== 'pc', mp = new Map(sp.map((x) => [x.time, x.value]));
   hgNeto.setData(verN ? sc.filter((x) => mp.has(x.time)).map((x) => ({ time: x.time, value: x.value + mp.get(x.time) })) : []);
