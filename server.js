@@ -5181,6 +5181,15 @@ function loadSPXConfig() {
       saved.minScore = SPX_CONFIG_DEFAULTS.minScore; // regla de Alejandro: 3 Mundos alineados -> >80/100
       saveSPXConfig(saved);
     }
+    // MACD fuera del score (2026-11-29, Guillermo: "el MACD es solo un apoyo visual"): los pesos por defecto pasaron a
+    // 55/15/15/15 y MACD 0, pero producción lee los pesos GUARDADOS y seguía con 45/10/20/10/15. Se migran solo si son
+    // exactamente los anteriores (un ajuste manual hecho desde "Ajustar" no se pisa).
+    { const w = saved?.weights, K = ['fase_weinstein', 'regimen_institucional', 'patrones_estructurales', 'ema_10_20_alineadas', 'macd_cruce_pendiente'];
+      if (w && w.fase_weinstein === 45 && w.regimen_institucional === 10 && w.patrones_estructurales === 20 && w.ema_10_20_alineadas === 10 && w.macd_cruce_pendiente === 15) {
+        console.log('[SPX] Pesos 45/10/20/10 + MACD 15 -> 55/15/15/15 + MACD 0 (MACD fuera del score, 29-nov)');
+        for (const k of K) w[k] = SPX_CONFIG_DEFAULTS.weights[k];
+        saveSPXConfig(saved);
+      } }
     // MEDIODIA (2026-09-28): misma migracion no destructiva, acotada a su clave.
     if (saved?.trading && saved.trading.mediodia === undefined) {
       console.log('[SPX] Sumando config de MEDIODIA (no existia)');
