@@ -532,11 +532,13 @@ function senalAlejandro(velas, opts = {}) {
     if (x.c < x.e20 - ANULA * atr) { armC = null; okC = false; }
     if (x.c > x.e20 + ANULA * atr) { armV = null; okV = false; }
     // Paso 4: el gatillo, con la vela de 2m CERRADA saliendo de las EMAs hacia el lado de 15m
+    // 29-nov (Guillermo, 17-nov 12:46): también vale la vela de RECHAZO: su mecha tocó la EMA10 y cerró fuera de las DOS EMAs
+    // (del lado de la tendencia), aunque sea de otro color. Se entra a su cierre = inicio de la vela siguiente.
     if (x.dia === hoy) estado = { hm: hm(x.k), fin: x.fin, fase, c: x.c, e10: x.e10, e20: x.e20, atr, ph: x.h, pl: x.l,
       armC: armC && { ...armC }, armV: armV && { ...armV }, impC, impV, okC, okV, n15: m15, nC, nV };
     let lado = null, gat = null;
-    if (fase === 2 && armC && armC.desde < x.k && x.c > x.e10 && x.c > x.o && x.c > p.c && x.c - x.e10 <= 2 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
-    if (fase === 4 && armV && armV.desde < x.k && x.c < x.e10 && x.c < x.o && x.c < p.c && x.e10 - x.c <= 2 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
+    if (fase === 2 && armC && armC.desde < x.k && x.c > x.e10 && ((x.c > x.o && x.c > p.c) || (x.l <= x.e10 && x.c > Math.max(x.e10, x.e20))) && x.c - x.e10 <= 2 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
+    if (fase === 4 && armV && armV.desde < x.k && x.c < x.e10 && ((x.c < x.o && x.c < p.c) || (x.h >= x.e10 && x.c < Math.min(x.e10, x.e20))) && x.e10 - x.c <= 2 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
     if (!lado) continue;
     // 29-nov (Guillermo: "en 15 minutos la salida debe ser también saliendo de la EMA para así evitar que se devuelva"):
     // 15m también tiene que venir de su EMA10: alguna de las últimas TOQUE15 velas cerradas de 15m, o la que se está formando,
@@ -1522,7 +1524,7 @@ const AY = {
       `Vela de 2 min de las <b>${s.hm}</b> (cierra ${hmDe(s.fin)}) · precio <span class="v">${fP(s.c.toFixed(2))}</span><br>`
       + `<b>1. Dirección:</b> 15 min en Fase ${F} (vela de las ${d.vela15}: EMA10 ${d.e10_15.toFixed(1)} ${c ? '>' : '<'} EMA20 ${d.e20_15.toFixed(1)}, EMA20 ${c ? 'subiendo' : 'bajando'}) · <b>60</b><br>`
       + `<b>2. Impulso y pullback en 2 min:</b> tras un impulso (cierre fuera de las dos EMAs con ${c ? 'máximo' : 'mínimo'} nuevo), desde las ${d.hmDesde} ${c ? 'retrocedió' : 'rebotó'} a la EMA10 · ${c ? 'mínimo' : 'máximo'} ${fP(d.retroceso)} a las ${d.hmRetroceso}${d.cruzo ? ' (la cruzó)' : ' (sin cruzarla)'}<br>`
-      + `<b>3. Gatillo:</b> ${s.gatillo === 'cruce' ? 'la vela anterior cerró del otro lado de la EMA10 y esta cierra de vuelta' : 'rechazo en la EMA10'}, cierra ${c ? 'sobre' : 'bajo'} la EMA10 de 2 min (${d.e10_2.toFixed(1)}), ${c ? 'verde' : 'roja'} y ${c ? 'sobre' : 'bajo'} el cierre anterior<br>`
+      + `<b>3. Gatillo:</b> ${s.gatillo === 'cruce' ? 'la vela anterior cerró del otro lado de la EMA10 y esta cierra de vuelta' : 'rechazo en la EMA10'}, cierra ${c ? 'sobre' : 'bajo'} la EMA10 de 2 min (${d.e10_2.toFixed(1)}), ${(c ? s.c > Math.max(d.e10_2, d.e20_2) : s.c < Math.min(d.e10_2, d.e20_2)) ? `y fuera de las dos EMAs (EMA20 ${d.e20_2.toFixed(1)}): vela de rechazo, se entra a su cierre` : `${c ? 'verde' : 'roja'} y ${c ? 'sobre' : 'bajo'} el cierre anterior`}<br>`
       + `<b>4. 15 min saliendo de la EMA10:</b> tocó su EMA10 (${d.e10_15.toFixed(1)}) ${s.reentrada ? 'de nuevo después de la entrada anterior' : 'en las últimas 3 velas de 15m, con la tendencia de 15m ya confirmada (un cruce no cuenta como pullback)'} y el cierre queda a ${d.dist15 != null ? d.dist15.toFixed(1) : '—'} pts (máx. ${d.a15 != null ? d.a15.toFixed(1) : '—'} = 1 ATR de 15m)<br>`
       + `Estructura 15m: ${d.hl ? (c ? 'Higher-Low' : 'Lower-High') : 'sin ' + (c ? 'Higher-Low' : 'Lower-High')} · <b>${d.ptsE}</b><br>`
       + `EMAs 15m inclinadas y no extendidas (${(d.ext * 100).toFixed(2)} % de la EMA) · <b>${d.ptsA}</b><br>`
