@@ -532,13 +532,15 @@ function senalAlejandro(velas, opts = {}) {
     if (x.c < x.e20 - ANULA * atr) { armC = null; okC = false; }
     if (x.c > x.e20 + ANULA * atr) { armV = null; okV = false; }
     // Paso 4: el gatillo, con la vela de 2m CERRADA saliendo de las EMAs hacia el lado de 15m
+    // 29-nov (Guillermo, 16-nov 11:36: "ahí no ha hecho pullback"): la vela del gatillo cierra a no más de 1 ATR de la EMA10. Una vela
+    // que cruza las EMAs y cierra más lejos (16-nov 11:36: 1,2 ATR, rango 1,9 ATR) es el IMPULSO, no el gatillo: se espera su pullback.
     // 29-nov (Guillermo, 17-nov 12:46): también vale la vela de RECHAZO: su mecha tocó la EMA10 y cerró fuera de las DOS EMAs
     // (del lado de la tendencia), aunque sea de otro color. Se entra a su cierre = inicio de la vela siguiente.
     if (x.dia === hoy) estado = { hm: hm(x.k), fin: x.fin, fase, c: x.c, e10: x.e10, e20: x.e20, atr, ph: x.h, pl: x.l,
       armC: armC && { ...armC }, armV: armV && { ...armV }, impC, impV, okC, okV, n15: m15, nC, nV };
     let lado = null, gat = null;
-    if (fase === 2 && armC && armC.desde < x.k && x.c > x.e10 && ((x.c > x.o && x.c > p.c) || (x.l <= x.e10 && x.c > Math.max(x.e10, x.e20))) && x.c - x.e10 <= 2 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
-    if (fase === 4 && armV && armV.desde < x.k && x.c < x.e10 && ((x.c < x.o && x.c < p.c) || (x.h >= x.e10 && x.c < Math.min(x.e10, x.e20))) && x.e10 - x.c <= 2 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
+    if (fase === 2 && armC && armC.desde < x.k && x.c > x.e10 && ((x.c > x.o && x.c > p.c) || (x.l <= x.e10 && x.c > Math.max(x.e10, x.e20))) && x.c - x.e10 <= 1 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
+    if (fase === 4 && armV && armV.desde < x.k && x.c < x.e10 && ((x.c < x.o && x.c < p.c) || (x.h >= x.e10 && x.c < Math.min(x.e10, x.e20))) && x.e10 - x.c <= 1 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
     if (!lado) continue;
     // 29-nov (Guillermo: "en 15 minutos la salida debe ser también saliendo de la EMA para así evitar que se devuelva"):
     // 15m también tiene que venir de su EMA10: alguna de las últimas TOQUE15 velas cerradas de 15m, o la que se está formando,
