@@ -193,6 +193,10 @@ const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } 
 // ── Capas (20-nov-2026). Cada una se prende/apaga sola; DEFECTO es solo el esquema con el que arranca la primera vez ──
 const CAPAS = [
   { id: 'precio', nom: 'Precio', color: '#e8e8e8', opciones: [['velas', 'Velas'], ['linea', 'Línea']], radio: true },
+  // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
+  // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
+  // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
+  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'También desde el 4º impulso de 15m (tendencia madura)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -215,6 +219,7 @@ const CAPAS = [
 ];
 const DEFECTO = {
   precio: { on: true, sel: 'velas' },
+  senal: { on: true, fuertes: true, debiles: true, reentradas: true, maduras: false, pullback: true, recuadro: true },
   // Medias móviles configurables, como "SMA by KGS" en TradingView: EMA 10/20/50/100/200 (colores de su TV) + 3 casillas libres
   kgs: { on: true, relleno: true, rellA: 0, rellB: 1, medias: [
     { on: true, tipo: 'EMA', p: 10, color: '#FFEB3B', w: 1 }, { on: true, tipo: 'EMA', p: 20, color: '#F23645', w: 3 },
@@ -451,6 +456,131 @@ const ultimo = (f) => { for (let i = capas.length - 1; i >= 0; i--) { const v = 
 
 let gpQuietud = {};   // por nivel: último valor, minutos que lleva quieto y último tramo estable (regla de GAMMAlito)
 let lineasB8 = [];   // 28-nov: metas de la Bola 8, dibujadas en el lienzo a la derecha del histograma (no tapan las barras)
+// ── Señal de entrada direccional 15m / 2m (esquema de Alejandro, documento del 29-nov-2026) ──
+// 29-nov (Guillermo: "con este documento vamos a generar en el grafico de discord data una senal de compra o de venta";
+// "sin pullback no hay entrada"). La dirección la da 15m (vela CERRADA, sin mirar el futuro); el momento, la vela de 2m.
+// velas: velas de 1 min [{dia, hora 'HH:MM', o, h, l, c}] de varios días (los previos calientan las EMAs), en orden.
+// gammaEn(dia, minuto) → {spot, flip, regimen, fuente} | null
+// devuelve [{dia, hm, fin, lado 'C'|'V', gatillo 'cruce'|'rechazo', n, pts, fuerte, det}]
+function senalAlejandro(velas, opts = {}) {
+  const { gammaEn = () => null, desde = 600, hasta = 840, cerrada = null, MAX_IMP = 3 } = opts;
+  const mm = (h) => +h.slice(0, 2) * 60 + +h.slice(3, 5);
+  const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const agrupa = (p) => {
+    const out = [];
+    for (const v of velas) {
+      const m = mm(v.hora); if (m < 570 || m >= 960) continue;
+      const k = 570 + Math.floor((m - 570) / p) * p, u = out[out.length - 1];
+      if (u && u.dia === v.dia && u.k === k) { u.h = Math.max(u.h, v.h); u.l = Math.min(u.l, v.l); u.c = v.c; u.ult = m; }
+      else out.push({ dia: v.dia, k, fin: k + p, o: v.o, h: v.h, l: v.l, c: v.c, ult: m });
+    }
+    return out;
+  };
+  const emas = (arr) => {   // EMA 10 / 20 continuas entre días, como ta.ema de TradingView
+    let a = null, b = null;
+    for (const x of arr) { a = a == null ? x.c : (2 / 11) * x.c + (9 / 11) * a; b = b == null ? x.c : (2 / 21) * x.c + (19 / 21) * b; x.e10 = a; x.e20 = b; }
+  };
+  const v15 = agrupa(15), v2 = agrupa(2);
+  emas(v15); emas(v2);
+  // ATR 14 de 2m (Wilder)
+  { let atr = null; v2.forEach((x, i) => { const pc = i ? v2[i - 1].c : x.c, tr = Math.max(x.h - x.l, Math.abs(x.h - pc), Math.abs(x.l - pc)); atr = atr == null ? tr : (atr * 13 + tr) / 14; x.atr = atr; }); }
+  // fase de 15m de cada vela (definición exacta del documento)
+  v15.forEach((x, i) => {
+    const p = v15[i - 1];
+    x.fase = !p ? 0 : x.c > x.e20 && x.e10 > x.e20 && x.e20 > p.e20 ? 2 : x.c < x.e20 && x.e10 < x.e20 && x.e20 < p.e20 ? 4 : 1;
+  });
+  // fractales de 15m (2 velas a cada lado); se conocen recién cuando cierran las 2 de la derecha
+  const fr = [];
+  for (let i = 2; i < v15.length - 2; i++) {
+    const x = v15[i], a = [v15[i - 2], v15[i - 1], v15[i + 1], v15[i + 2]];
+    if (a.every((y) => x.l < y.l)) fr.push({ tipo: 'bajo', p: x.l, conf: v15[i + 2] });
+    if (a.every((y) => x.h > y.h)) fr.push({ tipo: 'alto', p: x.h, conf: v15[i + 2] });
+  }
+  const dias = [...new Set(velas.map((v) => v.dia))], hoy = opts.dia || dias[dias.length - 1];
+  const orden = (x) => dias.indexOf(x.dia) * 1440 + x.fin;   // minuto absoluto de cierre
+  const out = [];
+  let estado = null, armC = null, armV = null, nC = 0, nV = 0, faseAnt = null, j = -1, inicioFase = null, impC = null, impV = null;
+  for (let i = 1; i < v2.length; i++) {
+    const x = v2[i], p = v2[i - 1];
+    if (x.dia !== hoy) continue;
+    if (cerrada && !cerrada(x)) break;   // la vela de 2m que todavía se está formando no cuenta
+    const t = orden(x);
+    while (j + 1 < v15.length && orden(v15[j + 1]) <= t) j++;
+    const m15 = v15[j], m15p = v15[j - 1]; if (!m15 || !m15p) continue;
+    const fase = m15.fase;
+    if (fase !== faseAnt) { nC = 0; nV = 0; armC = null; armV = null; impC = null; impV = null; faseAnt = fase; inicioFase = orden(m15); }
+    // tras una señal, el siguiente pullback cuenta solo si antes hubo un IMPULSO nuevo (máximo sobre el de la señal en compras)
+    if (impC != null && x.h > impC) impC = null;
+    if (impV != null && x.l < impV) impV = null;
+    const atr = x.atr || 1, zona = 0.8 * atr;
+    // Paso 3: el retroceso (compra) / rebote (venta) hasta la EMA10 de 2m arma el gatillo
+    // 29-nov (Guillermo: "sin pullback no hay entrada"): retroceso = la vela ya NO hace máximos nuevos (su máximo queda bajo
+    // el de las 5 velas anteriores) y llega a la zona de la EMA10 (a menos de 0,8 ATR). Espejo para la venta.
+    const prev5 = v2.slice(Math.max(0, i - 5), i).filter((y) => y.dia === x.dia);
+    const retrocede = prev5.length >= 2 && x.h < Math.max(...prev5.map((y) => y.h)), rebota = prev5.length >= 2 && x.l > Math.min(...prev5.map((y) => y.l));
+    if (fase === 2 && impC == null) { if (retrocede && x.l <= x.e10 + zona) armC = armC || { desde: x.k, cruzo: false, min: x.l, kMin: x.k }; if (armC) { armC.cruzo = armC.cruzo || x.c < x.e10; if (x.l < armC.min) { armC.min = x.l; armC.kMin = x.k; } } }
+    if (fase === 4 && impV == null) { if (rebota && x.h >= x.e10 - zona) armV = armV || { desde: x.k, cruzo: false, max: x.h, kMax: x.k }; if (armV) { armV.cruzo = armV.cruzo || x.c > x.e10; if (x.h > armV.max) { armV.max = x.h; armV.kMax = x.k; } } }
+    // Paso 4: el gatillo, con la vela de 2m CERRADA saliendo de las EMAs hacia el lado de 15m
+    if (x.dia === hoy) estado = { hm: hm(x.k), fin: x.fin, fase, c: x.c, e10: x.e10, e20: x.e20, atr, ph: x.h, pl: x.l,
+      armC: armC && { ...armC }, armV: armV && { ...armV }, impC, impV, n15: m15, nC, nV };
+    let lado = null, gat = null;
+    if (fase === 2 && armC && armC.desde < x.k && x.c > x.e10 && x.c > x.o && x.c > p.h && x.c - x.e10 <= 2 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
+    if (fase === 4 && armV && armV.desde < x.k && x.c < x.e10 && x.c < x.o && x.c < p.l && x.e10 - x.c <= 2 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
+    if (!lado) continue;
+    const arm = lado === 'C' ? armC : armV;
+    if (lado === 'C') { armC = null; impC = x.h; } else { armV = null; impV = x.l; }
+    // impulso de 15m en que va la tendencia: 1 + fractales altos (compra) / bajos (venta) confirmados desde que empezó la fase
+    const n = 1 + fr.filter((f) => f.tipo === (lado === 'C' ? 'alto' : 'bajo') && orden(f.conf) <= t && orden(f.conf) - 15 * 2 >= inicioFase - 15).length;
+    if (x.fin < desde || x.fin > hasta) continue;   // 30 min después de la apertura y nada nuevo después de las 2 pm
+    const orden_ = lado === 'C' ? ++nC : ++nV;   // 1 = entrada; 2, 3… = re-entradas (piramidar) en pullbacks nuevos
+    // puntaje (anexo del documento): fase 55 · gamma 15 · estructura 15 · EMAs alineadas y no extendidas 15
+    const g = gammaEn(x.dia, x.fin);
+    let ptsG = 0, txtG = 'sin dato de gamma';
+    if (g && g.flip) {
+      const sobre = (g.spot ?? x.c) >= g.flip;
+      ptsG = lado === 'C' ? (g.regimen === 'POSITIVO' || sobre ? 15 : 0) : (!sobre ? 15 : 0);
+      txtG = `${g.fuente || ''} gamma ${g.regimen === 'NEGATIVO' ? '−' : '+'} · precio ${sobre ? 'sobre' : 'bajo'} el flip ${Math.round(g.flip)}`;
+    }
+    const conf = fr.filter((f) => orden(f.conf) <= t);
+    const bajos = conf.filter((f) => f.tipo === 'bajo').slice(-2), altos = conf.filter((f) => f.tipo === 'alto').slice(-2);
+    const hl = bajos.length === 2 && bajos[1].p > bajos[0].p, lh = altos.length === 2 && altos[1].p < altos[0].p;
+    const ptsE = (lado === 'C' ? hl : lh) ? 15 : 0;
+    const ext = Math.max(Math.abs(m15.c - m15.e10), Math.abs(m15.c - m15.e20)) / m15.c;
+    const pend = lado === 'C' ? m15.e10 > m15p.e10 : m15.e10 < m15p.e10;
+    const ptsA = pend && ext <= 0.015 ? 15 : 0;
+    const pts = 55 + ptsG + ptsE + ptsA;
+    const stop = lado === 'C' ? (bajos[1] ? bajos[1].p : null) : (altos[1] ? altos[1].p : null);
+    out.push({ dia: x.dia, hm: hm(x.k), fin: x.fin, lado, gatillo: gat, n, pts, fuerte: pts > 80, maduro: n > MAX_IMP, reentrada: orden_ > 1, orden: orden_,
+      c: x.c, det: { e10_2: x.e10, e20_2: x.e20, atr, e10_15: m15.e10, e20_15: m15.e20, vela15: hm(m15.k), ptsG, txtG, ptsE, hl: lado === 'C' ? hl : lh, ptsA, ext, pend, stop, retroceso: lado === 'C' ? arm.min : arm.max, hmRetroceso: hm(lado === 'C' ? arm.kMin : arm.kMax), hmDesde: hm(arm.desde), cruzo: arm.cruzo } });
+  }
+  out.estado = estado;
+  return out;
+}
+
+let senalCache = { clave: null, lista: [] };
+// gamma para el puntaje: GexBot Classic de ≤ 10 min (mismo filtro que la capa Gamma); si no, el cálculo propio de ≤ 3 min
+function gammaSenal(dia, m) {
+  const mmAt = (at) => +at.slice(11, 13) * 60 + +at.slice(14, 16);
+  let g = null;
+  for (const r of capas) { const t = mmAt(r.at); if (t > m) break; if (m - t <= 10 && r.gexbot_classic) { const n = normGB(r); if (n) g = { spot: n.spot, flip: n.flip, regimen: n.regimen, fuente: 'GexBot' }; } }
+  if (g) return g;
+  for (const x of gp) { const t = mmAt(x.at); if (t > m) break; if (m - t <= 3 && x.flip) g = { spot: x.spot, flip: x.flip, regimen: x.regimen, fuente: 'cálculo propio' }; }
+  return g;
+}
+function senalesHoy() {
+  if (!fecha || !velasDia.length) return [];
+  const u = velasDia[velasDia.length - 1];
+  const clave = [fecha, corte, velasDia.length, u.c, velasPrevias.length, capas.length, gp.length].join('|');
+  if (senalCache.clave === clave) return senalCache.lista;
+  const ny = new Date().toLocaleString('en-CA', { timeZone: 'America/New_York', hour12: false });
+  const vivo = corte == null && ny.slice(0, 10) === fecha, ultMin = +String(u.hora).slice(0, 2) * 60 + +String(u.hora).slice(3, 5);
+  // en vivo la última vela de 1 min se está formando: una vela de 2 min cuenta recién cuando arrancó la siguiente
+  const cerrada = (x) => x.fin <= ultMin + (vivo ? 0 : 1);
+  let lista = [];
+  try { lista = senalAlejandro([...velasPrevias, ...velasDia.map((v) => ({ ...v, dia: fecha, hora: String(v.hora).slice(0, 5) }))], { dia: fecha, gammaEn: gammaSenal, cerrada }); } catch (e) { console.warn('señal 15m/2m', e); }
+  senalCache = { clave, lista };
+  return lista;
+}
 let gpPorVela = new Map();   // capa Gamma: tiempo de la vela → lectura unificada (GexBot o propia), ver gammaPorVela
 const GB_FRESCO = 10 * 60, GP_FRESCO = 3 * 60;   // segundos: GexBot vale 10 min (la captura rota escenarios); la propia, 3 (es por minuto)
 // Lectura de GexBot Classic (capa de Discord) llevada a la forma de la capa Gamma. Mismo filtro que las líneas GB: niveles
@@ -650,6 +780,25 @@ function quietoTxt(clave) {
 }
 function recuadros() {
   const r = [];
+  if (est.senal.on && est.senal.recuadro && fecha) {
+    const L = senalesHoy(), es = L.estado;
+    if (es) {
+      const f = es.fase, c = f === 2; let txt;
+      if (f !== 2 && f !== 4) txt = `15m en <b>Fase ${f === 1 ? '1 / 3' : f}</b> (EMAs planas o cruzadas): no hay señal direccional`;
+      else {
+        const arm = c ? es.armC : es.armV, imp = c ? es.impC : es.impV;
+        txt = `15m en <b class="${c ? 'pos' : 'neg'}">Fase ${f} ${c ? '▲' : '▼'}</b> · `;
+        if (imp != null) txt += `tras la última señal: esperando un impulso nuevo (${c ? 'máximo sobre' : 'mínimo bajo'} ${fP(imp.toFixed(2))}) y después otro pullback`;
+        else if (!arm) txt += `<b>esperando pullback</b> a la EMA10 de 2 min (${fP(es.e10.toFixed(2))})`;
+        else txt += `<b>pullback en curso</b> desde las ${hmDe(arm.desde)} · gatillo: vela de 2 min que cierre ${c ? 'sobre' : 'bajo'} ${fP((c ? Math.max(es.e10, es.ph) : Math.min(es.e10, es.pl)).toFixed(2))}`;
+      }
+      if (es.fin < 600) txt += ' · <span class="g">antes de las 10:00 no se entra (30 min tras la apertura)</span>';
+      else if (es.fin > 840) txt += ' · <span class="g">después de las 2 pm no se abren trades nuevos</span>';
+      const vis = L.filter(senalVisible), u = vis[vis.length - 1];
+      const ult = u ? `<br><span class="g">Última: ${u.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${u.reentrada ? ' +' + (u.orden - 1) : ''} ${hmDe(u.fin)} · ${u.pts}/100 · ${vis.length} en el día</span>` : '';
+      r.push(`<div class="rec"><b style="color:#089981">Señal 15m / 2m</b> · ${hmDe(es.fin)} · ${txt}${ult}</div>`);
+    }
+  }
   const nom = (s) => (s === 'bearish' ? ['Bajista', 'neg'] : s === 'bullish' ? ['Alcista', 'pos'] : ['Neutral', '']);
   const b8 = ultimo((x) => x.bola8);
   if (est.bola8.on && est.bola8.rec && b8) {   // como la leyenda de la Sonar original: Bias / Strength / Target 1 / Target 2
@@ -1022,7 +1171,7 @@ function lienzoNiveles() {
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); zonas = [];
   // 28-nov: con "HIRO sobre el gráfico" hay eje a la izquierda: el panel empieza después de él
-  const izq = est.hiro.on && est.hiro.sobre ? gM.priceScale('left').width() : 0;
+  let izq = 0; try { izq = est.hiro.on && est.hiro.sobre ? gM.priceScale('left').width() : 0; } catch { izq = 0; }   // 29-nov: antes del primer dibujo el eje izquierdo no existe ("Value is null")
   if (izq) { ctx.setTransform(dpr, 0, 0, dpr, izq * dpr, 0); W -= izq; }
   const ancho0 = W - gM.priceScale('right').width(), altoT0 = 28, cero0 = Math.round(ancho0 * 0.45);
   // Histograma de GexBot State (control de calidad 20-nov): cian = long gamma a la derecha, violeta = short gamma a la izquierda
@@ -1094,6 +1243,7 @@ function lienzoNiveles() {
     }
   }
   lienzoGammaPropia(ctx, W, H);
+  lienzoSenal(ctx, W, H);
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
   // 76 % si está el de GexBot Classic, que va del 45 % hacia la derecha) y van más finas; la etiqueta sigue en el eje.
@@ -1170,6 +1320,54 @@ function puntosGB(puntos) {
 function puntoCambio(ctx, x, y, r, ventana) {
   ctx.fillStyle = GP_MC[ventana]?.[0] || '#6b7280'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.lineWidth = 1;
+}
+// Etiquetas de la señal 15m/2m, estilo label de TradingView: COMPRA (verde, bajo la vela, flecha hacia arriba) y VENTA
+// (roja, sobre la vela). Re-entradas = "+1", "+2" más chicas. Débil (≤ 80/100) = tenue. Una etiqueta por vela vista.
+function senalVisible(s) { const e = est.senal; return (e.maduras || !s.maduro) && (s.fuerte ? e.fuertes : e.debiles) && (!s.reentrada || (e.reentradas && s.orden <= 3)); }   // máx. 3 operaciones por tendencia
+function lienzoSenal(ctx, W, H) {
+  const e = est.senal; if (!e || !e.on || !fecha) return;
+  const lista = senalesHoy().filter(senalVisible);
+  if (!lista.length) return;
+  const porVela = new Map();
+  for (const s of lista) { const t = ts(fecha, balde(hmDe(s.fin - 1))); if (!porVela.has(t)) porVela.set(t, []); porVela.get(t).push(s); }
+  const ancho = W - gM.priceScale('right').width();
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [t, ss] of porVela) {
+    const s = ss.find((x) => !x.reentrada) || ss[0], compra = s.lado === 'C';
+    const x = gM.timeScale().timeToCoordinate(t); if (x == null || x < 0 || x > ancho) continue;
+    const hb = balde(hmDe(s.fin - 1)); let hi = -Infinity, lo = Infinity;
+    for (const v of velasDia) if (balde(String(v.hora).slice(0, 5)) === hb) { hi = Math.max(hi, v.h); lo = Math.min(lo, v.l); }
+    if (!isFinite(hi)) { hi = lo = s.c; }
+    const yv = sBase.priceToCoordinate(compra ? lo : hi); if (yv == null || yv < -20 || yv > H) continue;
+    const col = compra ? '8,153,129' : '242,54,69';
+    ctx.globalAlpha = 1;
+    // el pullback que armó la señal: aro en su extremo y línea punteada hasta el cierre de la vela del gatillo
+    if (e.pullback && s.det.retroceso != null) {
+      const xp = gM.timeScale().timeToCoordinate(ts(fecha, balde(s.det.hmRetroceso))), yp = sBase.priceToCoordinate(s.det.retroceso), yc = sBase.priceToCoordinate(s.c);
+      if (xp != null && yp != null && yc != null) {
+        ctx.strokeStyle = `rgba(${col},.85)`; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(xp, yp); ctx.lineTo(x, yc); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(xp, yp, 3.5, 0, Math.PI * 2); ctx.stroke();
+        zona(xp - 4, yp - 4, 8, 8, AY.senal(ss));
+      }
+    }
+    const txt = s.reentrada ? '+' + (s.orden - 1) : compra ? 'COMPRA' : 'VENTA';
+    ctx.font = (s.reentrada ? 'bold 10px' : 'bold 11px') + ' Inter, system-ui';
+    const w = ctx.measureText(txt).width + 12, h = s.reentrada ? 15 : 18, fl = 6, gap = 4;
+    const yTop = compra ? yv + gap + fl : yv - gap - fl - h;
+    ctx.fillStyle = `rgb(${col})`;
+    ctx.beginPath();
+    if (compra) { ctx.moveTo(x, yv + gap); ctx.lineTo(x - fl, yTop + 0.5); ctx.lineTo(x + fl, yTop + 0.5); }
+    else { ctx.moveTo(x, yv - gap); ctx.lineTo(x - fl, yTop + h - 0.5); ctx.lineTo(x + fl, yTop + h - 0.5); }
+    ctx.closePath(); ctx.fill();
+    // completa = rellena (como el label de TV); débil = fondo oscuro con borde y letra del color
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, yTop, w, h, 3); else ctx.rect(x - w / 2, yTop, w, h);
+    if (s.fuerte) { ctx.fill(); ctx.fillStyle = '#fff'; }
+    else { ctx.fillStyle = 'rgba(14,14,18,.92)'; ctx.fill(); ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = `rgb(${col})`; }
+    ctx.fillText(txt, x, yTop + h / 2 + 0.5);
+    zona(x - w / 2, compra ? yv + gap : yTop, w, h + fl, AY.senal(ss));
+  }
+  ctx.restore();
 }
 function lienzoGammaPropia(ctx, W, H) {
   const g = [...gpPorVela.values()].pop(); if (!est.gp.on || !g) return;
@@ -1248,6 +1446,18 @@ const fP = (p) => (+p).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const hh = (at) => (at ? String(at).slice(11, 16) : '');
 const caja = (titulo, color, cuerpo, pie) => `<b class="t" style="color:${color}">${titulo}</b>${cuerpo}${pie ? `<br><span class="g">${pie}</span>` : ''}`;
 const AY = {
+  senal: (ss) => ss.map((s) => {
+    const c = s.lado === 'C', d = s.det, F = c ? 2 : 4;
+    return caja(`${c ? '▲ COMPRA' : '▼ VENTA'}${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''} · ${s.pts}/100 · esquema 15m / 2m`, c ? '#089981' : '#f23645',
+      `Vela de 2 min de las <b>${s.hm}</b> (cierra ${hmDe(s.fin)}) · precio <span class="v">${fP(s.c.toFixed(2))}</span><br>`
+      + `<b>1. Dirección:</b> 15 min en Fase ${F} (vela de las ${d.vela15}: EMA10 ${d.e10_15.toFixed(1)} ${c ? '>' : '<'} EMA20 ${d.e20_15.toFixed(1)}, EMA20 ${c ? 'subiendo' : 'bajando'}) · 55<br>`
+      + `<b>2. Pullback en 2 min:</b> desde las ${d.hmDesde} ${c ? 'retrocedió' : 'rebotó'} a la EMA10 · ${c ? 'mínimo' : 'máximo'} ${fP(d.retroceso)} a las ${d.hmRetroceso}${d.cruzo ? ' (la cruzó)' : ' (sin cruzarla)'}<br>`
+      + `<b>3. Gatillo:</b> ${s.gatillo === 'cruce' ? 'la vela anterior cerró del otro lado de la EMA10 y esta cierra de vuelta' : 'rechazo en la EMA10'}, ${c ? 'sobre el máximo' : 'bajo el mínimo'} de la vela anterior (EMA10 2m ${d.e10_2.toFixed(1)})<br>`
+      + `Gamma: ${d.txtG} · <b>${d.ptsG}</b><br>Estructura 15m: ${d.hl ? (c ? 'Higher-Low' : 'Lower-High') : 'sin ' + (c ? 'Higher-Low' : 'Lower-High')} · <b>${d.ptsE}</b><br>`
+      + `EMAs 15m inclinadas y no extendidas (${(d.ext * 100).toFixed(2)} % de la EMA) · <b>${d.ptsA}</b><br>`
+      + `Impulso de 15m: <b>${s.n}º</b>${s.maduro ? ' <span class="neg">(maduro: no se persigue)</span>' : ''} · Stop sugerido: ${d.stop ? fP(d.stop.toFixed(2)) + ' (último fractal de 15m)' : '—'}`,
+      s.fuerte ? 'Más de 80/100: señal completa. Objetivo: la siguiente zona de liquidez (Call/Put Wall, POC, máximo o mínimo anterior). Sin pullback no hay entrada.' : '80/100 o menos: señal débil (solo borde). Falta gamma a favor o estructura.');
+  }).join(SEP_AY),
   gpCompl: (k, v, at) => caja('Cálculo propio · strike fuera de la pantalla de GexBot', v < 0 ? '#ef4444' : '#22c55e',
     `Strike <span class="v">${fP(k)}</span> · GEX por volumen <b>${(v > 0 ? '+' : '') + (+v).toFixed(2)}B</b><br>GexBot centra su gráfico en el precio y este strike no salía en su pantalla: la barra es nuestro cálculo, llevada a la escala de GexBot.`,
     `Tenue y con borde punteado = no es de GexBot. Lectura propia de las ${hh(at)}.`),
