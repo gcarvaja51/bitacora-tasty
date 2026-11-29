@@ -34,6 +34,11 @@ const ESCENARIOS = [   // 20-nov: HIRO justo después de Classic (iba de penúlt
   { clave: 'tradytics',      canal: '1487125311098458283' },
 ];
 const BOLA8 = '1249695905133887561';
+// 27-nov (Guillermo eligió capturarlo): canal de TEXTO donde los miembros piden /gexz y el bot de Tradytics responde con
+// gráficos (0dte GEX de SPX/SPY, niveles SR, darkpool, heatmap). Cada imagen nueva del día se guarda como
+// HHMMSS_tradytics_bot_<mensaje>_<k>.png (HHMMSS = hora NY del mensaje) y la lee confluencia.py (lector.tradytics_gexz).
+const TRADY_BOT = '1247978348697616580';
+const CADA_TRADY_BOT = 180000;
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 // Presupuesto del barrido (21-nov): el proceso se corta a los 6 min; un escenario lento puede tardar ~4 min, así que
 // el reintento solo se hace si sobra tiempo y los escenarios no empiezan pasados 200 s (la Bola 8 va primero).
@@ -210,12 +215,11 @@ async function capturarBola8(page, carpeta, rapido = false) {
     // orden del chat, sea texto o imagen (auditoría: antes, si quedaban imágenes viejas cargadas, el texto nuevo se perdía)
     const tx = li.filter((l) => /Prediction for SPX/.test(l.innerText || ''));
     const horaDe = (m) => { for (let i = li.indexOf(m); i >= 0; i--) { const t = li[i].querySelector('time'); if (t) return t.getAttribute('datetime'); } return null; };
-    const posTx = tx.length ? li.indexOf(tx[tx.length - 1]) : -1, posImg = conImg.length ? li.indexOf(conImg[conImg.length - 1]) : -1;
-    if (posTx > posImg) {
-      const u = tx[tx.length - 1];
-      return { cuando: horaDe(u), imgs: [], texto: u.innerText };
-    }
-    if (!conImg.length) return null;
+    // 27-nov: el texto y las imágenes salen con segundos de diferencia; antes se guardaba SOLO lo más nuevo (casi
+    // siempre la imagen) y el texto —que trae todos los campos y acierta más que la Sonar— se perdía. Ahora van ambos.
+    const uTx = tx.length ? tx[tx.length - 1] : null;
+    const txt = uTx ? { cuandoTx: horaDe(uTx), texto: uTx.innerText } : {};
+    if (!conImg.length) return uTx ? { cuando: txt.cuandoTx, imgs: [], ...txt } : null;
     const ultimo = conImg.slice(-2);
     const cuando = horaDe(ultimo[0]);
     const out = [];
@@ -227,25 +231,80 @@ async function capturarBola8(page, carpeta, rapido = false) {
         out.push(c.toDataURL('image/png'));
       }
     }
-    return { cuando, imgs: out };
+    return { cuando, imgs: out, ...txt };
   }, sel, rapido);
   if (r && !r.cuando) { log('bola8: informe sin hora, no se guarda'); return []; }
-  if (r && !r.imgs.length && r.texto) {
-    const marca = (r.cuando || '').replace(/[-:T]/g, '').slice(0, 12);
-    const archivo = path.join(carpeta, `bola8_${marca}_texto.txt`);
-    const nuevo = !fs.existsSync(archivo);
-    if (nuevo) { fs.writeFileSync(archivo + '.tmp', r.texto, 'utf8'); fs.renameSync(archivo + '.tmp', archivo); }
-    log(`bola8: texto ${r.cuando} (${nuevo ? 1 : 0} nuevo)`);
-    return nuevo ? [archivo] : [];
-  }
-  if (!r || !r.imgs.length) { log('bola8: sin imágenes'); return []; }
-  const marca = (r.cuando || '').replace(/[-:T]/g, '').slice(0, 12);
   const hechos = [];
+  if (r && r.texto && r.cuandoTx) {
+    const marcaTx = r.cuandoTx.replace(/[-:T]/g, '').slice(0, 12);
+    const archivo = path.join(carpeta, `bola8_${marcaTx}_texto.txt`);
+    const nuevo = !fs.existsSync(archivo);
+    if (nuevo) { fs.writeFileSync(archivo + '.tmp', r.texto, 'utf8'); fs.renameSync(archivo + '.tmp', archivo); hechos.push(archivo); }
+    log(`bola8: texto ${r.cuandoTx} (${nuevo ? 1 : 0} nuevo)`);
+  }
+  if (!r || !r.imgs.length) { if (!hechos.length) log('bola8: sin imágenes'); return hechos; }
+  const marca = (r.cuando || '').replace(/[-:T]/g, '').slice(0, 12);
   for (const [i, d] of r.imgs.entries()) {
     const archivo = path.join(carpeta, `bola8_${marca}_${i === 0 ? 'paneles' : 'sonar'}.png`);
     if (!fs.existsSync(archivo)) { await guardarDataURL(d, archivo); hechos.push(archivo); }
   }
-  log(`bola8: informe ${r.cuando} (${hechos.length} nuevas)`);
+  log(`bola8: informe ${r.cuando} (${hechos.filter((f) => f.endsWith('.png')).length} nuevas)`);
+  return hechos;
+}
+
+async function capturarTradyBot(page, carpeta, fecha) {
+  // solo lee: abre el canal, baja hasta el final y guarda las imágenes de mensajes de HOY que todavía no tiene
+  const sel = `[id^="chat-messages-${TRADY_BOT}"]`;
+  await irCanal(page, TRADY_BOT);
+  await page.waitForFunction((sel) => document.querySelector(sel), { timeout: 20000, polling: 250 }, sel).catch(() => {});
+  const vistosF = path.join(carpeta, 'tradytics_bot_vistos.json');
+  let vistos = []; try { vistos = JSON.parse(fs.readFileSync(vistosF, 'utf8')); } catch {}
+  const r = await page.evaluate(async (sel, fecha, vistos) => {
+    const sc = [...document.querySelectorAll('[class*="scroller"]')].find((e) => e.querySelector(sel));
+    if (sc) sc.scrollTop = sc.scrollHeight;
+    await new Promise((ok) => setTimeout(ok, 1200));
+    const li = [...document.querySelectorAll(sel)];
+    const out = [];
+    for (const l of li) {
+      const id = l.id.split('-').pop();
+      if (vistos.includes(id)) continue;
+      const t = l.querySelector('time');
+      if (!t) continue;
+      const d = new Date(t.getAttribute('datetime'));
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d).map((x) => [x.type, x.value]));
+      if (`${p.year}-${p.month}-${p.day}` !== fecha) continue;
+      // por la dirección y no por naturalWidth: Discord carga las imágenes perezosamente (las de abajo aún miden 0) y
+      // new Image() las baja completas igual (27-nov: con naturalWidth > 300 la prueba no bajó ninguna de 22)
+      const imgs = [...new Map([...l.querySelectorAll('img')]
+        .filter((i) => /attachments|external/.test(i.src) && !/avatars|emojis|icons|stickers/.test(i.src))
+        .map((i) => [i.src.replace(/[?&](width|height|format|quality)=[^&]*/g, ''), i])).values()];
+      if (!imgs.length) continue;
+      const pedido = (l.querySelector('[class*="repliedMessage"], [id^="message-reply-context-"]')?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      const datos = [];
+      for (const im of imgs) {
+        try {
+          const u = im.src.replace(/[?&](width|height)=\d+/g, '');
+          const b = await new Promise((ok, ko) => { const x = new Image(); x.crossOrigin = 'anonymous'; x.onload = () => ok(x); x.onerror = ko; x.src = u; });
+          const c = document.createElement('canvas'); c.width = b.naturalWidth; c.height = b.naturalHeight; c.getContext('2d').drawImage(b, 0, 0);
+          datos.push(c.toDataURL('image/png'));
+        } catch {}
+      }
+      out.push({ id, hms: `${p.hour}${p.minute}${p.second}`, cuando: t.getAttribute('datetime'), pedido, datos });
+    }
+    return out;
+  }, sel, fecha, vistos);
+  const hechos = [];
+  for (const m of r) {
+    for (const [k, d] of m.datos.entries()) {
+      const archivo = path.join(carpeta, `${m.hms}_tradytics_bot_${m.id}_${k}.png`);
+      if (!fs.existsSync(archivo)) { await guardarDataURL(d, archivo); hechos.push(archivo); }
+    }
+    if (m.datos.length) {
+      vistos.push(m.id);
+      try { fs.appendFileSync(path.join(carpeta, 'tradytics_bot.jsonl'), JSON.stringify({ id: m.id, cuando: m.cuando, pedido: m.pedido, imagenes: m.datos.length }) + '\n'); } catch {}
+    }
+  }
+  try { fs.writeFileSync(vistosF, JSON.stringify(vistos)); } catch {}
   return hechos;
 }
 
@@ -339,7 +398,7 @@ async function irCanal(page, canal) {
       history.pushState(history.state, '', r);
       window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
       return 'push';
-    }, ruta, canal === BOLA8).catch(() => null);
+    }, ruta, canal === BOLA8 || canal === TRADY_BOT).catch(() => null);
     // la URL cambió y el enrutador de Discord pintó el canal nuevo (su vista ya no es la del canal anterior); tope 10 s.
     // (Que de verdad cargó lo confirma después la espera a "Join Stage"/video o a los mensajes de la Bola 8.)
     const ok = metodo && await page.waitForFunction((r, antes) => location.pathname === r
@@ -442,7 +501,7 @@ function anotarCaptura(carpeta, clave, archivo) {
   try { fs.appendFileSync(path.join(carpeta, 'capturas.jsonl'), JSON.stringify({ at: new Date().toISOString(), clave, archivo: path.basename(archivo) }) + '\n'); } catch {}
 }
 
-const REABRIR_CADA = 45 * 60000;   // 25-nov: el navegador se reabre cada 45 min para que no se coma la RAM del PC
+const REABRIR_CADA = 20 * 60000;   // 25-nov: se reabre cada 20 min (con 45 llegó a 1,4 GB en 11 min y la RAM del PC no da)
 
 async function continuo(prueba, sinHorarioMin = 0) {
   const finSinHorario = sinHorarioMin ? Date.now() + sinHorarioMin * 60000 : 0;   // prueba del bucle real fuera de horario
@@ -486,7 +545,7 @@ async function continuo(prueba, sinHorarioMin = 0) {
   const recargar = () => page.goto(`https://discord.com/channels/${GUILD}/${BOLA8}`, { waitUntil: 'domcontentloaded', timeout: 90000 }).catch(() => {});
   await abrirTodo();
   let ult = {}; try { ult = JSON.parse(fs.readFileSync(ULTIMAS, 'utf8')) || {}; } catch {}
-  let ultBola8 = 0, vuelta = 0;
+  let ultBola8 = 0, ultTrady = 0, vuelta = 0;
   const pendientesPrueba = [...ESCENARIOS];
   try {
     for (;;) {
@@ -532,6 +591,16 @@ async function continuo(prueba, sinHorarioMin = 0) {
             ultBola8 = 0;
             continue;
           }
+        }
+        // ── #tradytics-bot (/gexz): cada 3 min, solo leer el canal
+        if (Date.now() - ultTrady >= CADA_TRADY_BOT) {
+          const t0 = Date.now();
+          let hechos = [];
+          try { hechos = await conTope(capturarTradyBot(page, carpeta, h.fecha), 45000, 'pasó de 45 s'); }
+          catch (e) { log('tradytics_bot error: ' + e.message); if (recuperable(e)) throw e; await recargar(); }
+          ultTrady = Date.now();
+          for (const f of hechos || []) anotarCaptura(carpeta, 'tradytics_bot', f);
+          log(`tradytics_bot: revisado en ${seg(t0)}s (${(hechos || []).length} imágenes nuevas)`);
         }
         // ── Escenario: el que lleva MÁS tiempo sin captura buena (en prueba, los 5 en orden). Si hasta el más viejo tiene
         // menos de MIN_ENTRE_CAPTURAS, se espera (sin esto entraba y salía de los escenarios cada ~35 s todo el día).

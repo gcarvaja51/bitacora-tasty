@@ -23,6 +23,8 @@ const b = await puppeteer.launch({ headless: 'new', userDataDir: path.join(BASE,
 const salida = { at: new Date().toISOString(), canales: {} };
 try {
   const page = await b.newPage();
+  // mismo agente de usuario que el login (sin "HeadlessChrome"): evita que Discord revoque la sesión (23-nov)
+  try { await page.setUserAgent((await b.userAgent()).replace('HeadlessChrome', 'Chrome')); } catch {}
   // canales de texto informativos: se buscan por nombre en la barra lateral (no se conocen sus números)
   await page.goto(`https://discord.com/channels/${GUILD}/${CANALES[0][1]}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await esperar(12000);

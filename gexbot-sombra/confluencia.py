@@ -306,7 +306,7 @@ def ciclo(dibujar=True):
             fresca = False
         if fresca:
             try:
-                b8d = lector.bola8_texto(str(f)) if f.suffix == ".txt" else lector.bola8_sonar(str(f))
+                b8d = lector.bola8_completa(str(f))   # 27-nov: texto + curva de la Sonar
                 if b8d:
                     d["bola8"] = b8d
                     d["bola8"]["archivo"] = f.name
@@ -381,7 +381,9 @@ WA_DIR = Path("C:/Users/gcarv/Documents/CARPETA PERSONAL/whatsapp")
 def _leer_captura(clave, ruta):
     """Corre en un proceso aparte (ProcessPoolExecutor): el lector de cada fuente."""
     if clave == "bola8":
-        return lector.bola8_texto(ruta) if ruta.endswith(".txt") else lector.bola8_sonar(ruta)
+        return lector.bola8_completa(ruta)   # 27-nov: texto (todos los campos) + curva de la Sonar
+    if clave == "tradytics_bot":
+        return lector.tradytics_gexz(ruta)   # 27-nov: gráficos /gexz de #tradytics-bot
     return {"gexbot_classic": lector.gexbot_classic, "gexbot_state": lector.gexbot_state, "tradytics": lector.tradytics,
             "hiro": lector.hiro, "option_flow": lector.quantdata}[clave](ruta)
 
@@ -439,6 +441,7 @@ class Continuo:
         self.avisos = {}          # motivo -> epoch del último aviso
         self.enviados = None      # registros enviados hoy (se lee/guarda en capas_enviadas.json)
         self.ultima_novedad = time.time()
+        self.reintentos = {}      # 28-nov: archivo -> reintentos de lectura hechos (falla de Tesseract)
 
     # ---------------------------------------------------------------- carpeta / fecha
     def fecha(self):
@@ -467,7 +470,7 @@ class Continuo:
             marcas = {}
             for f in list(c.glob("bola8_*_sonar.png")) + list(c.glob("bola8_*_texto.txt")):
                 marca = f.name.split("_")[1][:12]
-                if f.suffix == ".png" or marca not in marcas:   # si hay Sonar e informe en texto de la misma hora, Sonar
+                if f.suffix == ".txt" or marca not in marcas:   # 27-nov: con texto y Sonar de la misma hora, manda el texto
                     marcas[marca] = f
             if marcas:
                 marca = max(marcas)
@@ -479,6 +482,15 @@ class Continuo:
                         log(f"bola8 de otro día, se omite: {f.name}")
                     else:
                         self.lanzar("bola8", f, h)
+
+        # 27-nov: imágenes de #tradytics-bot (cada pedido /gexz es una foto distinta: se leen TODAS, de la más vieja a la nueva)
+        if "tradytics_bot" not in self.en_curso:
+            vistos = self.visto.setdefault("tradytics_bot", set())
+            for f in sorted(c.glob("*_tradytics_bot_*.png")):
+                if f.name[:6].isdigit() and f.name not in vistos:
+                    vistos.add(f.name)
+                    self.lanzar("tradytics_bot", f, hora_captura(f, fecha))
+                    break
 
     def lanzar(self, clave, f, h):
         from concurrent.futures.process import BrokenProcessPool
@@ -508,6 +520,34 @@ class Continuo:
                 log(f"bola8 ilegible ({f.name})")
                 continue
             lec = dict(lec or {})
+            if clave == "tradytics_bot":   # no vota ni se envía a la bitácora: se guarda y viaja en confluencia.jsonl
+                lec["capturado_at"], lec["archivo"] = h.isoformat(timespec="seconds"), f.name
+                with open(self.carpeta() / "tradytics_gex.jsonl", "a", encoding="utf-8") as fj:
+                    fj.write(json.dumps(lec, ensure_ascii=False) + "\n")
+                if lec.get("tipo") == "gexz" and lec.get("barras"):
+                    k = "tradytics_gex" if lec.get("ticker") == "SPX" else f"tradytics_gex_{str(lec.get('ticker')).lower()}"
+                    self.estado[k], self.capt[k] = lec, h
+                    log(f"tradytics_bot: {lec.get('ticker')} {f.name} · máx + {lec.get('max_pos', [[None]])[0][:2]} · máx − {lec.get('max_neg', [[None]])[0][:2]}"
+                        + (f" · magnet {lec.get('magnet')}/{lec.get('magnet2')}" if lec.get("magnet") else ""))
+                else:
+                    log(f"tradytics_bot: {f.name} ({lec.get('tipo') or 'ilegible'}: {str(lec.get('titulo') or lec.get('error') or '')[:40]})")
+                continue
+            # 28-nov (Guillermo: "sí, haz que reintente en vivo"): una lectura que falla (casi siempre Tesseract pasado de
+            # 30 s con la PC cargada: 118 veces el 25-nov, HIRO sin dato de 11:54 a 12:11) se vuelve a leer hasta 2 veces
+            # mientras siga siendo la captura más nueva de su plataforma; si ya llegó otra, se lee la nueva (y la perdida
+            # la recupera rellenar_huecos.py al cierre). La lectura fallida ya no pisa la última buena del estado.
+            if lec.get("error") and clave in CLAVES_ESC:
+                n = self.reintentos.get(f.name, 0)
+                if n < 2 and not self.hay_mas_nueva(clave, f):
+                    self.reintentos[f.name] = n + 1
+                    log(f"{clave}: {f.name} falló ({str(lec['error'])[:90]}); reintento {n + 1}/2")
+                    self.lanzar(clave, f, h)
+                    continue
+                log(f"{clave}: {f.name} falló ({str(lec['error'])[:90]}); "
+                    + ("se pasa a la captura más nueva" if n < 2 else "sin más reintentos") + " · queda la lectura anterior")
+                continue
+            if self.reintentos.pop(f.name, None):
+                log(f"{clave}: {f.name} leída al reintentar")
             if clave == "option_flow" and lec.get("fecha") and lec["fecha"] != self.fecha():
                 log(f"option_flow descartado: la tabla es del {lec['fecha']}, no de hoy ({self.fecha()})")
                 continue
@@ -525,8 +565,19 @@ class Continuo:
                 + (f" · error: {lec['error']}" if lec.get("error") else ""))
         return nuevas
 
+    def hay_mas_nueva(self, clave, f):
+        """¿Ya hay una captura más nueva de esa plataforma en la carpeta del día?"""
+        try:
+            m = f.stat().st_mtime
+            return any(x.stat().st_mtime > m for x in self.carpeta().glob(f"*_{clave}.png") if x.name[:6].isdigit())
+        except OSError:
+            return True
+
     def descartar_lejos(self, clave, lec):
         spx = self.precio().get("spx")
+        # 26-nov: sin spot legible en la caja celeste, los niveles del Classic se repasan contra el SPX (el 7 sale 4)
+        if clave == "gexbot_classic" and spx and lec.get("ref_niveles") != "spot":
+            lector.ajustar_niveles(lec, spx)
         br = lec.get("barras") or []
         if spx and br and sorted(abs(k - spx) for k, *_ in br)[len(br) // 2] > 300:
             log(f"{clave}: histograma descartado (strikes {br[0][0]:.0f}-{br[-1][0]:.0f} lejos del SPX {spx:.0f}: eje mal anclado)")
@@ -552,6 +603,8 @@ class Continuo:
         for k in FUENTES:
             if k in self.estado:
                 d[k] = self.estado[k]
+        for k in [x for x in self.estado if x.startswith("tradytics_gex")]:   # 27-nov: último /gexz (no vota)
+            d[k] = self.estado[k]
         # para votar solo cuentan las fuentes recientes (por su hora de CAPTURA, no la del registro)
         dv = {k: v for k, v in d.items() if k not in FUENTES}
         for k in FUENTES:

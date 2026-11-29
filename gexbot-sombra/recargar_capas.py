@@ -46,11 +46,21 @@ for clave, fn in (("gexbot_classic", lector.gexbot_classic), ("gexbot_state", le
                   ("tradytics", lector.tradytics), ("hiro", lector.hiro), ("option_flow", lector.quantdata)):
     for f in sorted(glob.glob(str(carpeta / f"*_{clave}.png"))):
         try:
-            regs.setdefault(hora_de(f), {})[clave] = fn(f)
+            lec = fn(f)
+            # 24-nov: antes de la apertura Quant Data muestra la sesión anterior; esa tabla no es de este día
+            if clave == "option_flow" and lec.get("fecha") and lec["fecha"] != fecha:
+                print("option_flow de otro día, se omite:", os.path.basename(f), lec["fecha"])
+                continue
+            regs.setdefault(hora_de(f), {})[clave] = lec
         except Exception as e:
             print("error", f, e)
 for patron, fn in (("bola8_*_sonar.png", lector.bola8_sonar), ("bola8_*_texto.txt", lector.bola8_texto)):
     for f in sorted(glob.glob(str(carpeta / patron))):
+        # 24-nov: la 1.ª pasada del día trae el último informe de ayer; quedaría con hora de la tarde en este día
+        marca = os.path.basename(f).split("_")[1][:12]
+        if dt.datetime.strptime(marca, "%Y%m%d%H%M").replace(tzinfo=dt.timezone.utc).astimezone(NY).date().isoformat() != fecha:
+            print("bola8 de otro día, se omite:", os.path.basename(f))
+            continue
         try:
             regs.setdefault(hora_bola8(f), {})["bola8"] = fn(f)
         except Exception as e:

@@ -82,9 +82,14 @@ def main():
     for dia in dias:
         cap = BASE / "capturas" / dia
         # 24-nov: capturas.jsonl = registro de cada foto de la captura continua (qué, cuándo, archivo)
-        for nombre in ("confluencia.jsonl", "barridos.jsonl", "capturas.jsonl"):
+        # 27-nov: + lecturas de los /gexz de #tradytics-bot y el registro de sus pedidos
+        for nombre in ("confluencia.jsonl", "barridos.jsonl", "capturas.jsonl", "tradytics_gex.jsonl", "tradytics_bot.jsonl"):
             if (cap / nombre).exists():
                 cambios += copiar(cap / nombre, REPO / "discord" / dia / nombre)
+        # 27-nov: volcado de TODO Discord del día (texto de los 13 canales; las imágenes van a MEGA con la carpeta)
+        vol = cap / "volcado"
+        for f in list(vol.glob("*.jsonl")) + list(vol.glob("canales.json")) if vol.exists() else []:
+            cambios += copiar(f, REPO / "discord" / dia / "volcado" / f.name)
         for f in cap.glob("bola8_*_texto.txt") if cap.exists() else []:
             cambios += copiar(f, REPO / "discord" / dia / f.name)
         h = BASE / f"historial_{dia}.jsonl"
@@ -114,6 +119,29 @@ def main():
                                          len(datos["filas"]) + len(datos["velas"]), viejo)
         except Exception as e:
             log(f"{dia}: HIRO de producción no disponible ({e})")
+        # 27-nov: historial de los muros de Sigma del día (el daemon empuja cada ~2 min; antes no se guardaba)
+        try:
+            s = bajar(f"/api/spx/sigma-levels?history=true&date={dia}")
+            ent = s.get("entries") or []
+            dest = REPO / "produccion" / "sigma" / f"{dia}.json"
+            viejo = 0
+            if dest.exists():
+                try:
+                    viejo = len(json.loads(dest.read_text(encoding="utf-8")).get("entries") or [])
+                except Exception:
+                    pass
+            cambios += escribir_si_crece(dest, json.dumps(s, ensure_ascii=False) + "\n", len(ent), viejo)
+        except Exception as e:
+            log(f"{dia}: muros Sigma no disponibles ({e})")
+        # 28-nov: gamma propia minuto a minuto (capa "Gamma propia" de la hoja Discord data, src/gamma_propia.js)
+        try:
+            g = bajar(f"/api/gamma-propia?fecha={dia}")
+            lec = g.get("lecturas") or []
+            dest = REPO / "produccion" / "gamma_propia" / f"{dia}.jsonl"
+            viejo = len(dest.read_text(encoding="utf-8").splitlines()) if dest.exists() else 0
+            cambios += escribir_si_crece(dest, "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lec), len(lec), viejo)
+        except Exception as e:
+            log(f"{dia}: gamma propia no disponible ({e})")
     # índice: qué hay de cada día (para el backtesting)
     indice = {}
     for dia in dias:
@@ -130,6 +158,16 @@ def main():
             e["hiro_minutos"] = e["velas_spx"] = 0
         f = REPO / "gexbot_propio" / f"historial_{dia}.jsonl"
         e["gexbot_propio"] = len(f.read_text(encoding="utf-8").splitlines()) if f.exists() else 0
+        f = REPO / "discord" / dia / "tradytics_gex.jsonl"
+        e["tradytics_gexz"] = len(f.read_text(encoding="utf-8").splitlines()) if f.exists() else 0
+        f = REPO / "produccion" / "sigma" / f"{dia}.json"
+        try:
+            e["sigma_lecturas"] = len(json.loads(f.read_text(encoding="utf-8")).get("entries") or [])
+        except Exception:
+            e["sigma_lecturas"] = 0
+        e["volcado_canales"] = len(list((REPO / "discord" / dia / "volcado").glob("*.jsonl")))
+        f = REPO / "produccion" / "gamma_propia" / f"{dia}.jsonl"
+        e["gamma_propia_minutos"] = len(f.read_text(encoding="utf-8").splitlines()) if f.exists() else 0
         indice[dia] = e
     texto = json.dumps(indice, ensure_ascii=False, indent=1) + "\n"
     fi = REPO / "indice.json"

@@ -6,6 +6,7 @@ Tradytics, HIRO y la Bola 8 con Tesseract (gratis, local) y mide el histograma d
 Todas las funciones reciben la ruta de un PNG y devuelven un dict (o None si no pudieron leer).
 """
 import re
+from collections import Counter
 import subprocess
 import tempfile
 from pathlib import Path
@@ -60,6 +61,24 @@ def _rel(im, x0, y0, x1, y1):
 
 
 # ------------------------------------------------------------------ GexBot Classic
+NIVELES_CLASSIC = ("gamma_flip_gb", "iman_pos_gb", "iman_neg_gb", "iman_pos_gb_oi", "iman_neg_gb_oi")
+
+
+def ajustar_niveles(d, ref):
+    """26-nov: niveles de GexBot Classic contra una referencia de precio (spot o SPX). Al que tiene otro primer dígito se
+    le prueba el dígito de la referencia y sus vecinos (SPX 6990 con flip 7023) y queda el más cercano; si aun así está a
+    más de 600 puntos de la referencia, se descarta (None)."""
+    dig = int(str(int(ref))[0])
+    for c in NIVELES_CLASSIC:
+        v = d.get(c)
+        if v is None:
+            continue
+        if 1000 <= v < 10000 and str(int(v))[0] != str(dig):
+            v = min((float(str(k) + f"{v:.2f}"[1:]) for k in (dig - 1, dig, dig + 1) if 0 < k < 10), key=lambda x: abs(x - ref))
+        d[c] = v if abs(v - ref) <= 600 else None
+    return d
+
+
 def gexbot_classic(ruta):
     im = Image.open(ruta).convert("RGB")
     t = ocr(_prep(_rel(im, 1005, 100, 1270, 480))).lower()
@@ -85,14 +104,20 @@ def gexbot_classic(ruta):
     d["iman_pos_gb_oi"], d["iman_neg_gb_oi"] = filas_major(oi)[:2]
     # 23-nov: el "major negative" va en rojo oscuro sobre negro y el OCR leyó 7200 como 4200. Si un imán queda a más de
     # 600 puntos del Gamma Flip GB se prueba cambiando el primer dígito por el del flip; si tampoco cuadra, se descarta.
-    ref = d["gamma_flip_gb"]
-    if ref:
-        for c in ("iman_pos_gb", "iman_neg_gb", "iman_pos_gb_oi", "iman_neg_gb_oi"):
-            v = d[c]
-            if v is None or abs(v - ref) <= 600:
-                continue
-            arreglo = float(str(int(ref))[0] + f"{v:.2f}"[1:]) if v >= 1000 else None
-            d[c] = arreglo if arreglo and abs(arreglo - ref) <= 600 else None
+    # 26-nov: el 25-nov el que salió mal fue el FLIP (texto naranja: 7146 leído como 4146; 42 de 196 lecturas) y el arreglo
+    # de arriba "corregía" los imanes buenos con ese 4 (7200 -> 4200). Referencia principal: el spot de la caja celeste
+    # (texto oscuro sobre cian, se lee bien), porque a veces el 7 sale 4 en TODOS los niveles a la vez. Sin spot legible,
+    # el primer dígito de la MAYORÍA de los cinco niveles (y confluencia.py lo repasa después con el SPX que conoce).
+    vals = [d[c] for c in NIVELES_CLASSIC if d[c] is not None and 1000 <= d[c] < 10000]
+    spot = _spot_cian(im)[0]
+    if spot and 3000 < spot < 15000:
+        ajustar_niveles(d, spot)
+        d["ref_niveles"] = "spot"
+    elif len(vals) >= 2:
+        dig = Counter(str(int(v))[0] for v in vals).most_common(1)[0][0]
+        buenos = sorted(v for v in vals if str(int(v))[0] == dig)
+        ajustar_niveles(d, buenos[len(buenos) // 2])
+        d["ref_niveles"] = "mayoria"
     d["cambio_gamma"] = _cambio_gamma(im)
     d.update(histograma(im, d.get("gamma_flip_gb")))
     d.pop("texto")
@@ -138,6 +163,28 @@ def _cambio_gamma(im):
     return out
 
 
+def _spot_cian(im):
+    """(spot, y de la caja) de la caja celeste del spot pegada al borde izquierdo del gráfico; (None, None) si no hay caja.
+    26-nov: separada de _eje_precios para usar el spot como referencia de los niveles en gexbot_classic."""
+    W, H = im.size
+    px = im.load()
+    y_ini = int(80 * H / 716)
+    cian = [(x, y) for y in range(y_ini, int(690 * H / 716)) for x in range(0, int(70 * W / 1280))
+            if px[x, y][0] < 80 and px[x, y][1] > 200 and px[x, y][2] > 200]
+    if not cian:
+        return None, None
+    yc = sorted(c[1] for c in cian)[len(cian) // 2]
+    xs = [c[0] for c in cian]
+    m9 = max(9, round(9 * H / 716))   # 23-nov: recorte en proporción al alto (capturas de 992 px cortaban los dígitos)
+    caja = im.crop((min(xs), yc - m9, max(xs) + 2, yc + m9))
+    inv = Image.eval(caja.convert("L"), lambda v: 255 - v).resize((caja.size[0] * 4, caja.size[1] * 4), Image.LANCZOS)
+    m = re.search(r"(\d{4}\.?\d*)", ocr(inv, psm=7).replace(",", "."))
+    spot = float(m.group(1)) if m else None
+    if spot and spot > 100000:
+        spot /= 100
+    return spot, yc
+
+
 def _eje_precios(im, flip=None):
     """precio = a*y + b.
     El OCR de los dígitos del eje es malo, pero la POSICIÓN de las etiquetas sí es fiable: la separación entre
@@ -162,21 +209,10 @@ def _eje_precios(im, flip=None):
     if not difs:
         return None
     px_por_10 = difs[len(difs) // 2]
-    # caja celeste del spot (cian brillante) pegada al borde izquierdo
-    cian = [(x, y) for y in range(y_ini, int(690 * H / 716)) for x in range(0, int(70 * W / 1280))
-            if px[x, y][0] < 80 and px[x, y][1] > 200 and px[x, y][2] > 200]
-    if not cian:
+    spot, yc = _spot_cian(im)
+    if yc is None:
         return None
-    yc = sorted(c[1] for c in cian)[len(cian) // 2]
-    xs = [c[0] for c in cian]
-    m9 = max(9, round(9 * H / 716))   # 23-nov: recorte en proporción al alto (capturas de 992 px cortaban los dígitos)
-    caja = im.crop((min(xs), yc - m9, max(xs) + 2, yc + m9))
-    inv = Image.eval(caja.convert("L"), lambda v: 255 - v).resize((caja.size[0] * 4, caja.size[1] * 4), Image.LANCZOS)
-    m = re.search(r"(\d{4}\.?\d*)", ocr(inv, psm=7).replace(",", "."))
     a = -10.0 / px_por_10
-    spot = float(m.group(1)) if m else None
-    if spot and spot > 100000:
-        spot /= 100
     # 20-nov: el OCR leyó 7107 como 1107; 21-nov: sin flip ese 1107 pasaba (histograma ~6000 puntos corrido): rango del SPX
     if spot and 3000 < spot < 15000 and (not flip or abs(spot - flip) < 300):
         return a, spot - a * yc
@@ -235,11 +271,28 @@ def histograma(im, flip=None):
     barras, filas_k = {}, {}
     for y, (rx, gx) in filas.items():
         # 20-nov: largo = de punta a punta (los puntos azules interrumpen la barra y contar píxeles la acortaba)
-        rr = [x for x in rx if x0 - LIM <= x <= x0 + 2]
-        largo_r = (x0 - min(rr)) if len(rr) >= 4 else 0
-        # solo píxeles con grosor (verde también arriba o abajo): la línea del spot mide 1 px y no es barra
-        gg = [x for x in gx if x0 - 2 <= x <= x0 + LIM and (verde(px[x, y - 1]) or verde(px[x, y + 1]))]
-        largo_g = (max(gg) - x0) if len(gg) >= 4 else 0
+        # 28-nov: solo píxeles con GROSOR de barra (≥ 4 px de alto del mismo color): la línea punteada del major
+        # positive / negative que GexBot dibuja en ese strike mide ~2 px y alargaba la barra hasta el final de la raya
+        # (7200 del 25-nov 13:46: 638 en vez de ~512). Antes bastaba 1 px arriba o abajo (para no contar la línea del spot).
+        def grueso(x, color):   # franja CONTINUA de ≥ 4 px (dos líneas finas juntas no son una barra)
+            run = mejor = 0
+            for yy in range(max(0, y - 4), min(H - 1, y + 5)):
+                run = run + 1 if color(px[x, yy]) else 0
+                mejor = max(mejor, run)
+            return mejor >= 4
+        # y CONTIGUA desde el cero (huecos ≤ 12 px: los puntos de cambio la interrumpen): la línea verde del historial que
+        # baja vertical al final del gráfico (25-nov 15:44, x≈1286) pasaba como "gruesa" y estiraba 7200 de ~320 a 566
+        def contigua(xs, paso):
+            fin = x0
+            for x in sorted(xs, reverse=paso < 0):
+                if abs(x - fin) > 12:
+                    break
+                fin = x
+            return abs(fin - x0)
+        rr = [x for x in rx if x0 - LIM <= x <= x0 + 2 and grueso(x, rojo)]
+        largo_r = contigua(rr, -1) if len(rr) >= 4 else 0
+        gg = [x for x in gx if x0 - 2 <= x <= x0 + LIM and grueso(x, verde)]
+        largo_g = contigua(gg, 1) if len(gg) >= 4 else 0
         if max(largo_r, largo_g) < 4:
             continue
         k = round((a * y + b) / 5) * 5
@@ -254,9 +307,21 @@ def histograma(im, flip=None):
     # por volumen con oscuras ROJAS al otro lado, net gex OI -15,6, la más larga en el major negative OI 7100). Puede ir
     # al lado CONTRARIO de la barra clara, así que se busca a los dos lados: roja oscura a la izquierda, verde oscura a
     # la derecha. Antes solo se miraba del lado de la clara y se perdían justo los casos de flujo contra posicionamiento.
+    # 28-nov: a qué ventana de "max change" corresponde cada punto, por el color más cercano de la leyenda de GexBot
+    # (medido en la tabla de la captura del 25-nov 13:46): 1 min casi blanco ... 30 min azul marino
+    LEYENDA = {1: (198, 221, 224), 5: (128, 210, 238), 10: (42, 153, 199), 15: (33, 104, 163), 30: (23, 43, 115)}
+
+    def ventana_punto(c):
+        if not (c[2] > c[0] + 30 and c[2] >= c[1] - 30):   # no es azul (quedó el color de la barra): ventana desconocida
+            return None
+        return min(LEYENDA, key=lambda n: sum((a - b) ** 2 for a, b in zip(c, LEYENDA[n])))
+
     def oscuro_r(p): return 90 < p[0] <= 190 and p[1] < 60 and p[2] < 60
     def oscuro_v(p): return 35 < p[1] <= 150 and p[0] < 50 and p[2] < 90 and p[1] > p[0] + 25
-    def azul(p): return p[2] > 100 and p[2] > p[0] + 40 and p[0] < 160 and not rojo(p)
+    # 28-nov: además el azul no puede quedar muy por debajo del verde: el verde de las barras (52,220,105) pasaba la
+    # prueba vieja y cada barra se leía como una fila de 20-40 "puntos" falsos. Los puntos de GexBot van del celeste
+    # casi blanco (1 min, 198,221,224) al azul marino (30 min, 23,43,115): todos con azul ≥ verde − 25.
+    def azul(p): return p[2] > 100 and p[2] > p[0] + 20 and p[2] >= p[1] - 25 and p[0] < 210 and not rojo(p)
     sombras, puntos = {}, {}
 
     def largo_oscuro(y, paso, color):
@@ -298,11 +363,33 @@ def histograma(im, flip=None):
                 cx = sum(g) // len(g)
                 if any(abs(cx - v[0]) <= 3 for v in vistos):
                     continue
-                c = px[cx, y]
+                # 28-nov: un punto es redondo (≤ ~9 px de alto); la línea vertical de la hora y las velas azules del precio,
+                # que GexBot dibuja encima de las barras, son altas: se descartan por su alto
+                col_az = lambda yy: any(azul(px[xx, yy]) for xx in range(max(0, cx - 1), min(W - 1, cx + 2)))
+                alto, yy = 0, y
+                while yy < H - 1 and col_az(yy) and alto < 20:
+                    alto += 1; yy += 1
+                yy = y - 1
+                while yy > 0 and col_az(yy) and alto < 20:
+                    alto += 1; yy -= 1
+                if alto > 10:
+                    vistos.append((cx, None))   # ocupa el lugar (no se vuelve a probar en la fila siguiente) pero no es punto
+                    continue
+                # 28-nov: el color del punto es el de sus píxeles AZULES más saturados (antes px[cx, y], que dentro de la
+                # barra solía caer en el verde/rojo de la barra o en el borde difuminado: 5.646 puntos del 25-nov quedaron
+                # guardados en verde 40,220,100 y se dibujaban verde sobre verde)
+                az = [px[xx, yy] for xx in range(max(0, cx - 4), min(W - 1, cx + 5)) for yy in range(y, min(H - 1, y + 8)) if azul(px[xx, yy])]
+                # 28-nov (2.ª): el píxel MÁS PURO = el más parecido a algún color de la leyenda. Antes se tomaba el "más azul"
+                # por fórmula y ganaban los bordes mezclados con el verde de la barra (más claros): un punto azul marino
+                # de 30 min sobre el final de la barra se leía celeste (109,190,199) y salía como 5 min (25-nov 14:47, 7200)
+                c = min(az, key=lambda p: min(sum((a - b) ** 2 for a, b in zip(p, v)) for v in LEYENDA.values())) if az else px[cx, y]
                 vistos.append((cx, [c[0], c[1], c[2]]))
         # solo los puntos del lado de su barra y dentro de su largo (+20 px): fuera de eso son la línea de la hora o velas
-        tope = max(abs(barras[k]), abs(sombras.get(k, 0))) + 90
-        pts = [[cx - x0, col] for cx, col in sorted(vistos) if (cx - x0 <= 3 if neg else cx - x0 >= -3) and abs(cx - x0) <= tope]
+        # 28-nov: si la gamma del strike se achicó mucho, los puntos quedan lejos del final de la barra (25-nov 15:36,
+        # 7200: barra ~300 px, puntos a 475 y 512). La línea de la hora y las velas ya se descartan por su alto, así que
+        # el margen pasa de +90 px a todo el ancho útil del gráfico.
+        tope = LIM
+        pts = [[cx - x0, col, ventana_punto(col)] for cx, col in sorted(vistos, key=lambda v: v[0]) if col is not None and (cx - x0 <= 3 if neg else cx - x0 >= -3) and abs(cx - x0) <= tope]
         if pts:
             puntos[k] = pts
     return {"barras": sorted(barras.items()), "sombras": sorted(sombras.items()),
@@ -802,9 +889,264 @@ def bola8_texto(ruta):
     m = re.search(r"(?m)^trend:?\s*(up|down|neutral|sideways)", t)
     sesgo = {"up": "bullish", "down": "bearish"}.get(m.group(1), "neutral") if m else None
     bias = lambda pat: (lambda x: x.group(1) if x else None)(re.search(pat + r":?\s*(bullish|bearish|neutral)", t))
-    return {"sesgo": sesgo, "fuerza": _fuerza01(num(r"strength")), "objetivo1": num(r"target 1"), "objetivo2": num(r"target 2"),
-            "precio": num(r"(?m)^price"), "cierre_previsto": num(r"predicted close"), "calls": num(r"(?m)^calls"),
-            "puts": num(r"(?m)^puts"), "sesgo_corto": bias(r"short term bias"), "sesgo_largo": bias(r"long term bias")}
+    d = {"sesgo": sesgo, "fuerza": _fuerza01(num(r"strength")), "objetivo1": num(r"target 1"), "objetivo2": num(r"target 2"),
+         "precio": num(r"(?m)^price"), "cierre_previsto": num(r"predicted close"), "calls": num(r"(?m)^calls"),
+         "puts": num(r"(?m)^puts"), "sesgo_corto": bias(r"short term bias"), "sesgo_largo": bias(r"long term bias")}
+    # 27-nov (análisis de Discord, Guillermo eligió capturarlo): el texto trae mucho más que la Sonar
+    d.update({"corto": num(r"(?m)^short term"), "largo": num(r"(?m)^long term"), "centro": num(r"(?m)^center"),
+              "rango": num(r"(?m)^range"), "nivel_delta": num(r"(?m)^delta"), "nivel_gamma": num(r"(?m)^gamma"),
+              "nivel_interes": num(r"(?m)^interest"), "nivel_sonar": num(r"(?m)^sonar"), "nivel_volumen": num(r"(?m)^volume")})
+    m = re.search(r"prediction for spx - (\d\d)-(\d\d)-(\d{4}) (\d\d:\d\d:\d\d) - version: ([\w.\- ]+?)\s*$", t, re.M)
+    if m:
+        d["hora_calculo"] = f"{m.group(3)}-{m.group(1)}-{m.group(2)}T{m.group(4)}"   # hora ET en que la Bola 8 calculó
+        d["version"] = m.group(5).strip()
+        hh, mm = int(m.group(4)[:2]), int(m.group(4)[3:5])
+        d["post_cierre"] = hh * 60 + mm > _cierre_et(d["hora_calculo"][:10])
+    # pronóstico del día siguiente: "Forecasts: 11-30-2026: Target: 7300.0 Direction: Up"
+    m = re.search(r"forecasts?:?\s*(\d\d)-(\d\d)-(\d{4}):?\s*target:?\s*\$?(" + NUM + r")\s*direction:?\s*(up|down|neutral|sideways)", t)
+    if m:
+        d["pronostico"] = {"fecha": f"{m.group(3)}-{m.group(1)}-{m.group(2)}", "objetivo": _num(m.group(4)), "direccion": m.group(5)}
+    # operaciones de ejemplo: "BUY +1 Butterfly SPX 100 27 Nov 26 7295/7245/7195 PUT @21.35 LMT"
+    ops = []
+    for nombre, linea in re.findall(r"(?m)^(butterfly|iron condor|sonar|vertical):[^\n]*\n\s*((?:buy|sell)[^\n]*)", t):
+        mo = re.search(r"(buy|sell)\s*([+-]?\d+)\s+([a-z ]+?)\s+spx\s+100\s+(\d+ \w+ \d+)\s+([\d./]+)\s+([a-z/]+)\s*@\s*(" + NUM + ")", linea)
+        if mo:
+            ops.append({"modelo": nombre, "lado": mo.group(1), "cant": int(mo.group(2)), "tipo": mo.group(3).strip(), "vence": mo.group(4),
+                        "strikes": [_num(s) for s in mo.group(5).split("/")], "clase": mo.group(6), "lmt": _num(mo.group(7))})
+    if ops:
+        d["operaciones"] = ops
+    return d
+
+
+def bola8_completa(ruta):
+    """27-nov: la Bola 8 de un informe = su TEXTO (todos los campos; el Trend acierta más que el sesgo de la Sonar) + la
+    CURVA de la imagen Sonar de la misma marca (AAAAMMDDhhmm, ±1 min). Sin texto, queda la Sonar como antes."""
+    p = Path(ruta)
+    marca = p.name.split("_")[1][:12]
+    vecinas = {marca}
+    try:
+        import datetime as _dt
+        t = _dt.datetime.strptime(marca, "%Y%m%d%H%M")
+        vecinas |= {(t + _dt.timedelta(minutes=k)).strftime("%Y%m%d%H%M") for k in (-1, 1)}
+    except Exception:
+        pass
+    buscar = lambda suf: next((x for m in sorted(vecinas) for x in [p.parent / f"bola8_{m}_{suf}"] if x.exists()), None)
+    txt = p if p.suffix == ".txt" else buscar("texto.txt")
+    son = p if p.suffix == ".png" else buscar("sonar.png")
+    if not txt:
+        d = bola8_sonar(str(son)) if son else None
+        if not d:
+            return None
+        d["fuente"] = "sonar"
+    else:
+        d = bola8_texto(str(txt))
+        d["fuente"] = "texto"
+    if son and txt:
+        try:
+            s = bola8_sonar(str(son)) or {}
+            if s.get("curva"):
+                d["curva"] = s["curva"]
+            d["sonar"] = {k: s.get(k) for k in ("sesgo", "fuerza") if s.get(k) is not None}   # para comparar con el texto
+        except Exception:
+            pass
+    pan = buscar("paneles.png")
+    if pan:
+        try:
+            q = bola8_paneles(str(pan))
+            if q:
+                d["paneles"] = q
+        except Exception:
+            pass
+    return d
+
+
+def bola8_paneles(ruta):
+    """27-nov: cuadro de 4 paneles de la Bola 8 (matplotlib 1200x800): Volume, Interest (OI), Gamma, Delta. De cada uno,
+    sesgo y Prediction (título) + strikes con más Puts y más Calls (leyenda). None si la imagen no es el cuadro."""
+    im = Image.open(ruta).convert("RGB")
+    W, H = im.size
+    sx, sy = W / 1200, H / 800
+    cajas = {"volumen": (150, 72, 573, 172), "interes": (657, 72, 1080, 172), "gamma": (150, 408, 573, 508), "delta": (657, 408, 1080, 508)}
+    out = {}
+    for clave, (x0, y0, x1, y1) in cajas.items():
+        t = _ocr_celda(im, (int(x0 * sx), int(y0 * sy), int(x1 * sx), int(y1 * sy)), psm=6, esc=3).lower()
+        m = re.search(r"(bullish|bearish|neutral)\s*prediction:?\s*(" + NUM + ")", t)
+        p = lambda pat: (lambda x: _num(x.group(1)) if x else None)(re.search(pat + r"\s*:?\s*(" + NUM + ")", t))
+        out[clave] = {"sesgo": m.group(1) if m else None, "prediccion": _num(m.group(2)) if m else None,
+                      "puts": p(r"puts"), "calls": p(r"calls"), "precio": p(r"price")}
+    if not any(v["sesgo"] for v in out.values()):
+        return None
+    m = re.search(r"(\d\d)-(\d\d)-(\d{4}) (\d\d:\d\d:\d\d)", _ocr_celda(im, (int(300 * sx), int(10 * sy), int(900 * sx), int(40 * sy)), psm=7, esc=2))
+    if m:
+        out["hora_calculo"] = f"{m.group(3)}-{m.group(1)}-{m.group(2)}T{m.group(4)}"
+    return out
+
+
+# ------------------------------------------------------------------ Tradytics /gexz (canal de texto #tradytics-bot)
+def _ocr_tsv(im, caja, esc=2, psm=11, lista=None):
+    """OCR con posiciones: [(texto, xc, yc)] en coordenadas de la imagen original."""
+    from PIL import ImageOps
+    x0, y0, x1, y1 = caja
+    c = ImageOps.invert(im.crop(caja).convert("L"))
+    c = c.resize((c.width * esc, c.height * esc), Image.LANCZOS)
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
+        c.save(f.name)
+        cmd = [TESS, f.name, "-", "--psm", str(psm)] + (["-c", "tessedit_char_whitelist=" + lista] if lista else []) + ["tsv"]
+        r = subprocess.run(cmd, capture_output=True, timeout=60, text=True, encoding="utf-8", errors="replace")
+    Path(f.name).unlink(missing_ok=True)
+    out = []
+    for ln in r.stdout.splitlines()[1:]:
+        p = ln.split("\t")
+        if len(p) >= 12 and p[11].strip():
+            l, t, w, h = (int(p[i]) for i in (6, 7, 8, 9))
+            out.append((p[11].strip(), x0 + (l + w / 2) / esc, y0 + (t + h / 2) / esc))
+    return out
+
+
+def tradytics_gexz(ruta):
+    """27-nov: gráfico '0dte GEX : SPX/SPY' que el bot de Tradytics publica en #tradytics-bot cuando un miembro pide /gexz.
+    Barras horizontales por strike (rojo = GEX negativa a la izquierda del cero, verde = positiva), en millones.
+    Devuelve {ticker, barras: [[strike, gex_M, aprox]], magnet, magnet2, max_pos, max_neg, max_abs} o None si no es /gexz.
+    Strikes: cada ~3 barras hay rótulo; las barras sin rótulo se interpolan (aprox=True si el paso no cuadra)."""
+    im = Image.open(ruta).convert("RGB")
+    W, H = im.size
+    a = np.asarray(im).astype(int)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    titulo = " ".join(t for t, _, _ in _ocr_tsv(im, (0, 0, int(W * 0.6), int(H * 0.15)), psm=6)).lower()
+    m = re.search(r"gex\s*:?\s*\W*([a-z]{2,5})", titulo)
+    if "gex" not in titulo or not m:
+        return {"tipo": "otro", "titulo": titulo} if titulo else None
+    d = {"tipo": "gexz", "ticker": m.group(1).upper(), "titulo": titulo}
+    zona = np.zeros_like(r, dtype=bool)
+    zona[int(H * 0.15):int(H * 0.79), int(W * 0.13):int(W * 0.95)] = True
+    rojo = zona & (r > 180) & (g < 90) & (b < 90)
+    verde = zona & (g > 170) & (r < 150) & (b < 90)
+    filas = np.where((rojo | verde).any(axis=1))[0]
+    if not len(filas):
+        return None
+    # barras = tramos de filas contiguas
+    tramos, ini = [], filas[0]
+    for p, q in zip(filas, filas[1:]):
+        if q != p + 1:
+            tramos.append((ini, p)); ini = q
+    tramos.append((ini, filas[-1]))
+    tramos = [(y0, y1) for y0, y1 in tramos if y1 - y0 >= 3]
+    barras = []
+    for y0, y1 in tramos:
+        yc = (y0 + y1) // 2
+        rr, vv = np.where(rojo[yc])[0], np.where(verde[yc])[0]
+        if len(rr) >= len(vv) and len(rr):
+            # solo el tramo pegado al cero (el más a la derecha): el cuadradito rojo de la leyenda cae en la fila de arriba
+            x1 = rr.max(); x0 = x1
+            for x in rr[::-1][1:]:
+                if x0 - x > 3:
+                    break
+                x0 = x
+            barras.append({"y": (y0 + y1) / 2, "signo": -1, "x0": x0, "x1": x1})
+        elif len(vv):
+            x0 = vv.min(); x1 = x0
+            for x in vv[1:]:
+                if x - x1 > 3:
+                    break
+                x1 = x
+            barras.append({"y": (y0 + y1) / 2, "signo": 1, "x0": x0, "x1": x1})
+    # el cero: borde derecho de las rojas / izquierdo de las verdes (lo más repetido)
+    bordes = [int(x["x1"]) + 1 for x in barras if x["signo"] < 0] + [int(x["x0"]) for x in barras if x["signo"] > 0]
+    cero = Counter(bordes).most_common(1)[0][0]
+    # escala con los rótulos del eje X
+    ticks = [(_num(t.replace("−", "-").replace("—", "-")), xc) for t, xc, yc in _ocr_tsv(im, (int(W * 0.1), int(H * 0.79), int(W * 0.95), int(H * 0.84)), psm=11)
+             if re.fullmatch(r"[−—-]?\d+", t.replace("−", "-"))]
+    # el OCR suele perder el signo menos: el signo sale de la posición respecto al cero (izquierda = negativo)
+    ticks = [(abs(v) * (-1 if x < cero - 5 else 1), x) for v, x in ticks if v is not None]
+    ticks = [(v, x) for v, x in ticks if abs(v) == 0 or abs(x - cero) > 20]
+    # las marcas del eje X están a distancia fija y valen k × paso "redondo"; el OCR confunde 5↔9 (500 → 900, 50 → 90),
+    # así que el paso se vota entre las marcas y solo valen pasos redondos (1, 2, 2.5, 5 × 10^n)
+    xs = sorted({round(x) for _, x in ticks} | {cero})
+    dx = float(np.median([q - p for p, q in zip(xs, xs[1:]) if q - p > 30])) if len(xs) > 1 else 0
+    redondos = {m * 10 ** e for e in range(0, 5) for m in (1, 2, 2.5, 5)}
+    votos = Counter()
+    for v, x in ticks:
+        k = round((x - cero) / dx) if dx else 0
+        if k and v and abs(v / k) in redondos:
+            votos[abs(v / k)] += 1
+    if votos and dx:
+        mpx = votos.most_common(1)[0][0] / dx
+    else:
+        return dict(d, error="sin escala en el eje X")
+    for x in barras:
+        largo = (x["x1"] - x["x0"] + 1)
+        x["gex"] = round(float(x["signo"] * largo * abs(mpx)), 1)
+    # filas: paso entre barras y rótulos del eje Y
+    ys = sorted(x["y"] for x in barras)
+    paso = float(np.median([q - p for p, q in zip(ys, ys[1:]) if q - p > 2])) if len(ys) > 1 else 17.0
+    paso = min([q - p for p, q in zip(ys, ys[1:]) if q - p > paso * 0.6] or [paso])
+    y0 = ys[0]
+    idx = lambda y: int(round((y - y0) / paso))
+    grilla = 5.0 if d["ticker"] in ("SPX", "NDX", "RUT") else 0.5
+    rot = {}
+    for t, xc, yc in _ocr_tsv(im, (int(W * 0.04), int(H * 0.15), int(W * 0.125), int(H * 0.8)), psm=11, lista="0123456789."):
+        v = _num(t)
+        if v and v > 50 and abs(v - round(v / grilla) * grilla) < 0.01:   # SPX va de 5 en 5: 7159 es un 7155 mal leído
+            rot[idx(yc)] = v
+    # además, los rótulos deben bajar de arriba abajo: se descarta el que rompa el orden
+    for k in sorted(rot)[1:-1]:
+        ant = max(i for i in rot if i < k); sig = min(i for i in rot if i > k)
+        if not (rot[ant] > rot[k] > rot[sig]):
+            rot.pop(k)
+    if not rot:
+        return dict(d, error="sin rótulos de strike")
+    # strike de cada fila. Tradytics dibuja SOLO los strikes con datos (no siempre de 5 en 5): entre dos rótulos con n
+    # filas sin rótulo, si hay exactamente n strikes de la grilla en medio, son esos; si no, reparto parejo redondeado
+    # a la grilla (aprox=True). En los bordes (o con un rótulo lejano, p. ej. 7680), contiguos al rótulo cercano.
+    claves = sorted(rot)
+    g = 1.0 if grilla < 1 else grilla
+    redondo = lambda v: round(v / g) * g
+
+    def strike(i):
+        if i in rot:
+            return rot[i], False
+        arriba = [k for k in claves if k < i]
+        abajo = [k for k in claves if k > i]
+        if arriba and abajo:
+            ka, kb = arriba[-1], abajo[0]
+            n = kb - ka - 1
+            medio = [rot[ka] - g * k for k in range(1, int(round((rot[ka] - rot[kb]) / g)))]
+            if len(medio) == n:
+                return medio[i - ka - 1], False
+            if len(medio) > 4 * n:   # salto enorme (rótulo lejano): contiguo al rótulo más cercano en valor típico
+                return (rot[kb] + g * (kb - i), True) if (kb - i) <= (i - ka) else (rot[ka] - g * (i - ka), True)
+            return redondo(rot[ka] - (rot[ka] - rot[kb]) * (i - ka) / (n + 1)), True
+        if abajo:
+            kb = abajo[0]; return rot[kb] + g * (kb - i), True
+        ka = arriba[-1]; return rot[ka] - g * (i - ka), True
+
+    d["barras"] = []
+    for x in sorted(barras, key=lambda x: x["y"]):
+        s, aprox = strike(idx(x["y"]))
+        d["barras"].append([round(s, 1), x["gex"], aprox])
+    pos = [b_ for b_ in d["barras"] if b_[1] > 0]
+    neg = [b_ for b_ in d["barras"] if b_[1] < 0]
+    d["max_pos"] = sorted(pos, key=lambda b_: -b_[1])[:3]
+    d["max_neg"] = sorted(neg, key=lambda b_: b_[1])[:3]
+    d["max_abs"] = max(d["barras"], key=lambda b_: abs(b_[1]))[:2] if d["barras"] else None
+    d["escala_m_por_px"] = round(float(abs(mpx)), 3)
+    # leyenda: "Magnet @ 730.0" / "2nd Magnet @ 718.0" (solo en SPY)
+    ley = " ".join(t for t, _, _ in _ocr_tsv(im, (int(W * 0.13), int(H * 0.15), int(W * 0.6), int(H * 0.3)), psm=6)).lower()
+    m1 = re.search(r"(?<!2nd )magnet\s*@\s*(" + NUM + ")", ley)
+    m2 = re.search(r"2nd\s*magnet\s*@\s*(" + NUM + ")", ley)
+    d["magnet"] = _num(m1.group(1)) if m1 else None
+    d["magnet2"] = _num(m2.group(1)) if m2 else None
+    return d
+
+
+def _cierre_et(fecha):
+    """Minuto del cierre NYSE (960 = 16:00; 780 en media jornada) según la ÚNICA fuente, bitacora-tasty/src/calendario_nyse.json."""
+    import json
+    try:
+        cal = json.loads((Path(__file__).resolve().parent.parent.parent / "Bitacoras" / "bitacora-tasty" / "src" / "calendario_nyse.json").read_text(encoding="utf-8"))
+        return 780 if fecha in (cal.get("mediosDias") or []) else 960
+    except Exception:
+        return 960
 
 
 # ------------------------------------------------------------------ Quant Data (escenario "option flow")

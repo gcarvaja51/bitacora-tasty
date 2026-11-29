@@ -18,6 +18,12 @@ python confluencia.py --continuo >> "%~dp0confluencia_tarea.log" 2>&1
 echo [%DATE% %TIME%] Fin (codigo %ERRORLEVEL%) >> "%~dp0confluencia_tarea.log"
 REM el capturador debio salir solo tras el cierre; si sigue vivo se cierra SOLO ese node y el Chromium de discord_profile
 python confluencia.py --limpiar-capturador >> "%~dp0confluencia_tarea.log" 2>&1
+REM 27-nov (Guillermo: "no podemos perder nada de discord"): volcado de SOLO LECTURA de todos los canales del dia
+REM (texto + imagenes) a capturas\AAAA-MM-DD\volcado, con el navegador del bot ya cerrado (nunca dos con discord_profile)
+node volcado_discord.mjs >> "%~dp0confluencia_tarea.log" 2>&1
+REM 28-nov: red de seguridad: capturas que confluencia no alcanzó a leer (Tesseract pasado de 30 s con la PC cargada:
+REM 118 lecturas perdidas el 25-nov, HIRO sin dato de 11:54 a 12:11) se leen al cierre y se agregan a la hoja
+python rellenar_huecos.py >> "%~dp0confluencia_tarea.log" 2>&1
 REM 21-nov: historicos para backtesting -> rama "historicos" de bitacora-tasty (no toca main ni reinicia el robot)
 python guardar_historicos.py >> "%~dp0confluencia_tarea.log" 2>&1
 REM 24-nov (Guillermo: "hazlo de una vez"): fotos de Discord de mas de 5 dias -> MEGA /Bitacora/gexbot-capturas (verifica y recien borra del PC)
