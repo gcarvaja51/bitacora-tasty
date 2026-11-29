@@ -259,7 +259,7 @@ const base = {
   handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true }, mouseWheel: true, pinch: true },
   handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
 };
-const gM = LightweightCharts.createChart($('gMain'), { ...base, rightPriceScale: { borderColor: '#2a2a2a', minimumWidth: 80 }, localization: { priceFormatter: (p) => p.toFixed(2) } });
+const gM = LightweightCharts.createChart($('gMain'), { ...base, rightPriceScale: { borderColor: '#2a2a2a', minimumWidth: 80 }, localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : p.toFixed(2)) } });   // 28-nov: el eje izquierdo del HIRO sobre el gráfico en B/M
 const gH = LightweightCharts.createChart($('gHiro'), { ...base, rightPriceScale: { borderColor: '#2a2a2a', minimumWidth: 80 }, localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : p.toFixed(2)) } });
 
 // Serie base invisible con el SPX: sostiene el eje de precio y los niveles aunque el precio esté apagado.
