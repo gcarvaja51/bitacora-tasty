@@ -463,7 +463,7 @@ let lineasB8 = [];   // 28-nov: metas de la Bola 8, dibujadas en el lienzo a la 
 // gammaEn(dia, minuto) → {spot, flip, regimen, fuente} | null
 // devuelve [{dia, hm, fin, lado 'C'|'V', gatillo 'cruce'|'rechazo', n, pts, fuerte, det}]
 function senalAlejandro(velas, opts = {}) {
-  const { gammaEn = () => null, desde = 600, hasta = 840, cerrada = null, MAX_IMP = 3, TOQUE15 = 3, TOL15 = 0.25, EXT15 = 1, filtro15 = true } = opts;
+  const { gammaEn = () => null, desde = 600, hasta = 840, cerrada = null, MAX_IMP = 3, TOQUE15 = 3, TOL15 = 0.25, EXT15 = 1, filtro15 = true, ANULA = 2 } = opts;
   const mm = (h) => +h.slice(0, 2) * 60 + +h.slice(3, 5);
   const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const agrupa = (p) => {
@@ -500,7 +500,7 @@ function senalAlejandro(velas, opts = {}) {
   const dias = [...new Set(velas.map((v) => v.dia))], hoy = opts.dia || dias[dias.length - 1];
   const orden = (x) => dias.indexOf(x.dia) * 1440 + x.fin;   // minuto absoluto de cierre
   const out = [];
-  let estado = null, armC = null, armV = null, nC = 0, nV = 0, faseAnt = null, j = -1, inicioFase = null, impC = null, impV = null;
+  let estado = null, armC = null, armV = null, nC = 0, nV = 0, faseAnt = null, j = -1, inicioFase = null, impC = null, impV = null, okC = false, okV = false;
   for (let i = 1; i < v2.length; i++) {
     const x = v2[i], p = v2[i - 1];
     if (x.dia !== hoy) continue;
@@ -509,24 +509,32 @@ function senalAlejandro(velas, opts = {}) {
     while (j + 1 < v15.length && orden(v15[j + 1]) <= t) j++;
     const m15 = v15[j], m15p = v15[j - 1]; if (!m15 || !m15p) continue;
     const fase = m15.fase;
-    if (fase !== faseAnt) { nC = 0; nV = 0; armC = null; armV = null; impC = null; impV = null; faseAnt = fase; inicioFase = orden(m15); }
-    // tras una señal, el siguiente pullback cuenta solo si antes hubo un IMPULSO nuevo (máximo sobre el de la señal en compras)
-    if (impC != null && x.h > impC) impC = null;
-    if (impV != null && x.l < impV) impV = null;
+    if (fase !== faseAnt) { nC = 0; nV = 0; armC = null; armV = null; impC = null; impV = null; faseAnt = fase; inicioFase = orden(m15); }   // el impulso de 2m (okC/okV) NO se borra: puede venir de antes de que 15m confirme la fase (19-nov 10:40–11:00)
     const atr = x.atr || 1, zona = 0.8 * atr;
     // Paso 3: el retroceso (compra) / rebote (venta) hasta la EMA10 de 2m arma el gatillo
     // 29-nov (Guillermo: "sin pullback no hay entrada"): retroceso = la vela ya NO hace máximos nuevos (su máximo queda bajo
     // el de las 5 velas anteriores) y llega a la zona de la EMA10 (a menos de 0,8 ATR). Espejo para la venta.
     const prev5 = v2.slice(Math.max(0, i - 5), i).filter((y) => y.dia === x.dia);
-    const retrocede = prev5.length >= 2 && x.h < Math.max(...prev5.map((y) => y.h)), rebota = prev5.length >= 2 && x.l > Math.min(...prev5.map((y) => y.l));
-    if (fase === 2 && impC == null) { if (retrocede && x.l <= x.e10 + zona) armC = armC || { desde: x.k, cruzo: false, min: x.l, kMin: x.k }; if (armC) { armC.cruzo = armC.cruzo || x.c < x.e10; if (x.l < armC.min) { armC.min = x.l; armC.kMin = x.k; } } }
-    if (fase === 4 && impV == null) { if (rebota && x.h >= x.e10 - zona) armV = armV || { desde: x.k, cruzo: false, max: x.h, kMax: x.k }; if (armV) { armV.cruzo = armV.cruzo || x.c > x.e10; if (x.h > armV.max) { armV.max = x.h; armV.kMax = x.k; } } }
+    const maxP = prev5.length ? Math.max(...prev5.map((y) => y.h)) : Infinity, minP = prev5.length ? Math.min(...prev5.map((y) => y.l)) : -Infinity;
+    const retrocede = prev5.length >= 2 && x.h < maxP, rebota = prev5.length >= 2 && x.l > minP;
+    // 29-nov (Guillermo, 23-nov 11:48 → "la entrada sería a las 12:04"; documento: "impulso, retroceso para tomar liquidez, impulso"):
+    // el pullback se arma SOLO después de un IMPULSO de 2m = vela que cierra fuera de las dos EMAs con máximo (mínimo) nuevo de 5 velas
+    // (tras una señal, además, sobre el máximo de esa señal). Una vela que cierra a más de ANULA (2) ATR del otro lado de la EMA20 no es
+    // pullback sino ruptura (23-nov 11:40: 3,3 ATR); el 20-nov 9:58 el rebote llegó a 1,5 ATR y fue un pullback profundo válido.
+    // el impulso se compara contra las 5 velas anteriores AUNQUE sean del día previo: un gap de apertura también es impulso (20-nov 9:30)
+    const ant5 = v2.slice(Math.max(0, i - 5), i), maxA = Math.max(...ant5.map((y) => y.h)), minA = Math.min(...ant5.map((y) => y.l));
+    if (ant5.length >= 2 && x.c > Math.max(x.e10, x.e20) && x.h > maxA && (impC == null || x.h > impC)) { okC = true; impC = null; }
+    if (ant5.length >= 2 && x.c < Math.min(x.e10, x.e20) && x.l < minA && (impV == null || x.l < impV)) { okV = true; impV = null; }
+    if (fase === 2 && okC) { if (retrocede && x.l <= x.e10 + zona) armC = armC || { desde: x.k, cruzo: false, min: x.l, kMin: x.k }; if (armC) { armC.cruzo = armC.cruzo || x.c < x.e10; if (x.l < armC.min) { armC.min = x.l; armC.kMin = x.k; } } }
+    if (fase === 4 && okV) { if (rebota && x.h >= x.e10 - zona) armV = armV || { desde: x.k, cruzo: false, max: x.h, kMax: x.k }; if (armV) { armV.cruzo = armV.cruzo || x.c > x.e10; if (x.h > armV.max) { armV.max = x.h; armV.kMax = x.k; } } }
+    if (x.c < x.e20 - ANULA * atr) { armC = null; okC = false; }
+    if (x.c > x.e20 + ANULA * atr) { armV = null; okV = false; }
     // Paso 4: el gatillo, con la vela de 2m CERRADA saliendo de las EMAs hacia el lado de 15m
     if (x.dia === hoy) estado = { hm: hm(x.k), fin: x.fin, fase, c: x.c, e10: x.e10, e20: x.e20, atr, ph: x.h, pl: x.l,
-      armC: armC && { ...armC }, armV: armV && { ...armV }, impC, impV, n15: m15, nC, nV };
+      armC: armC && { ...armC }, armV: armV && { ...armV }, impC, impV, okC, okV, n15: m15, nC, nV };
     let lado = null, gat = null;
-    if (fase === 2 && armC && armC.desde < x.k && x.c > x.e10 && x.c > x.o && x.c > p.h && x.c - x.e10 <= 2 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
-    if (fase === 4 && armV && armV.desde < x.k && x.c < x.e10 && x.c < x.o && x.c < p.l && x.e10 - x.c <= 2 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
+    if (fase === 2 && armC && armC.desde < x.k && x.c > x.e10 && x.c > x.o && x.c > p.c && x.c - x.e10 <= 2 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
+    if (fase === 4 && armV && armV.desde < x.k && x.c < x.e10 && x.c < x.o && x.c < p.c && x.e10 - x.c <= 2 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
     if (!lado) continue;
     // 29-nov (Guillermo: "en 15 minutos la salida debe ser también saliendo de la EMA para así evitar que se devuelva"):
     // 15m también tiene que venir de su EMA10: alguna de las últimas TOQUE15 velas cerradas de 15m, o la que se está formando,
@@ -540,7 +548,7 @@ function senalAlejandro(velas, opts = {}) {
     const aplica15 = filtro15 === true || (filtro15 === 'reentradas' && (lado === 'C' ? nC : nV) > 0 && x.fin >= desde && x.fin <= hasta);
     if (aplica15 && !(toca15 && sale15)) { if (estado) estado.bloq15 = { lado, toca15, dist15, a15, e10: m15.e10 }; continue; }
     const arm = lado === 'C' ? armC : armV;
-    if (lado === 'C') { armC = null; impC = x.h; } else { armV = null; impV = x.l; }
+    if (lado === 'C') { armC = null; impC = x.h; okC = false; } else { armV = null; impV = x.l; okV = false; }
     // impulso de 15m en que va la tendencia: 1 + fractales altos (compra) / bajos (venta) confirmados desde que empezó la fase
     const n = 1 + fr.filter((f) => f.tipo === (lado === 'C' ? 'alto' : 'bajo') && orden(f.conf) <= t && orden(f.conf) - 15 * 2 >= inicioFase - 15).length;
     if (x.fin < desde || x.fin > hasta) continue;   // 30 min después de la apertura y nada nuevo después de las 2 pm
@@ -802,8 +810,9 @@ function recuadros() {
         const arm = c ? es.armC : es.armV, imp = c ? es.impC : es.impV;
         txt = `15m en <b class="${c ? 'pos' : 'neg'}">Fase ${f} ${c ? '▲' : '▼'}</b> · `;
         if (imp != null) txt += `tras la última señal: esperando un impulso nuevo (${c ? 'máximo sobre' : 'mínimo bajo'} ${fP(imp.toFixed(2))}) y después otro pullback`;
+        else if (!(c ? es.okC : es.okV)) txt += `<b>esperando impulso</b> en 2 min (vela que cierre ${c ? 'sobre' : 'bajo'} las dos EMAs con ${c ? 'máximo' : 'mínimo'} nuevo) y después el pullback`;
         else if (!arm) txt += `<b>esperando pullback</b> a la EMA10 de 2 min (${fP(es.e10.toFixed(2))})`;
-        else txt += `<b>pullback en curso</b> desde las ${hmDe(arm.desde)} · gatillo: vela de 2 min que cierre ${c ? 'sobre' : 'bajo'} ${fP((c ? Math.max(es.e10, es.ph) : Math.min(es.e10, es.pl)).toFixed(2))}`;
+        else txt += `<b>pullback en curso</b> desde las ${hmDe(arm.desde)} · gatillo: vela de 2 min ${c ? 'verde' : 'roja'} que cierre ${c ? 'sobre' : 'bajo'} la EMA10 (${fP(es.e10.toFixed(2))}) y ${c ? 'sobre' : 'bajo'} el cierre anterior (${fP(es.c.toFixed(2))})`;
         // 29-nov: filtro de 15m (15m también saliendo de su EMA10)
         const m = es.n15; if (m && m.e10 && m.atr) {
           const d = c ? es.c - m.e10 : m.e10 - es.c;
@@ -1499,8 +1508,8 @@ const AY = {
     return caja(`${c ? '▲ COMPRA' : '▼ VENTA'}${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''} · ${s.pts}/100 · esquema 15m / 2m`, c ? '#089981' : '#f23645',
       `Vela de 2 min de las <b>${s.hm}</b> (cierra ${hmDe(s.fin)}) · precio <span class="v">${fP(s.c.toFixed(2))}</span><br>`
       + `<b>1. Dirección:</b> 15 min en Fase ${F} (vela de las ${d.vela15}: EMA10 ${d.e10_15.toFixed(1)} ${c ? '>' : '<'} EMA20 ${d.e20_15.toFixed(1)}, EMA20 ${c ? 'subiendo' : 'bajando'}) · <b>60</b><br>`
-      + `<b>2. Pullback en 2 min:</b> desde las ${d.hmDesde} ${c ? 'retrocedió' : 'rebotó'} a la EMA10 · ${c ? 'mínimo' : 'máximo'} ${fP(d.retroceso)} a las ${d.hmRetroceso}${d.cruzo ? ' (la cruzó)' : ' (sin cruzarla)'}<br>`
-      + `<b>3. Gatillo:</b> ${s.gatillo === 'cruce' ? 'la vela anterior cerró del otro lado de la EMA10 y esta cierra de vuelta' : 'rechazo en la EMA10'}, ${c ? 'sobre el máximo' : 'bajo el mínimo'} de la vela anterior (EMA10 2m ${d.e10_2.toFixed(1)})<br>`
+      + `<b>2. Impulso y pullback en 2 min:</b> tras un impulso (cierre fuera de las dos EMAs con ${c ? 'máximo' : 'mínimo'} nuevo), desde las ${d.hmDesde} ${c ? 'retrocedió' : 'rebotó'} a la EMA10 · ${c ? 'mínimo' : 'máximo'} ${fP(d.retroceso)} a las ${d.hmRetroceso}${d.cruzo ? ' (la cruzó)' : ' (sin cruzarla)'}<br>`
+      + `<b>3. Gatillo:</b> ${s.gatillo === 'cruce' ? 'la vela anterior cerró del otro lado de la EMA10 y esta cierra de vuelta' : 'rechazo en la EMA10'}, cierra ${c ? 'sobre' : 'bajo'} la EMA10 de 2 min (${d.e10_2.toFixed(1)}), ${c ? 'verde' : 'roja'} y ${c ? 'sobre' : 'bajo'} el cierre anterior<br>`
       + `<b>4. 15 min saliendo de la EMA10:</b> tocó su EMA10 (${d.e10_15.toFixed(1)}) en las últimas 3 velas de 15m y el cierre queda a ${d.dist15 != null ? d.dist15.toFixed(1) : '—'} pts (máx. ${d.a15 != null ? d.a15.toFixed(1) : '—'} = 1 ATR de 15m)<br>`
       + `Estructura 15m: ${d.hl ? (c ? 'Higher-Low' : 'Lower-High') : 'sin ' + (c ? 'Higher-Low' : 'Lower-High')} · <b>${d.ptsE}</b><br>`
       + `EMAs 15m inclinadas y no extendidas (${(d.ext * 100).toFixed(2)} % de la EMA) · <b>${d.ptsA}</b><br>`
