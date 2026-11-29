@@ -546,7 +546,9 @@ function senalAlejandro(velas, opts = {}) {
     let toca15 = false;
     const ult = lado === 'C' ? ultC : ultV;
     if (ult == null) {   // primera entrada de la fase
-      for (let q = Math.max(0, j - TOQUE15 + 1); q <= j; q++) { const y = v15[q]; if (y.dia === x.dia && (lado === 'C' ? y.l <= y.e10 + tol15 : y.h >= y.e10 - tol15)) toca15 = true; }
+      // 29-nov (Guillermo, 18-nov 13:48: "la vela de 15 min no está saliendo de EMAs"): el toque cuenta solo si esa vela de 15m ya
+      // estaba en la fase de la señal. El cruce que recién cambia la tendencia (13:00 abajo, 13:15 cruza) no es un pullback.
+      for (let q = Math.max(0, j - TOQUE15 + 1); q <= j; q++) { const y = v15[q]; if (y.dia === x.dia && y.fase === fase && (lado === 'C' ? y.l <= y.e10 + tol15 : y.h >= y.e10 - tol15)) toca15 = true; }
       if (!toca15) for (const y of v2) { if (y.dia !== x.dia || y.k < m15.fin || y.k > x.k) continue; if (lado === 'C' ? y.l <= m15.e10 + tol15 : y.h >= m15.e10 - tol15) { toca15 = true; break; } }
     } else {
       // 29-nov (Guillermo, 18-nov +1 10:44: "en 15 minutos no sale de las EMAs"): cada re-entrada necesita SU PROPIO toque de la
@@ -827,7 +829,7 @@ function recuadros() {
         // 29-nov: filtro de 15m (15m también saliendo de su EMA10)
         const m = es.n15; if (m && m.e10 && m.atr) {
           const d = c ? es.c - m.e10 : m.e10 - es.c;
-          if (es.bloq15) txt += ` · <span class="neg">gatillo de 2 min descartado: 15m ${!es.bloq15.toca15 ? (es.nC || es.nV ? 'no volvió a tocar su EMA10 desde la entrada anterior' : 'no tocó su EMA10 en las últimas 3 velas') : 'quedó lejos de su EMA10'}</span>`;
+          if (es.bloq15) txt += ` · <span class="neg">gatillo de 2 min descartado: 15m ${!es.bloq15.toca15 ? (es.nC || es.nV ? 'no volvió a tocar su EMA10 desde la entrada anterior' : 'no hizo pullback a su EMA10 ya en tendencia (últimas 3 velas)') : 'quedó lejos de su EMA10'}</span>`;
           if (d > m.atr) txt += ` · <span class="g">15m extendido: ${d.toFixed(0)} pts de su EMA10 ${fP(m.e10.toFixed(2))} (máx. ${m.atr.toFixed(0)} = 1 ATR de 15m); sin señal hasta que 15m vuelva a la EMA</span>`;
         }
       }
@@ -1521,7 +1523,7 @@ const AY = {
       + `<b>1. Dirección:</b> 15 min en Fase ${F} (vela de las ${d.vela15}: EMA10 ${d.e10_15.toFixed(1)} ${c ? '>' : '<'} EMA20 ${d.e20_15.toFixed(1)}, EMA20 ${c ? 'subiendo' : 'bajando'}) · <b>60</b><br>`
       + `<b>2. Impulso y pullback en 2 min:</b> tras un impulso (cierre fuera de las dos EMAs con ${c ? 'máximo' : 'mínimo'} nuevo), desde las ${d.hmDesde} ${c ? 'retrocedió' : 'rebotó'} a la EMA10 · ${c ? 'mínimo' : 'máximo'} ${fP(d.retroceso)} a las ${d.hmRetroceso}${d.cruzo ? ' (la cruzó)' : ' (sin cruzarla)'}<br>`
       + `<b>3. Gatillo:</b> ${s.gatillo === 'cruce' ? 'la vela anterior cerró del otro lado de la EMA10 y esta cierra de vuelta' : 'rechazo en la EMA10'}, cierra ${c ? 'sobre' : 'bajo'} la EMA10 de 2 min (${d.e10_2.toFixed(1)}), ${c ? 'verde' : 'roja'} y ${c ? 'sobre' : 'bajo'} el cierre anterior<br>`
-      + `<b>4. 15 min saliendo de la EMA10:</b> tocó su EMA10 (${d.e10_15.toFixed(1)}) ${s.reentrada ? 'de nuevo después de la entrada anterior' : 'en las últimas 3 velas de 15m'} y el cierre queda a ${d.dist15 != null ? d.dist15.toFixed(1) : '—'} pts (máx. ${d.a15 != null ? d.a15.toFixed(1) : '—'} = 1 ATR de 15m)<br>`
+      + `<b>4. 15 min saliendo de la EMA10:</b> tocó su EMA10 (${d.e10_15.toFixed(1)}) ${s.reentrada ? 'de nuevo después de la entrada anterior' : 'en las últimas 3 velas de 15m, con la tendencia de 15m ya confirmada (un cruce no cuenta como pullback)'} y el cierre queda a ${d.dist15 != null ? d.dist15.toFixed(1) : '—'} pts (máx. ${d.a15 != null ? d.a15.toFixed(1) : '—'} = 1 ATR de 15m)<br>`
       + `Estructura 15m: ${d.hl ? (c ? 'Higher-Low' : 'Lower-High') : 'sin ' + (c ? 'Higher-Low' : 'Lower-High')} · <b>${d.ptsE}</b><br>`
       + `EMAs 15m inclinadas y no extendidas (${(d.ext * 100).toFixed(2)} % de la EMA) · <b>${d.ptsA}</b><br>`
       + `<span class="g">Gamma (informativa, no suma): ${d.txtG}${d.txtG.startsWith('sin') ? '' : d.ptsG ? ' · a favor' : ' · en contra'}</span><br>`
