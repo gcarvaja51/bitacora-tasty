@@ -1200,7 +1200,8 @@ function lienzoGammaPropia(ctx, W, H) {
     ctx.fillText((gb ? 'GexBot Classic (Discord) ' : 'Cálculo propio (GexBot sin dato) ') + g.at.slice(11, 16) + ' · verde frena · rojo acelera', x0 + 2, H - altoT - 20);
     if (est.gp.puntos) {   // leyenda de las pelotitas: hace cuánto estaba ahí la barra
       let lx = x0 + 2; ctx.fillStyle = '#9a9a9a'; ctx.fillText('puntos = la barra hace', lx, H - altoT - 6); lx += ctx.measureText('puntos = la barra hace ').width;
-      for (const n of gb ? [1, 5, 10, 15, 30] : [1, 5, 15]) { puntoCambio(ctx, lx + 4, H - altoT - 9, 3.5, n); ctx.fillStyle = '#bbb'; ctx.fillText(GP_MC[n][1], lx + 10, H - altoT - 6); lx += 16 + ctx.measureText(GP_MC[n][1]).width; }
+      for (const n of gb ? [5, 10, 15, 30] : [1, 5, 15])   // 28-nov: en las capturas GexBot no muestra el punto de 1 min (revisadas 3: solo celeste, azul y azul marino)
+      { puntoCambio(ctx, lx + 4, H - altoT - 9, 3.5, n); ctx.fillStyle = '#bbb'; ctx.fillText(GP_MC[n][1], lx + 10, H - altoT - 6); lx += 16 + ctx.measureText(GP_MC[n][1]).width; }
     }
   }
   if (est.gp.conv && g.conv?.length) {
