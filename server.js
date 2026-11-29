@@ -17286,7 +17286,9 @@ app.get('/api/hiro', (req, res) => {
     const r = hiro.serie(fecha);
     // sin velas del día: se piden a dxLink en segundo plano (cargarVelas guarda 10 min un "no hay" para no reintentar en cada refresco)
     const antesDeAbrir = r.fecha === calendario.fechaET() && calendario.minutosET() < 9 * 60 + 30;
-    const reciente = r.fecha <= calendario.fechaET() && r.fecha >= new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10) && calendario.esDiaDeMercado(new Date(r.fecha + 'T17:00:00Z'));
+    // 29-nov (Guillermo: "podemos cargar información de noviembre 1 a noviembre 19"): de 10 a 35 días. dxLink entrega ~8.000 velas
+    // de 1 min (~19 días de mercado hacia atrás); la primera vez se piden en segundo plano y quedan en caché (velas_AAAA-MM-DD.json).
+    const reciente = r.fecha <= calendario.fechaET() && r.fecha >= new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10) && calendario.esDiaDeMercado(new Date(r.fecha + 'T17:00:00Z'));
     if (!r.velas.length && !hiro._cargando && !MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1' && !antesDeAbrir && reciente) hiro.cargarVelas(r.fecha).then((v) => { if (v && r.fecha === hiro.fecha) Object.assign(hiro.velas, v); }).catch(() => {});
     res.json({ ok: true, ...r });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
