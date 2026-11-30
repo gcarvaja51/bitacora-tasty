@@ -17295,6 +17295,14 @@ app.get('/api/hiro/previas', async (req, res) => {
     res.json({ ok: !!v, fecha, velas: v || [] });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// Velas de 15 min de la sesión de ~8 meses antes (solo cierres) para calentar las EMA largas de 15m/30m/1h como TradingView
+app.get('/api/hiro/largas', async (req, res) => {
+  try {
+    const fecha = fechaValida(req.query.fecha) ? req.query.fecha : calendario.fechaET();
+    const v = fecha <= calendario.fechaET() && !MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1' ? await hiro.velasLargas(fecha) : [];
+    res.json({ ok: !!v, fecha, velas: v || [] });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.get('/api/hiro', (req, res) => {
   try {
     // sin fecha: hoy en NY si ya abrió el mercado; si no (fin de semana, feriado, antes de 9:30) el último día de mercado

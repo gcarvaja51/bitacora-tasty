@@ -290,6 +290,58 @@ class Hiro {
     } catch (e) { this.log('velas previas: ' + e.message); return null; } finally { this._cargandoPrev = false; }
   }
 
+  // 29-nov (Guillermo: "mantenernos en el esquema de TradingView"): velas de 15 min de la SESIÓN (9:30–16:15, nada de noche:
+  // el SPX no cotiza fuera de horario) de los ~8 meses ANTERIORES a una fecha, solo cierres, para calentar las EMA largas de
+  // 15m/30m/1h de la hoja como TradingView (EMA200 de 1h necesita ~800 velas ≈ 6 meses). Las de 15m arrancan a las 9:30
+  // igual que en TVC:SPX; la hoja las junta en 30m/1h desde las 9:30 (9:30–10:30, 10:30–11:30…). Caché por fecha.
+  async velasLargas(fecha, meses = 8) {
+    if (fecha > cal.fechaET()) return [];
+    const f = path.join(this.dir, `largas15_${fecha}.json`);
+    try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* sin caché */ }
+    if (this._cargandoLargas) return null;
+    if (this._sinLargas && this._sinLargas[fecha] && Date.now() - this._sinLargas[fecha] < 600000) return null;
+    this._cargandoLargas = true;
+    try {
+      const q = (await this.tt._req('/api-quote-tokens')).data;
+      const desde = msET(fecha, '09:25') - meses * 31 * 86400000;
+      const lista = [];
+      await new Promise((ok) => {
+        const ws = new WebSocket(q['dxlink-url']);
+        const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+        let quieto = null;
+        const fin = () => { clearTimeout(quieto); try { ws.close(); } catch {} ok(); };
+        const tope = setTimeout(fin, 30000);
+        ws.on('open', () => send({ type: 'SETUP', channel: 0, keepaliveTimeout: 60, acceptKeepaliveTimeout: 60, version: '0.1-bitacora-hiro-largas' }));
+        ws.on('message', seguro((raw) => {
+          const d = JSON.parse(raw.toString());
+          if (d.type === 'AUTH_STATE' && d.state === 'UNAUTHORIZED') send({ type: 'AUTH', channel: 0, token: q.token });
+          else if (d.type === 'AUTH_STATE' && d.state === 'AUTHORIZED') send({ type: 'CHANNEL_REQUEST', channel: 7, service: 'FEED', parameters: { contract: 'AUTO' } });
+          else if (d.type === 'CHANNEL_OPENED') {
+            send({ type: 'FEED_SETUP', channel: 7, acceptAggregationPeriod: 1, acceptDataFormat: 'COMPACT', acceptEventFields: { Candle: CAMPOS.Candle } });
+            send({ type: 'FEED_SUBSCRIPTION', channel: 7, reset: true, add: [{ type: 'Candle', symbol: 'SPX{=15m}', fromTime: desde }] });
+          } else if (d.type === 'FEED_DATA') {
+            for (let i = 0; i < d.data.length; i += 2) {
+              if (d.data[i] !== 'Candle') continue;
+              const v = d.data[i + 1], n = CAMPOS.Candle.length;
+              for (let j = 0; j + n <= v.length; j += n) {
+                const t = num(v[j + 2]), c = num(v[j + 6]);
+                if (!t || !c) continue;
+                const dia = new Date(t).toLocaleString('en-CA', { timeZone: 'America/New_York' }).slice(0, 10), hm = hmET(t);
+                if (dia < fecha && hm >= '09:30' && hm <= '16:00') lista.push({ dia, hora: hm, c });   // la vela de 15m de las 16:15 no existe en TVC:SPX (verificado: con ella la EMA200 de 15m se corre 4 pts)
+              }
+            }
+            if (lista.length) { clearTimeout(quieto); quieto = setTimeout(() => { clearTimeout(tope); fin(); }, 5000); }
+          }
+        }, this.log));
+        ws.on('error', () => { clearTimeout(tope); fin(); });
+      });
+      const unicas = [...new Map(lista.map((x) => [x.dia + x.hora, x])).values()].sort((a, b) => (a.dia + a.hora).localeCompare(b.dia + b.hora));
+      if (unicas.length > 500) { fs.mkdirSync(this.dir, { recursive: true }); fs.writeFileSync(f, JSON.stringify(unicas)); }
+      else (this._sinLargas = this._sinLargas || {})[fecha] = Date.now();
+      return unicas.length ? unicas : null;
+    } catch (e) { this.log('velas largas: ' + e.message); return null; } finally { this._cargandoLargas = false; }
+  }
+
   // Velas de 1 min de un día a pedido (con el mercado cerrado o un día pasado): conexión corta a dxLink, solo lectura.
   // Se guardan en DATA_DIR/hiro/velas_AAAA-MM-DD.json cuando el día ya cerró.
   async cargarVelas(fecha) {
