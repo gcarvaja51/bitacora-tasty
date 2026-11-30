@@ -276,7 +276,9 @@ def histograma(im, flip=None):
     def rojo(p): return p[0] > 190 and p[1] < 120 and p[2] < 120
     def verde(p): return p[1] > 150 and p[0] < 130 and p[2] < 160 and p[1] - p[0] > 60
     filas = {}
-    for y in range(int(85 * H / 716), int(690 * H / 716)):
+    # 30-nov: desde 70/716 (antes 85): con la ventana de 1722x1008 la barra del strike de ARRIBA (7370, el major positive)
+    # quedaba en y ≈ 106–114 y no se leía; la Bitácora la mostraba como cálculo propio
+    for y in range(int(70 * H / 716), int(690 * H / 716)):
         rx = [x for x in range(int(60 * W / 1280), xmax) if rojo(px[x, y])]
         gx = [x for x in range(int(60 * W / 1280), xmax) if verde(px[x, y])]
         filas[y] = (rx, gx)
@@ -445,7 +447,7 @@ def histograma_state(im, acel=None):
     if not eje or not acel:
         return {"barras": []}
     a = eje[0]
-    y_ini, y_fin = int(80 * H / 716), int(690 * H / 716)
+    y_ini, y_fin = int(70 * H / 716), int(690 * H / 716)   # 30-nov: desde 70 (antes 80): la barra de arriba quedaba afuera
     viol_caja = [y for y in range(y_ini, y_fin) for x in range(int(68 * W / 1280), int(135 * W / 1280))
                  if px[x, y][0] > 110 and px[x, y][1] < 100 and px[x, y][2] > 130]
     if len(viol_caja) >= 20:
