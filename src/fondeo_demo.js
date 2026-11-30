@@ -1,0 +1,247 @@
+'use strict';
+// ── Prueba de fondeo DEMO (29-nov-2026, Guillermo: "organizar una plataforma similar a la de la prueba de fondeo y empezar a
+// ejecutar trades... con los mismos parámetros, sin pagar la prueba por ahora") ──────────────────────────────────────────────
+// Replica una evaluación MyFundedFutures Rapid EOD 50K con trades VIRTUALES de MES (5 USD por punto) sobre el precio del SPX:
+// no manda órdenes a ningún bróker. Las entradas son las de la señal 15m/2m de la hoja Discord data, con la MISMA función
+// (public/senal_alejandro.js). Dos cuentas en paralelo: A = señal principal 15m/2m; B = regla de la sombra (rango 9:30–10:00
+// ≥ 40 pts → 15m/2m, si no 5m/2m).
+// Reglas (oficiales MFFU + plan de la carpeta "prueba de fondeo"):
+//   meta +3.000 · drawdown 2.000 EOD (el piso se fija al cierre y se rompe en cualquier momento del día) · consistencia 30 %
+//   (mejor día ≤ 30 % de la ganancia) · 4 días mínimos · todo cerrado 4:10 pm (media jornada: al cierre) · límite diario 1.000
+//   (add-on recomendado) · nuestro tope diario de ganancia +800 en evaluación · una posición a la vez · stop 20 / meta 11 pts.
+// Diseño: cada día se RECALCULA entero desde las velas de 1 min (idempotente: un reinicio del servidor no pierde nada). Los días
+// terminados se guardan en DATA_DIR/fondeo_demo.json; el día en curso se calcula en vivo para la página.
+const fs = require('fs');
+const path = require('path');
+const { senalAlejandro } = require('../public/senal_alejandro.js');
+
+const CONFIG = {
+  saldoInicial: 50000, meta: 3000, drawdown: 2000, consistencia: 0.30, diasMin: 4,
+  limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: 11, comision: 1.5,   // comisión ida y vuelta por contrato (estimada)
+  colchon: 2100, retiroMin: 500, rangoSombra: 40,
+};
+const CUENTAS = [
+  { id: 'A', nombre: 'Señal principal 15m / 2m', modo: 'principal' },
+  { id: 'B', nombre: 'Regla de la sombra (15m o 5m según la apertura)', modo: 'sombra' },
+];
+const mm = (h) => +String(h).slice(0, 2) * 60 + +String(h).slice(3, 5);
+const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const r2 = (x) => Math.round(x * 100) / 100;
+const visible = (s) => !s.maduro && (!s.reentrada || s.orden <= 3);
+
+// Señales del día para una cuenta (mismo filtro de visibilidad que la hoja)
+function senales(modo, fecha, previas, velasDia, cerrada) {
+  const vel = [...previas, ...velasDia.map((v) => ({ ...v, dia: fecha, hora: String(v.hora).slice(0, 5) }))];
+  let tt = 15, r30 = null;
+  if (modo === 'sombra') {
+    const ap = velasDia.filter((v) => String(v.hora).slice(0, 5) < '10:00');
+    const ya = velasDia.some((v) => String(v.hora).slice(0, 5) >= '10:00');
+    if (ap.length && ya) { r30 = Math.max(...ap.map((v) => v.h)) - Math.min(...ap.map((v) => v.l)); tt = r30 >= CONFIG.rangoSombra ? 15 : 5; }
+    else return { lista: [], tt: null, r30: null };
+  }
+  const lista = senalAlejandro(vel, { dia: fecha, cerrada, TT: tt }).filter(visible).sort((a, b) => a.fin - b.fin);
+  return { lista, tt, r30 };
+}
+
+// Un día completo (o hasta la última vela) para una cuenta. estado = {saldo, piso, fase} al abrir el día.
+function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin }) {
+  const C = CONFIG, velas = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
+  const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, abierta: null, tt: null, r30: null };
+  if (!velas.length) return res;
+  const ultMin = velas[velas.length - 1].m;
+  const cerrada = (x) => x.fin <= ultMin + (completo ? 1 : 0);
+  const { lista, tt, r30 } = senales(cuenta.modo, fecha, previas, velasDia, cerrada);
+  res.tt = tt; res.r30 = r30 != null ? r2(r30) : null;
+  const flat = cierreMin + (cierreMin >= 960 ? 10 : -2);   // 4:10 pm; en media jornada cerramos 2 min antes del cierre (no liquidan solos)
+  let pos = null, saldo = estado.saldo;
+  const enEval = estado.fase === 'EVALUACION';
+  const cerrar = (precio, m, motivo) => {
+    const pts = pos.lado === 'C' ? precio - pos.entrada : pos.entrada - precio;
+    const usd = r2(pts * C.usdPunto * C.contratos - C.comision * C.contratos);
+    res.trades.push({ ...pos, salida: r2(precio), horaSalida: hm(m), motivo, pts: r2(pts), usd });
+    res.pnl = r2(res.pnl + usd); saldo = r2(saldo + usd); pos = null;
+  };
+  // avanza la posición abierta por las velas de 1 min [desde, hasta)
+  const avanzar = (hasta) => {
+    for (const v of velas) {
+      if (!pos || res.quemada) return;
+      if (v.m < pos.desde || v.m >= hasta) continue;
+      if (v.m >= flat) { cerrar(v.o, v.m, 'cierre 4:10'); return; }
+      const adverso = pos.lado === 'C' ? v.l : v.h;
+      const peor = saldo + ((pos.lado === 'C' ? adverso - pos.entrada : pos.entrada - adverso) * C.usdPunto * C.contratos);
+      const tocaStop = pos.lado === 'C' ? v.l <= pos.stop : v.h >= pos.stop;
+      const tocaMeta = pos.lado === 'C' ? v.h >= pos.meta : v.l <= pos.meta;
+      // ¿rompe el piso antes del stop? (si el colchón es menor que el stop)
+      const alPiso = saldo - estado.piso;
+      if (peor <= estado.piso && alPiso < C.stopPts * C.usdPunto * C.contratos) {
+        const precio = pos.lado === 'C' ? pos.entrada - alPiso / (C.usdPunto * C.contratos) : pos.entrada + alPiso / (C.usdPunto * C.contratos);
+        cerrar(precio, v.m, 'drawdown máximo'); res.quemada = hm(v.m); return;
+      }
+      if (tocaStop) { cerrar(pos.stop, v.m, 'stop'); }          // si en la misma vela tocó stop y meta, cuenta el stop (conservador)
+      else if (tocaMeta) { cerrar(pos.meta, v.m, 'meta'); }
+      if (!pos) return;
+      if (v.m === ultMin && !completo) return;
+    }
+  };
+  for (const s of lista) {
+    if (res.quemada) break;
+    avanzar(s.fin);
+    const key = { hora: hm(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), tt };
+    if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
+    if (pos) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
+    if (C.limiteDiario && res.pnl <= -C.limiteDiario) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida' }); continue; }
+    if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
+    const d = s.lado === 'C' ? 1 : -1;
+    pos = { ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), meta: r2(s.c + d * C.metaPts), desde: s.fin, contratos: C.contratos, reentrada: !!s.reentrada };
+  }
+  avanzar(24 * 60);
+  if (pos && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; cerrar(u.c, u.m, 'cierre del día'); }
+  if (pos) {   // en vivo: posición abierta con su resultado flotante
+    const u = velas[velas.length - 1], pts = pos.lado === 'C' ? u.c - pos.entrada : pos.entrada - u.c;
+    res.abierta = { ...pos, actual: r2(u.c), pts: r2(pts), usd: r2(pts * C.usdPunto * C.contratos) };
+  }
+  return res;
+}
+
+// Aplica un día cerrado al estado de la cuenta (drawdown EOD, consistencia, aprobación).
+function cerrarDia(cta, dia) {
+  const C = CONFIG;
+  cta.dias.push({ fecha: dia.fecha, pnl: dia.pnl, n: dia.trades.length, trades: dia.trades, saltadas: dia.saltadas, tt: dia.tt, r30: dia.r30, quemada: dia.quemada, fase: cta.fase });
+  cta.saldo = r2(cta.saldo + dia.pnl);
+  if (dia.quemada) { cta.estado = 'QUEMADA'; cta.fechaEstado = dia.fecha; return; }
+  cta.maxEOD = Math.max(cta.maxEOD, cta.saldo);
+  const piso = cta.maxEOD - C.drawdown;
+  cta.piso = cta.fase === 'FONDEADA' ? Math.min(piso, C.saldoInicial + 100) : piso;   // fondeada: se bloquea en inicial + 100
+  if (cta.saldo <= cta.piso) { cta.estado = 'QUEMADA'; cta.fechaEstado = dia.fecha; return; }
+  if (cta.fase === 'EVALUACION') {
+    const deFase = cta.dias.filter((d) => d.fase === 'EVALUACION');
+    const gan = r2(cta.saldo - C.saldoInicial), operados = deFase.filter((d) => d.n > 0).length;
+    const mejor = Math.max(0, ...deFase.map((d) => d.pnl));
+    if (gan >= C.meta && operados >= C.diasMin && mejor <= C.consistencia * gan) {
+      cta.aprobada = dia.fecha; cta.fase = 'FONDEADA'; cta.saldo = C.saldoInicial; cta.maxEOD = C.saldoInicial; cta.piso = C.saldoInicial - C.drawdown;
+    }
+  }
+}
+
+function cuentaNueva(c, inicio) {
+  return { ...c, inicio, fase: 'EVALUACION', estado: 'ACTIVA', saldo: CONFIG.saldoInicial, maxEOD: CONFIG.saldoInicial, piso: CONFIG.saldoInicial - CONFIG.drawdown, dias: [] };
+}
+
+// Resumen para la página
+function resumen(cta, hoy) {
+  const C = CONFIG, deFase = cta.dias.filter((d) => d.fase === cta.fase);
+  const saldoVivo = r2(cta.saldo + (hoy ? hoy.pnl + (hoy.abierta ? hoy.abierta.usd : 0) : 0));
+  const gan = r2(cta.saldo - C.saldoInicial);
+  const mejor = Math.max(0, ...deFase.map((d) => d.pnl));
+  const operados = deFase.filter((d) => d.n > 0).length;
+  const todas = cta.dias.flatMap((d) => d.trades.map((t) => ({ fecha: d.fecha, ...t })));
+  const ganadas = todas.filter((t) => t.usd > 0).length;
+  return {
+    id: cta.id, nombre: cta.nombre, modo: cta.modo, inicio: cta.inicio, fase: cta.fase, estado: cta.estado, fechaEstado: cta.fechaEstado || null, aprobada: cta.aprobada || null,
+    saldo: cta.saldo, saldoVivo, piso: cta.piso, aPiso: r2(saldoVivo - cta.piso), ganancia: gan,
+    faltaMeta: cta.fase === 'EVALUACION' ? r2(Math.max(0, C.meta - gan)) : null,
+    mejorDia: mejor, maxDiaPermitido: cta.fase === 'EVALUACION' ? r2(Math.max(C.consistencia * Math.max(gan, C.meta), 0)) : null,
+    consistenciaOk: cta.fase !== 'EVALUACION' || gan <= 0 || mejor <= C.consistencia * gan,
+    diasOperados: operados, diasMin: C.diasMin,
+    retiroDisponible: cta.fase === 'FONDEADA' ? r2(Math.max(0, cta.saldo - C.saldoInicial - C.colchon)) : null,
+    trades: todas.length, ganadas, aciertoPct: todas.length ? Math.round((100 * ganadas) / todas.length) : null,
+    dias: cta.dias.map((d) => ({ fecha: d.fecha, pnl: d.pnl, n: d.n, tt: d.tt, r30: d.r30, fase: d.fase, quemada: d.quemada, trades: d.trades, saltadas: d.saltadas })),
+    hoy: hoy || null,
+  };
+}
+
+class FondeoDemo {
+  constructor({ hiro, calendario, dataDir, log = console.log }) {
+    this.hiro = hiro; this.cal = calendario; this.log = log;
+    this.file = path.join(dataDir, 'fondeo_demo.json');
+    this.estado = this.leer();
+    this.vivo = {}; this.sim = null; this._ocupado = false;
+  }
+  leer() {
+    try { return JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { /* primera vez */ }
+    const inicio = this.cal.fechaET();
+    return { creado: new Date().toISOString(), cuentas: CUENTAS.map((c) => cuentaNueva(c, inicio)) };
+  }
+  guardar() { try { fs.writeFileSync(this.file, JSON.stringify(this.estado)); } catch (e) { this.log('[fondeo-demo] no se pudo guardar: ' + e.message); } }
+  diasMercado(desde, hasta) {
+    const out = [];
+    for (let t = Date.parse(desde + 'T17:00:00Z'); t <= Date.parse(hasta + 'T17:00:00Z'); t += 86400000) {
+      const d = new Date(t); if (this.cal.esDiaDeMercado(d)) out.push(d.toISOString().slice(0, 10));
+    }
+    return out;
+  }
+  async velasDe(fecha) {
+    let v = this.hiro.serie(fecha).velas;
+    if (!v.length) { const x = await this.hiro.cargarVelas(fecha); v = x ? Object.keys(x).sort().map((h) => ({ hora: h, ...x[h] })) : []; }
+    return v;
+  }
+  cierreDe(fecha) { return this.cal.horaCierreMin(new Date(fecha + 'T17:00:00Z')); }
+  // un tick por minuto: cierra los días pendientes y recalcula el de hoy
+  async tick() {
+    if (this._ocupado) return; this._ocupado = true;
+    try {
+      const hoy = this.cal.fechaET(), ahora = this.cal.minutosET();
+      let cambio = false;
+      for (const cta of this.estado.cuentas) {
+        if (cta.estado === 'QUEMADA') continue;
+        const ult = cta.dias.length ? cta.dias[cta.dias.length - 1].fecha : null;
+        const desde = ult ? this.diasMercado(ult, hoy).filter((d) => d > ult)[0] : cta.inicio;
+        if (!desde) continue;
+        for (const f of this.diasMercado(desde, hoy)) {
+          const terminado = f < hoy || ahora > this.cierreDe(f) + 20;
+          if (!terminado) break;
+          const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
+          if (!velas.length || !previas) break;   // sin datos todavía: se reintenta en el próximo tick
+          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f) }));
+          cambio = true;
+          if (cta.estado === 'QUEMADA') break;
+        }
+      }
+      if (cambio) this.guardar();
+      // día en curso (en vivo)
+      this.vivo = {};
+      if (this.cal.esDiaDeMercado(new Date(hoy + 'T17:00:00Z')) && ahora >= 570 && ahora <= this.cierreDe(hoy) + 20) {
+        const velas = this.hiro.serie(hoy).velas, previas = await this.hiro.velasPrevias(hoy);
+        if (velas.length && previas) for (const cta of this.estado.cuentas) {
+          if (cta.estado === 'QUEMADA' || cta.dias.some((d) => d.fecha === hoy)) continue;
+          this.vivo[cta.id] = simularDia(cta, hoy, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy) });
+        }
+      }
+    } catch (e) { this.log('[fondeo-demo] ' + e.message); } finally { this._ocupado = false; }
+  }
+  // Simulación de un rango ya cerrado (p. ej. noviembre), en memoria, para ver cómo habría ido.
+  async simular(desde, hasta) {
+    const clave = desde + '|' + hasta;
+    if (this.sim && this.sim.clave === clave && Date.now() - this.sim.t < 6 * 3600000) return this.sim.res;
+    const ctas = CUENTAS.map((c) => cuentaNueva(c, desde)), faltan = [];
+    for (const f of this.diasMercado(desde, hasta)) {
+      const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
+      if (!velas.length || !previas) { faltan.push(f); continue; }
+      for (const cta of ctas) {
+        if (cta.estado === 'QUEMADA') continue;
+        cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f) }));
+      }
+    }
+    const res = { desde, hasta, faltan, cuentas: ctas.map((c) => resumen(c, null)) };
+    this.sim = { clave, t: Date.now(), res };
+    return res;
+  }
+  // para la página: si la simulación no está lista, se calcula en segundo plano (la primera vez puede pedir velas a dxLink)
+  simulacionLista(desde, hasta) {
+    const clave = desde + '|' + hasta;
+    if (this.sim && this.sim.clave === clave && Date.now() - this.sim.t < 6 * 3600000) return this.sim.res;
+    if (!this._simEnCurso) this._simEnCurso = this.simular(desde, hasta).catch((e) => this.log('[fondeo-demo] simulación: ' + e.message)).finally(() => { this._simEnCurso = null; });
+    return null;
+  }
+  info() {
+    return { config: CONFIG, creado: this.estado.creado, cuentas: this.estado.cuentas.map((c) => resumen(c, this.vivo[c.id])) };
+  }
+  reiniciar(id) {
+    const i = this.estado.cuentas.findIndex((c) => c.id === id); if (i < 0) return false;
+    (this.estado.archivo = this.estado.archivo || []).push({ ...this.estado.cuentas[i], archivada: new Date().toISOString() });
+    this.estado.cuentas[i] = cuentaNueva(CUENTAS.find((c) => c.id === id), this.cal.fechaET());
+    delete this.vivo[id]; this.guardar(); return true;
+  }
+}
+
+module.exports = { FondeoDemo, simularDia, cerrarDia, cuentaNueva, CONFIG, CUENTAS };

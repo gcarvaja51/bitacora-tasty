@@ -66,6 +66,9 @@
     <div class="nav-item" onclick="nav('demo',this)">
       <span class="icon">🧪</span> Cuenta demo SPX
     </div>
+    <div class="nav-item" onclick="nav('fondeo',this)">
+      <span class="icon">🏁</span> Prueba de fondeo (demo)
+    </div>
     <div class="nav-item" onclick="nav('wheel',this)">
       <span class="icon">🔄</span> La Rueda
     </div>
@@ -624,6 +627,10 @@
 
     <!-- ══ HOY ════════════════════════════ -->
     <!-- HIRO propio (2026-11-20): la página /hiro.html dentro de la bitácora; el iframe se carga al abrir la hoja -->
+    <!-- Prueba de fondeo DEMO (2026-11-29): evaluación MyFundedFutures simulada con la señal de Discord data; /fondeo.html -->
+    <div id="panel-fondeo" class="panel">
+      <iframe id="fondeo-frame" title="Prueba de fondeo demo" style="width:100%;height:calc(100vh - 120px);min-height:520px;border:0;border-radius:10px;background:#141414;display:block;"></iframe>
+    </div>
     <div id="panel-hiro" class="panel">
       <iframe id="hiro-frame" title="HIRO propio" style="width:100%;height:calc(100vh - 120px);min-height:520px;border:0;border-radius:10px;background:#141414;display:block;"></iframe>
     </div>
@@ -953,6 +960,7 @@ function nav(tab, el) {
   else if (tab==='today') loadToday();
   else if (tab==='impuestos') initImpuestos();
   else if (tab==='hiro') { const f = $('hiro-frame'); if (!f.src) f.src = '/hiro.html'; }
+  else if (tab==='fondeo') { const f = $('fondeo-frame'); if (!f.src) f.src = '/fondeo.html'; }
 }
 
 // ══════════════════════════════════════════

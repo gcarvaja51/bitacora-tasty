@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba de fondeo DEMO</title>
+<style>
+  :root { --bg:#141414; --card:#1c1c1f; --borde:#2a2a2e; --txt:#e8e8ea; --dim:#8a8a92; --pos:#22c55e; --neg:#ef4444; --amar:#f5c518; --azul:#60a5fa; --vio:#a78bfa; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.45 Inter, system-ui, sans-serif; padding:16px; }
+  h1 { font-size:18px; margin:0 0 4px; } .sub { color:var(--dim); font-size:12.5px; margin-bottom:14px; }
+  .tabs { display:flex; gap:6px; margin-bottom:14px; } .tabs button { background:var(--card); color:var(--dim); border:1px solid var(--borde); border-radius:8px; padding:6px 12px; cursor:pointer; font:inherit; }
+  .tabs button.on { color:var(--txt); border-color:var(--azul); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--borde); border-radius:12px; padding:14px; }
+  .titulo { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+  .titulo b { font-size:15px; } .badge { font-size:11.5px; padding:2px 8px; border-radius:999px; border:1px solid; white-space:nowrap; }
+  .b-act { color:var(--azul); border-color:var(--azul); } .b-ok { color:var(--pos); border-color:var(--pos); } .b-mal { color:var(--neg); border-color:var(--neg); } .b-fon { color:var(--vio); border-color:var(--vio); }
+  .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px; }
+  .kpi { background:#17171a; border:1px solid var(--borde); border-radius:8px; padding:8px; } .kpi .l { color:var(--dim); font-size:11.5px; } .kpi .v { font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .barra { height:8px; background:#26262b; border-radius:6px; overflow:hidden; margin:3px 0 8px; } .barra i { display:block; height:100%; }
+  .fila { display:flex; justify-content:space-between; font-size:12.5px; color:var(--dim); } .fila b { color:var(--txt); font-weight:600; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); } .dim { color:var(--dim); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; } th { text-align:left; color:var(--dim); font-weight:500; padding:5px 6px; border-bottom:1px solid var(--borde); }
+  td { padding:5px 6px; border-bottom:1px solid #222226; } tr.dia { cursor:pointer; } tr.dia:hover td { background:#202024; } tr.det td { background:#18181b; color:#cfcfd4; }
+  .hoy { border:1px dashed var(--borde); border-radius:8px; padding:8px; margin:8px 0; font-size:12.5px; }
+  .reglas { font-size:12.5px; color:#cfcfd4; } .reglas li { margin:3px 0; }
+  svg { width:100%; height:120px; display:block; }
+  .nota { font-size:12px; color:var(--dim); margin-top:12px; }
+</style>
+</head>
+<body>
+<h1>Prueba de fondeo DEMO · MyFundedFutures Rapid EOD 50K <span class="dim" style="font-weight:400">(simulada)</span></h1>
+<div class="sub">Trades virtuales de <b>MES</b> sobre el precio del SPX con las entradas de la señal 15m/2m de Discord data. No se envía ninguna orden a ningún bróker. Mismas reglas de la evaluación; ver abajo.</div>
+<div class="tabs"><button id="t-vivo" class="on">En vivo</button><button id="t-sim">Simulación noviembre (2–27 nov)</button></div>
+<div id="cuentas" class="grid"></div>
+<div class="card" style="margin-top:14px">
+  <b>Reglas que aplica</b>
+  <ul class="reglas" id="reglas"></ul>
+</div>
+<div class="nota">Comisión estimada por contrato (ida y vuelta) incluida. Si en una misma vela de 1 min se tocan el stop y la meta, cuenta el stop. Una posición a la vez por cuenta. Cada día se recalcula desde las velas de 1 min, así que un reinicio del servidor no pierde nada.</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const usd = (x) => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const sg = (x) => `<span class="${x > 0 ? 'pos' : x < 0 ? 'neg' : 'dim'}">${x > 0 ? '+' : ''}${usd(x)}</span>`;
+let modo = 'vivo', datos = null, abiertos = {};
+$('t-vivo').onclick = () => { modo = 'vivo'; $('t-vivo').classList.add('on'); $('t-sim').classList.remove('on'); cargar(); };
+$('t-sim').onclick = () => { modo = 'sim'; $('t-sim').classList.add('on'); $('t-vivo').classList.remove('on'); cargar(); };
+function curva(c, cfg) {
+  const pts = [cfg.saldoInicial]; let s = cfg.saldoInicial;
+  let fasePrev = 'EVALUACION';
+  for (const d of c.dias) { if (d.fase === 'FONDEADA' && fasePrev !== 'FONDEADA') { s = cfg.saldoInicial; pts.push(s); } fasePrev = d.fase; s += d.pnl; pts.push(s); }
+  if (c.hoy) pts.push(c.saldoVivo);
+  const lo = Math.min(...pts, cfg.saldoInicial - cfg.drawdown), hi = Math.max(...pts, cfg.saldoInicial + cfg.meta), W = 400, H = 120;
+  const x = (i) => (pts.length < 2 ? W / 2 : (i * (W - 10)) / (pts.length - 1) + 5), y = (v) => H - 6 - ((v - lo) * (H - 12)) / (hi - lo || 1);
+  const linea = (v, col, dash) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-width="1" ${dash ? 'stroke-dasharray="4 3"' : ''}/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${linea(cfg.saldoInicial + cfg.meta, '#22c55e', 1)}${linea(cfg.saldoInicial, '#55555c', 1)}${linea(cfg.saldoInicial - cfg.drawdown, '#ef4444', 1)}
+    <polyline fill="none" stroke="#60a5fa" stroke-width="2" points="${pts.map((v, i) => x(i) + ',' + y(v)).join(' ')}"/></svg>
+    <div class="fila"><span>— meta ${usd(cfg.saldoInicial + cfg.meta)}</span><span>— inicio</span><span>— piso inicial ${usd(cfg.saldoInicial - cfg.drawdown)}</span></div>`;
+}
+function tarjeta(c, cfg) {
+  const badge = c.estado === 'QUEMADA' ? `<span class="badge b-mal">QUEMADA ${c.fechaEstado || ''}</span>` : c.fase === 'FONDEADA' ? `<span class="badge b-fon">APROBADA ${c.aprobada} · fondeada</span>` : `<span class="badge b-act">EVALUACIÓN · desde ${c.inicio}</span>`;
+  const gan = c.fase === 'EVALUACION' ? c.ganancia : c.saldo - cfg.saldoInicial;
+  const pctMeta = Math.max(0, Math.min(100, (100 * gan) / cfg.meta));
+  const pctPiso = Math.max(0, Math.min(100, (100 * c.aPiso) / (cfg.drawdown + Math.max(0, gan))));
+  let html = `<div class="card"><div class="titulo"><b>${c.id} · ${c.nombre}</b>${badge}</div>
+    <div class="kpis"><div class="kpi"><div class="l">Saldo${c.hoy ? ' (en vivo)' : ''}</div><div class="v">${usd(c.saldoVivo)}</div></div>
+      <div class="kpi"><div class="l">Ganancia</div><div class="v">${sg(gan)}</div></div>
+      <div class="kpi"><div class="l">Trades · acierto</div><div class="v">${c.trades} · ${c.aciertoPct ?? '—'}%</div></div></div>`;
+  if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Meta ${usd(cfg.meta)}</span><b>${c.faltaMeta > 0 ? 'faltan ' + usd(c.faltaMeta) : 'meta alcanzada'}</b></div><div class="barra"><i style="width:${pctMeta}%;background:var(--pos)"></i></div>`;
+  else html += `<div class="fila"><span>Retiro disponible (sobre colchón ${usd(cfg.colchon)})</span><b>${usd(c.retiroDisponible)}</b></div><div class="barra"><i style="width:${Math.min(100, (100 * Math.max(0, c.saldo - cfg.saldoInicial)) / (cfg.colchon + cfg.retiroMin))}%;background:var(--vio)"></i></div>`;
+  html += `<div class="fila"><span>Distancia al piso del drawdown (${usd(c.piso)})</span><b class="${c.aPiso < 500 ? 'neg' : ''}">${usd(c.aPiso)}</b></div><div class="barra"><i style="width:${pctPiso}%;background:${c.aPiso < 500 ? 'var(--neg)' : 'var(--amar)'}"></i></div>`;
+  if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Días operados</span><b>${c.diasOperados} / ${c.diasMin}</b></div>
+    <div class="fila"><span>Mejor día · máximo permitido (consistencia 30 %)</span><b class="${c.consistenciaOk ? '' : 'neg'}">${usd(c.mejorDia)} · ${usd(c.maxDiaPermitido)}</b></div>`;
+  html += curva(c, cfg);
+  if (c.hoy) {
+    const h = c.hoy;
+    html += `<div class="hoy"><b>Hoy</b> ${h.tt ? `· tendencia en ${h.tt}m${h.r30 != null ? ` (rango 9:30–10:00 = ${h.r30} pts)` : ''}` : c.modo === 'sombra' ? '· se elige la temporalidad a las 10:00' : ''} · P&amp;L ${sg(h.pnl)}`;
+    if (h.abierta) { const a = h.abierta; html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${a.entrada} · stop ${a.stop} · meta ${a.meta} · ahora ${a.actual} (${sg(a.usd)})`; }
+    for (const t of h.trades) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.entrada} → ${t.horaSalida} ${t.salida} · ${t.motivo} · ${sg(t.usd)}`;
+    for (const t of h.saltadas) html += `<br><span class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.precio} no se tomó: ${t.motivo}</span>`;
+    if (!h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
+    html += '</div>';
+  }
+  html += `<table><thead><tr><th>Día</th><th>Fase</th><th>Tend.</th><th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
+  for (const d of [...c.dias].reverse()) {
+    const k = c.id + d.fecha;
+    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${d.tt ? d.tt + 'm' : '—'}</td><td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
+    if (abiertos[k]) {
+      for (const t of d.trades) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''} ${t.contratos} MES en ${t.entrada} → ${t.horaSalida} en ${t.salida} · ${t.motivo} · ${t.pts > 0 ? '+' : ''}${t.pts} pts · ${sg(t.usd)}</td></tr>`;
+      for (const t of d.saltadas) html += `<tr class="det"><td colspan="5" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.precio} no se tomó: ${t.motivo}</td></tr>`;
+      if (!d.trades.length && !d.saltadas.length) html += `<tr class="det"><td colspan="5" class="dim">Sin señales ese día.</td></tr>`;
+    }
+  }
+  if (!c.dias.length) html += `<tr><td colspan="5" class="dim">Todavía no hay días cerrados.</td></tr>`;
+  return html + '</tbody></table></div>';
+}
+function pintar() {
+  if (!datos) return;
+  const cfg = datos.config;
+  $('cuentas').innerHTML = datos.cuentas.map((c) => tarjeta(c, cfg)).join('') + (datos.faltan && datos.faltan.length ? `<div class="nota">Días sin datos: ${datos.faltan.join(', ')}</div>` : '');
+  document.querySelectorAll('tr.dia').forEach((tr) => (tr.onclick = () => { abiertos[tr.dataset.k] = !abiertos[tr.dataset.k]; pintar(); }));
+  $('reglas').innerHTML = [
+    `Cuenta de ${usd(cfg.saldoInicial)} · meta <b>+${usd(cfg.meta)}</b> · drawdown máximo <b>${usd(cfg.drawdown)}</b> al cierre del día (el piso se fija al cierre y se rompe en cualquier momento)`,
+    `Consistencia ${Math.round(cfg.consistencia * 100)} %: el mejor día no puede pasar del ${Math.round(cfg.consistencia * 100)} % de la ganancia · mínimo ${cfg.diasMin} días operados`,
+    `${cfg.contratos} MES por entrada (${usd(cfg.usdPunto)} por punto) · stop ${cfg.stopPts} pts (${usd(cfg.stopPts * cfg.usdPunto * cfg.contratos)}) · meta ${cfg.metaPts} pts (${usd(cfg.metaPts * cfg.usdPunto * cfg.contratos)}) · comisión ${usd(cfg.comision)} por contrato`,
+    `Límite diario de pérdida ${usd(cfg.limiteDiario)} (add-on recomendado) · en evaluación, tope diario de ganancia +${usd(cfg.topeDiario)} para cuidar la consistencia`,
+    'Una posición a la vez · última entrada 3:00 pm · todo cerrado a las 4:10 pm (en media jornada, 2 min antes del cierre)',
+    'Al aprobar: la cuenta vuelve a $50.000 como fondeada (drawdown EOD que se bloquea en $50.100, colchón $2.100, retiro mínimo $500) · Noticias T1 (FOMC, CPI, empleo): todavía no se bloquean automáticamente',
+  ].map((x) => `<li>${x}</li>`).join('');
+}
+async function cargar() {
+  try {
+    const r = await fetch(modo === 'vivo' ? '/api/fondeo-demo' : '/api/fondeo-demo/simulacion').then((x) => x.json());
+    if (r.ok && r.calculando) { $('cuentas').innerHTML = '<div class="card dim">Calculando la simulación de noviembre (la primera vez tarda un poco)…</div>'; setTimeout(() => { if (modo === "sim") cargar(); }, 8000); }
+    else if (r.ok) { datos = r; pintar(); } else $('cuentas').innerHTML = `<div class="card neg">${r.error || 'sin respuesta'}</div>`;
+  } catch (e) { $('cuentas').innerHTML = `<div class="card neg">sin conexión con el servidor</div>`; }
+}
+cargar(); setInterval(() => { if (modo === 'vivo') cargar(); }, 30000);
+</script>
+</body>
+</html>

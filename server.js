@@ -275,6 +275,12 @@ const { Hiro } = require('./src/hiro');
 const hiro = new Hiro({ tt, dataDir: DATA_DIR });
 if (!MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1') hiro.start();
 
+// ── Prueba de fondeo DEMO (2026-11-29) — ver src/fondeo_demo.js. Evaluación MyFundedFutures Rapid EOD 50K SIMULADA con trades
+// virtuales de MES sobre el precio del SPX, con las entradas de la señal 15m/2m de Discord data. No manda órdenes a ningún bróker.
+const { FondeoDemo } = require('./src/fondeo_demo');
+const fondeoDemo = new FondeoDemo({ hiro, calendario, dataDir: DATA_DIR, log: (m) => console.log(m) });
+if (!MODO_PRUEBAS && process.env.FONDEO_DEMO_APAGADO !== '1') { setTimeout(() => fondeoDemo.tick(), 20000); setInterval(() => fondeoDemo.tick(), 60000); }
+
 // ── Gamma propia minuto a minuto (2026-11-28) — ver src/gamma_propia.js. Cadena 0DTE del SPX cada 60 s en horario de
 // mercado → GEX por strike, flip, mayores, dominantes, max change y convexidad para la hoja "Discord data" (estilo
 // GAMMAlito). Solo lee la cadena; no decide nada. Apagar con GAMMA_PROPIA_APAGADO=1.
@@ -17294,6 +17300,22 @@ app.get('/api/hiro/previas', async (req, res) => {
     const v = reciente && !MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1' ? await hiro.velasPrevias(fecha) : [];
     res.json({ ok: !!v, fecha, velas: v || [] });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+// Prueba de fondeo DEMO: estado de las cuentas (en vivo) y simulación de un rango cerrado (por defecto noviembre 2026)
+app.get('/api/fondeo-demo', (req, res) => {
+  try { res.json({ ok: true, ...fondeoDemo.info() }); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+app.get('/api/fondeo-demo/simulacion', (req, res) => {
+  try {
+    const desde = fechaValida(req.query.desde) ? req.query.desde : '2026-11-02', hasta = fechaValida(req.query.hasta) ? req.query.hasta : '2026-11-27';
+    if (MODO_PRUEBAS) return res.json({ ok: true, desde, hasta, faltan: [], cuentas: [] });
+    const r = fondeoDemo.simulacionLista(desde, hasta);
+    res.json(r ? { ok: true, ...r } : { ok: true, calculando: true, desde, hasta });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+app.post('/api/fondeo-demo/reiniciar', (req, res) => {
+  const id = String((req.body && req.body.id) || '');
+  res.json({ ok: fondeoDemo.reiniciar(id) });
 });
 // Velas de 15 min de la sesión de ~8 meses antes (solo cierres) para calentar las EMA largas de 15m/30m/1h como TradingView
 app.get('/api/hiro/largas', async (req, res) => {
