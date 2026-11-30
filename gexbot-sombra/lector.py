@@ -421,6 +421,29 @@ def histograma_state(im, acel=None):
     def cian(p): return p[0] < 90 and p[1] > 170 and p[2] > 190
     def viol(p): return p[0] > 120 and p[1] < 120 and p[2] > 160
     x0 = int(520 * W / 1280)
+    # 30-nov (rediseño de State): el cero ya no está en x = 520/1280. Se busca donde EMPIEZAN las barras cian largas y
+    # TERMINAN las violetas largas (el cero es común a todas); si no hay suficientes, queda el valor de antes.
+    bordes = []
+    for y in range(y_ini, y_fin, 2):
+        run_c = run_v = 0
+        for x in range(int(W * .25), int(W * .80)):
+            q = px[x, y]
+            if cian(q):
+                run_c += 1
+                if run_c == 15: bordes.append(x - 14)
+            else:
+                run_c = 0
+            if viol(q):
+                run_v += 1
+            else:
+                if run_v >= 15: bordes.append(x)
+                run_v = 0
+    if len(bordes) >= 4:
+        from collections import Counter
+        cand, n = Counter(bordes).most_common(1)[0]
+        cerca = [b_ for b_ in bordes if abs(b_ - cand) <= 3]
+        if len(cerca) >= 4:
+            x0 = round(sum(cerca) / len(cerca))
 
     def extension(y, es, paso):
         x, hueco, ext = x0 + (1 if paso > 0 else 0), 0, 0
@@ -546,6 +569,26 @@ def gexbot_state(ruta):
     d["spot"] = _num(m.group(1)) if m else None
     if d["spot"] and d["spot"] > 100000:   # el OCR a veces se come el punto: 717756 -> 7177.56
         d["spot"] /= 100
+    # 30-nov: GexBot rediseñó State (desde el 27-nov: panel con "options profile" arriba de "update"/"volume"): los
+    # recortes fijos de arriba caen en otro lado (spot leído 7925 con el SPX en 7326, sin freno/acelerador). Se lee el
+    # panel derecho entero por texto y, si da valores sanos, manda esa lectura.
+    try:
+        W, H = im.size
+        tp = ocr(_prep(im.crop((int(W * .82), int(H * .45), W, int(H * .80))))).lower()
+        sp = re.search(r"spot\s*(\d{4}\.\d+)", tp)
+        lg = re.search(r"long\s*gamma\s*(\d{4}\.\d+)", tp.replace("major", "major "))
+        sg = re.search(r"short\s*gamma\s*(\d{4}\.\d+)", tp)
+        sp_, lg_, sg_ = (_num(x.group(1)) if x else None for x in (sp, lg, sg))
+        if sp_ and 1000 < sp_ < 20000:
+            if not d["spot"] or abs(d["spot"] - sp_) > 2:
+                d["spot"] = sp_
+            for k_, v_ in (("freno_gamma", lg_), ("acelerador_gamma", sg_)):
+                if v_ and abs(v_ - sp_) < 600 and (not d.get(k_) or abs(d[k_] - sp_) >= 600):
+                    d[k_] = v_
+            if (not d.get("barras")) and d.get("acelerador_gamma"):
+                d.update(histograma_state(im, d.get("acelerador_gamma")))
+    except Exception:
+        pass
     return d
 
 
@@ -1316,7 +1359,9 @@ def hiro_curva(im, calls_bn, puts_bn):
         return []
     # x = a_t * minutos + b_t
     azul = lambda p: p[2] - p[0] > 50 and p[2] > 110
-    nar = lambda p: p[0] - p[2] > 35 and p[0] > 95 and p[1] < p[0]
+    # 30-nov: la línea roja "Hedge Wall" (145,64,68) pasaba por naranja: armaba una curva plana de puts y descalibraba la escala.
+    # El naranja de puts tiene más verde que azul (200,100,60); el rojo, no.
+    nar = lambda p: p[0] - p[2] > 35 and p[0] > 95 and p[1] < p[0] and p[1] - p[2] > 12
     y_top, y_bot = int(H * .26), int(H * .87)
     x_max = int(W * .913)        # a la derecha están los recuadros de valor
     col_a, col_n = {}, {}
