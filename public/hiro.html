@@ -207,7 +207,7 @@ const CAPAS = [
   // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
   // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
   // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
-  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'También desde el 4º impulso de 15m (tendencia madura)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Entradas de 5m / 2m siempre (etiqueta 5, violeta) junto a las de 15m (etiqueta 15)']] },
+  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'También desde el 4º impulso de 15m (tendencia madura)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Mostrar también las entradas de 5m / 2m (etiqueta 5, violeta; en sombra desde el 30-nov)']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -230,7 +230,7 @@ const CAPAS = [
 ];
 const DEFECTO = {
   precio: { on: true, sel: 'velas' },
-  senal: { on: true, fuertes: true, debiles: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: true },
+  senal: { on: true, fuertes: true, debiles: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: false },   // 30-nov (Guillermo): "dejemos solo entradas en 15 minutos, las de 5 en la sombra"
   // Medias móviles configurables, como "SMA by KGS" en TradingView: EMA 10/20/50/100/200 (colores de su TV) + 3 casillas libres
   kgs: { on: true, relleno: true, rellA: 0, rellB: 1, medias: [
     { on: true, tipo: 'EMA', p: 10, color: '#FFEB3B', w: 1 }, { on: true, tipo: 'EMA', p: 20, color: '#F23645', w: 3 },
@@ -247,7 +247,7 @@ const DEFECTO = {
   trad: { on: false, rec: true, rango: true },
   conf: { on: false, fases: true, ttd: true, rec: false },
   flow: { on: false, tabla: true, marcas: true, grandes: false },
-  ver: 8,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
+  ver: 9,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
 };
 const copia = (o) => JSON.parse(JSON.stringify(o));
 function cargarEstado() {
@@ -257,6 +257,7 @@ function cargarEstado() {
   if ((g.ver || 0) < 3) e.hiro.invertir = false;   // 23-nov: todo lo guardado antes vuelve a NORMAL una vez (luego se respeta lo que elija)
   if ((g.ver || 0) < 4) { e.conf.ttd = true; e.conf.rec = false; }   // 24-nov: A/B pasa a sombra; la capa abre el TTD
   if ((g.ver || 0) < 7) e.gbc.on = false;
+  if ((g.ver || 0) < 9) e.senal.sombra = false;   // 30-nov: las etiquetas de 5m pasan a la sombra (se calculan; se ven solo marcándolas en el menú)
   if ((g.ver || 0) < 8) e.hiro.sobre = true;   // 28-nov: sin franja abajo, el HIRO va sobre el gráfico   // 28-nov: GexBot Classic se ve dentro de la capa Gamma (una vez; luego se respeta)
   if ((g.ver || 0) < 5) e.conf.fases = true;   // 24-nov: TTD de fases (EMA 10/20) visible por defecto en la capa
   if (!Array.isArray(e.kgs.medias) || e.kgs.medias.length !== DEFECTO.kgs.medias.length) e.kgs.medias = copia(DEFECTO.kgs.medias);
