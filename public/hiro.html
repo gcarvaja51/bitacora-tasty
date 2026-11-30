@@ -539,7 +539,7 @@ function normGB(r) {
   const dom = [];
   for (const x of [...perfil].sort((a, b) => Math.abs(b[1]) + Math.abs(b[2]) - Math.abs(a[1]) - Math.abs(a[2]))) { if (dom.length === 2) break; if (dom.every((k) => Math.abs(k - x[0]) >= 10)) dom.push(x[0]); }
   return { fuente: 'GexBot', at: r.at.slice(0, 16), spot: r.spx, flip: g.flip, pos: ok(g.imanPos), neg: ok(g.imanNeg), posOi: ok(g.imanPosOi), negOi: ok(g.imanNegOi),
-    dom, perfil, puntosGB: puntosGB(g.puntos), mcGB: g.cambio || null, regimen: r.spx && r.spx < g.flip ? 'NEGATIVO' : 'POSITIVO' };
+    dom, perfil, puntosGB: puntosGB(g.puntos, g.barras), mcGB: g.cambio || null, regimen: r.spx && r.spx < g.flip ? 'NEGATIVO' : 'POSITIVO' };
 }
 function gammaPorVela(horas) {
   const out = new Map(), fin = ahoraT(), paso = tf * 60;
@@ -1225,7 +1225,7 @@ function lienzoNiveles() {
   const g = ultimo((x) => (x.gexbot_classic?.barras?.length ? x.gexbot_classic : null)); if (!g) return;
   // Igual que GexBot Classic (control de calidad 20-nov contra la captura): barra brillante centrada en el strike con
   // extremos redondeados, sombra oscura debajo pegada al cero y puntos azules de "max change" con su color original.
-  const barras = g.v.barras, sombras = new Map(g.v.sombras || []), puntos = puntosGB(g.v.puntos);
+  const barras = g.v.barras, sombras = new Map(g.v.sombras || []), puntos = puntosGB(g.v.puntos, g.v.barras);
   const ancho = W - gM.priceScale('right').width(), altoT = 28;
   const cero = Math.round(ancho * 0.45), maxIzq = cero - 12, maxDer = (ancho - cero) * 0.55;
   const todos = [...barras.map((b) => b[1]), ...[...sombras.values()], ...puntos.flatMap((p) => p[1].map((q) => q[0]))];
@@ -1271,7 +1271,23 @@ const GP_MC = { 1: ['#9ca3af', '1 min'], 5: ['#ffffff', '5 min'], 10: ['#facc15'
 // descarta lo que no es azul, la columna que se repite en casi todos los strikes (la línea de la hora) y la ventana
 // se deduce del color más cercano de la leyenda de GexBot (medida en la captura del 25-nov 13:46).
 const LEYENDA_GB = { 1: [198, 221, 224], 5: [128, 210, 238], 10: [42, 153, 199], 15: [33, 104, 163], 30: [23, 43, 115] };
-function puntosGB(puntos) {
+// 30-nov (Guillermo: "¿por qué tengo 2 bolitas amarillas en la misma barra?"): GexBot dibuja UN punto por ventana (1/5/10/15/30
+// min) en cada strike, pero el lector a veces lee el mismo punto dos veces (a 4 px) o toma velas del precio (azul oscuro, que
+// GexBot pinta encima de las barras) como puntos de 15/30 min. Se deja uno por ventana: el más cercano a la punta de la barra.
+function unoPorVentana(lista, largo) {
+  const mejor = new Map();
+  for (const q of lista) {
+    const v = q[2]; if (v == null) continue;
+    const d = Math.abs(Math.abs(q[0]) - Math.abs(largo || 0));
+    if (!mejor.has(v) || d < mejor.get(v)[0]) mejor.set(v, [d, q]);
+  }
+  return [...mejor.values()].map((x) => x[1]).sort((a, b) => a[0] - b[0]);
+}
+function puntosGB(puntos, barras) {
+  const r = puntosGBcrudo(puntos), largo = new Map((barras || []).map(([k, v]) => [k, v]));
+  return r.map(([k, l]) => [k, unoPorVentana(l, largo.get(k))]).filter(([, l]) => l.length);
+}
+function puntosGBcrudo(puntos) {
   if (!Array.isArray(puntos) || !puntos.length) return [];
   if (puntos.some(([, l]) => l.some((q) => q.length > 2))) return puntos;   // lector nuevo: ya trae la ventana
   const esAzul = (c) => c && c[2] > 100 && c[2] > c[0] + 20 && c[2] >= c[1] - 25;
