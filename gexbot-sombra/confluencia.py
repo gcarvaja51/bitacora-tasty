@@ -539,6 +539,14 @@ class Continuo:
                 if lec.get("tipo") == "gexz" and lec.get("barras"):
                     k = "tradytics_gex" if lec.get("ticker") == "SPX" else f"tradytics_gex_{str(lec.get('ticker')).lower()}"
                     self.estado[k], self.capt[k] = lec, h
+                    # 30-nov (Guillermo): Tradytics quitó el rango de SPY de su página; los imanes del /gexz SPY del bot
+                    # pasan a ser los niveles de SPY de la capa Tradytics (la hoja los convierte a SPX)
+                    if lec.get("ticker") == "SPY" and lec.get("magnet"):
+                        mg = [float(x) for x in (lec.get("magnet"), lec.get("magnet2")) if x]
+                        self.spy_niv = (h, [min(mg), max(mg)])
+                        if self.estado.get("tradytics") and not self.estado["tradytics"].get("error"):
+                            base = dict(self.estado["tradytics"], spy_rango=self.spy_niv[1])
+                            self.pend["tradytics"] = (h, base)
                     log(f"tradytics_bot: {lec.get('ticker')} {f.name} · máx + {lec.get('max_pos', [[None]])[0][:2]} · máx − {lec.get('max_neg', [[None]])[0][:2]}"
                         + (f" · magnet {lec.get('magnet')}/{lec.get('magnet2')}" if lec.get("magnet") else ""))
                 else:
@@ -569,6 +577,9 @@ class Continuo:
             lec["archivo"] = f.name
             if clave == "hiro" and self.estado.get("hiro") and not self.estado["hiro"].get("error"):
                 self.hiro_prev = (self.capt["hiro"], self.estado["hiro"])
+            sn = getattr(self, "spy_niv", None)   # 30-nov: los imanes de SPY del bot acompañan a cada lectura de Tradytics (2 h)
+            if clave == "tradytics" and sn and not lec.get("spy_rango") and (h - sn[0]).total_seconds() <= 7200:
+                lec["spy_rango"] = sn[1]
             self.estado[clave], self.capt[clave] = lec, h
             if not lec.get("error"):
                 self.pend[clave] = (h, lec)

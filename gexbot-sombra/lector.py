@@ -1453,7 +1453,13 @@ def hiro_curva(im, calls_bn, puts_bn):
     if not col_a or not col_n or calls_bn is None or puts_bn is None:
         return []
     ya_fin, yn_fin = col_a[max(col_a)], col_n[max(col_n)]
-    if abs(ya_fin - yn_fin) >= 15:
+    # 30-nov (Guillermo: "la línea de calls sube pero el valor baja... compara con hace 10 minutos"): calibrar con el FINAL
+    # de cada curva es ruidoso (termina en barritas verticales) y cada captura salía con otra escala (puts de las 11:00:
+    # −3,40 en una y −2,95 en la siguiente). Manda el EJE (etiquetas 500M, −1B...) cuando su lectura es confiable.
+    eje0 = _eje_hiro(im)
+    if eje0 and eje0[3]:
+        a_v, b_v = eje0[0], eje0[1]
+    elif abs(ya_fin - yn_fin) >= 15:
         a_v = (calls_bn - puts_bn) / (ya_fin - yn_fin); b_v = calls_bn - a_v * ya_fin
     else:
         eje = _eje_hiro(im)

@@ -34,6 +34,7 @@
 <div class="sub">Trades virtuales de <b>MES</b> sobre el precio del SPX con las entradas de la señal 15m/2m de Discord data. No se envía ninguna orden a ningún bróker. Mismas reglas de la evaluación; ver abajo.</div>
 <div class="tabs"><button id="t-vivo" class="on">En vivo</button><button id="t-sim">Simulación noviembre (2–27 nov)</button></div>
 <div id="cuentas" class="grid"></div>
+<div id="decisiones"></div>
 <div class="card" style="margin-top:14px">
   <b>Reglas que aplica</b>
   <ul class="reglas" id="reglas"></ul>
@@ -95,11 +96,34 @@ function tarjeta(c, cfg) {
   if (!c.dias.length) html += `<tr><td colspan="5" class="dim">Todavía no hay días cerrados.</td></tr>`;
   return html + '</tbody></table></div>';
 }
+// 30-nov: decisiones de Guillermo (panel de Discord data) contra lo que habría hecho la señal sola
+function tablaDecisiones(ds, cfg) {
+  const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const hoy = ds.filter((d) => d.bot);
+  const res = (d) => d.bot && d.bot.pts != null ? d.bot.pts : null;
+  const suma = (xs) => xs.reduce((a, d) => a + (res(d) || 0), 0);
+  const apr = hoy.filter((d) => d.decision === 'aprobar'), rech = hoy.filter((d) => d.decision === 'rechazar');
+  const usdP = (pts) => pts * cfg.usdPunto * cfg.contratos;
+  let html = `<div class="card" style="margin-top:14px"><b>Tus decisiones vs el bot</b> <span class="dim">(clic sobre una etiqueta COMPRA/VENTA 15 o 5 en Discord data → Aprobar / Rechazar; la cuenta C opera solo las aprobadas, al precio del clic, y vence a los ${cfg.venceMin || 10} min)</span>`;
+  if (!ds.length) return html + '<div class="dim" style="margin-top:6px">Todavía no aprobaste ni rechazaste ninguna señal.</div></div>';
+  html += `<div style="margin:8px 0">Hoy: <b>${apr.length}</b> aprobadas → la señal sola habría hecho ${sg(usdP(suma(apr)))} · <b>${rech.length}</b> rechazadas → la señal sola habría hecho ${sg(usdP(suma(rech)))} <span class="dim">(si las rechazadas suman negativo, tu filtro le sacó pérdidas al bot)</span></div>`;
+  html += '<table><thead><tr><th>Señal</th><th>TF</th><th>Lado</th><th>Tu decisión</th><th>C entró</th><th>La señal sola</th><th>Nota</th></tr></thead><tbody>';
+  for (const d of ds.slice().reverse().slice(0, 60)) {
+    const b = d.bot, r = res(d);
+    html += `<tr><td>${d.fecha.slice(5)} ${hm(d.fin)}</td><td>${d.tt}m</td><td>${d.lado === 'C' ? '<span class="pos">▲ compra</span>' : '<span class="neg">▼ venta</span>'}</td>`
+      + `<td>${d.decision === 'aprobar' ? '<span class="pos">✓ aprobada</span>' : '<span class="neg">✕ rechazada</span>'} ${hm(d.at)}</td>`
+      + `<td>${d.decision === 'aprobar' && d.precio ? d.precio.toFixed(2) : '<span class="dim">—</span>'}</td>`
+      + `<td>${b ? (r == null ? `<span class="dim">${b.motivo}</span>` : `${b.motivo} ${sg(usdP(r))}`) : '<span class="dim">—</span>'}</td>`
+      + `<td class="dim">${(d.nota || '').replace(/</g, '&lt;')}</td></tr>`;
+  }
+  return html + '</tbody></table></div>';
+}
 function pintar() {
   if (!datos) return;
   const cfg = datos.config;
   $('cuentas').innerHTML = datos.cuentas.map((c) => tarjeta(c, cfg)).join('') + (datos.faltan && datos.faltan.length ? `<div class="nota">Días sin datos: ${datos.faltan.join(', ')}</div>` : '');
   document.querySelectorAll('tr.dia').forEach((tr) => (tr.onclick = () => { abiertos[tr.dataset.k] = !abiertos[tr.dataset.k]; pintar(); }));
+  $('decisiones').innerHTML = modo === 'vivo' ? tablaDecisiones(datos.decisiones || [], cfg) : '';
   $('reglas').innerHTML = [
     `Cuenta de ${usd(cfg.saldoInicial)} · meta <b>+${usd(cfg.meta)}</b> · drawdown máximo <b>${usd(cfg.drawdown)}</b> al cierre del día (el piso se fija al cierre y se rompe en cualquier momento)`,
     `Consistencia ${Math.round(cfg.consistencia * 100)} %: el mejor día no puede pasar del ${Math.round(cfg.consistencia * 100)} % de la ganancia · mínimo ${cfg.diasMin} días operados`,

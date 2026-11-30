@@ -89,6 +89,16 @@
   #hiroGrande .cab .x { margin-left:auto; background:#1c1f26; color:#ddd; border:1px solid #333; border-radius:5px; padding:3px 10px; cursor:pointer; }
   #gHiroG { flex:1; position:relative; min-height:300px; }
   #recuadros { position:absolute; left:10px; top:24px; z-index:4; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+  #panelDec { position:fixed; right:18px; top:70px; z-index:60; width:320px; display:none; background:rgba(14,14,20,.98); border:1px solid #555; border-radius:9px; padding:12px 14px; font-size:12.5px; color:#ddd; box-shadow:0 8px 24px rgba(0,0,0,.6); }
+  #panelDec.on { display:block; }
+  #panelDec .pdTit { font-weight:700; font-size:14px; margin-bottom:6px; }
+  #panelDec .pdFila { margin:4px 0; line-height:1.4; }
+  #panelDec textarea { width:100%; box-sizing:border-box; margin-top:6px; background:#111; color:#ddd; border:1px solid #444; border-radius:5px; padding:5px; font:inherit; resize:vertical; }
+  #panelDec .pdBotones { display:flex; gap:6px; margin-top:8px; }
+  #panelDec button { flex:1; padding:7px 0; border-radius:6px; border:1px solid #444; background:#1d1d24; color:#ddd; cursor:pointer; font-weight:600; }
+  #panelDec #pdSi { background:#0f3d2b; border-color:#22c55e; color:#86efac; }
+  #panelDec #pdNo { background:#3d1515; border-color:#ef4444; color:#fca5a5; }
+  #panelDec button:disabled { opacity:.35; cursor:default; }
   #ayuda { position:fixed; z-index:50; pointer-events:none; display:none; max-width:340px; background:rgba(12,12,16,.96); border:1px solid #444; border-radius:7px; padding:7px 10px; font-size:12px; line-height:1.4; color:#ddd; box-shadow:0 4px 14px rgba(0,0,0,.5); }
   #ayuda b.t { display:block; font-size:12.5px; margin-bottom:2px; }
   #ayuda .v { color:#fff; font-weight:600; }
@@ -671,10 +681,13 @@ function redibujar() {
   }
   if (est.sigma.on && est.sigma.last) add(cierrePrevio, 'Last Closing', '#8a8a8a');
   if (est.trad.on && est.trad.rango) {   // rango de SPY de Tradytics convertido a SPX con la relación SPX/SPY del momento
-    const t = ultimo((x) => (x.tradytics?.spyRango?.[0] && x.tradytics?.spy ? x : null));
-    if (t && t.v.spx) {
-      const k = t.v.spx / t.v.tradytics.spy;
-      for (const [p, tit] of [[t.v.tradytics.spyRango[1], 'SPY range alto'], [t.v.tradytics.spyRango[0], 'SPY range bajo']]) {
+    // 30-nov: Tradytics quitó el rango de SPY de su página; ahora llegan los imanes del /gexz SPY de #tradytics-bot sin
+    // precio de SPY: se convierte con SPX/SPY ≈ 10,02 (medido 30-nov: 10,020–10,022; error ≈ ±1,5 pts)
+    const t = ultimo((x) => (x.tradytics?.spyRango?.[0] ? x : null));
+    if (t && (t.v.spx || !t.v.tradytics.spy)) {
+      const conPrecio = !!(t.v.tradytics.spy && t.v.spx), k = conPrecio ? t.v.spx / t.v.tradytics.spy : 10.02;
+      const nom = conPrecio ? ['SPY range alto', 'SPY range bajo'] : ['SPY magnet ↑', 'SPY magnet ↓'];
+      for (const [p, tit] of [[t.v.tradytics.spyRango[1], nom[0]], [t.v.tradytics.spyRango[0], nom[1]]]) {
         if (typeof p !== 'number' || !isFinite(p)) continue;
         const v = Math.round(p * k * 100) / 100; nivelesCercanos.push(v); ayudaNiveles.push([v, tit + ' $' + p]); etiquetas.push({ p: v, txt: `${tit} $${p}`, color: 'rgba(56,132,255,.9)' });
         lineasNivel.push(sBase.createPriceLine({ price: v, color: 'rgba(56,132,255,.9)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' }));
@@ -1063,7 +1076,7 @@ function pintarFlujo() {
 let pendiente = false;
 // Ayuda memoria (23-nov): cada barra/punto/triángulo dibujado deja su zona; al pasar el mouse se explica qué es.
 let zonas = [];
-const zona = (x, y, w, h, html) => { if (w < 0) { x += w; w = -w; } zonas.push({ x: x - 2, y: y - 2, w: w + 4, h: Math.max(h, 3) + 4, html }); };
+const zona = (x, y, w, h, html, accion) => { if (w < 0) { x += w; w = -w; } zonas.push({ x: x - 2, y: y - 2, w: w + 4, h: Math.max(h, 3) + 4, html, accion }); };
 // 25-nov (Guillermo: "cuando en un nivel, por ejemplo 7000, aparezcan varias plataformas marcando ese valor, pon el dato
 // en la misma fila"): los niveles del mismo strike (±0,5) van en UNA fila: una etiqueta por plataforma, alineadas a la
 // derecha, y el precio una sola vez sobre el eje. Grupos muy juntos se separan lo justo para no taparse.
@@ -1320,7 +1333,8 @@ function lienzoSombra(ctx, W, H) {
     ctx.setLineDash([3, 2]); ctx.strokeStyle = `rgb(${VIO})`; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 + .5, yTop + .5, w - 1, h - 1); ctx.setLineDash([]);
     ctx.beginPath(); ctx.moveTo(x, compra ? yv + 3 : yv - 3); ctx.lineTo(x, compra ? yTop : yTop + h); ctx.strokeStyle = `rgba(${VIO},.6)`; ctx.stroke();
     ctx.fillStyle = `rgb(${VIO})`; ctx.fillText(txt, x, yTop + h / 2 + .5);
-    zona(x - w / 2, yTop, w, h, `<b style="color:rgb(${VIO})">ENTRADA 5m / 2m</b> · ${compra ? 'COMPRA' : 'VENTA'}${s.reentrada ? ' +' + (s.orden - 1) : ''} ${hmDe(s.fin)} en ${fP(s.c.toFixed(2))}<br>${dia ? `Hoy el rango de 9:30–10:00 fue ${dia.r30.toFixed(0)} pts: la regla de la apertura elige <b>${dia.tt}m</b>${dia.tt === 5 ? ' (esta es la que vale hoy)' : ' (hoy vale la de 15)'}.` : 'La regla de la apertura elige la temporalidad a las 10:00.'} Se muestra siempre para comparar con la de 15.`);
+    zona(x - w / 2, yTop, w, h, `<b style="color:rgb(${VIO})">ENTRADA 5m / 2m</b> · ${compra ? 'COMPRA' : 'VENTA'}${s.reentrada ? ' +' + (s.orden - 1) : ''} ${hmDe(s.fin)} en ${fP(s.c.toFixed(2))}<br>${dia ? `Hoy el rango de 9:30–10:00 fue ${dia.r30.toFixed(0)} pts: la regla de la apertura elige <b>${dia.tt}m</b>${dia.tt === 5 ? ' (esta es la que vale hoy)' : ' (hoy vale la de 15)'}.` : 'La regla de la apertura elige la temporalidad a las 10:00.'} Se muestra siempre para comparar con la de 15.` + AY_CLIC, { tt: 5, s });
+    marcaDecision(ctx, 5, s, x, yTop, w, h);
   }
   ctx.restore();
 }
@@ -1367,7 +1381,8 @@ function lienzoSenal(ctx, W, H) {
     if (s.fuerte) { ctx.fill(); ctx.fillStyle = '#fff'; }
     else { ctx.fillStyle = 'rgba(14,14,18,.92)'; ctx.fill(); ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = `rgb(${col})`; }
     ctx.fillText(txt, x, yTop + h / 2 + 0.5);
-    zona(x - w / 2, compra ? yv + gap : yTop, w, h + fl, AY.senal(ss));
+    zona(x - w / 2, compra ? yv + gap : yTop, w, h + fl, AY.senal(ss) + AY_CLIC, { tt: 15, s });
+    marcaDecision(ctx, 15, s, x, yTop, w, h);
   }
   ctx.restore();
 }
@@ -1577,6 +1592,68 @@ gM.subscribeCrosshairMove((p) => {
   if (p.time === undefined) return mostrarAyuda(null);
   const ls = [...ayudaHiroSobre(p), ...lineasEnCursor(p)];
   mostrarAyuda(ls.length ? ls.slice(0, 2).join(SEP_AY) : null, p, 'gMain');
+});
+// ── 30-nov: VALIDACIÓN de Guillermo (cuenta C de la prueba de fondeo demo) ─────────────────────────────────────────────
+// Clic sobre una etiqueta COMPRA/VENTA 15 o 5 de HOY → panel Aprobar / Rechazar. C entra al precio del minuto del clic (vence a
+// los 10 min de la señal); A y B siguen tomando todas las señales en sombra y la página de la prueba compara quién acierta más.
+const AY_CLIC = '<br><span style="color:#a78bfa">Clic para aprobar o rechazar (cuenta C)</span>';
+let decisionesHoy = new Map(), venceMin = 10;
+const claveDec = (tt, lado, fin) => `${tt}|${lado}|${fin}`;
+const nyAhora = () => new Date().toLocaleString('en-CA', { timeZone: 'America/New_York', hour12: false });
+const esHoyVivo = () => corte == null && fecha === nyAhora().slice(0, 10);
+async function cargarDecisiones() {
+  if (!esHoyVivo()) return;
+  const j = await fetch('/api/fondeo-demo').then((r) => r.json()).catch(() => null);
+  if (!j || !j.ok) return;
+  venceMin = (j.config && j.config.venceMin) || 10;
+  decisionesHoy = new Map((j.decisiones || []).filter((d) => d.fecha === fecha).map((d) => [claveDec(d.tt, d.lado, d.fin), d]));
+  pedirLienzo();
+}
+setInterval(cargarDecisiones, 60000); setTimeout(cargarDecisiones, 4000);
+function marcaDecision(ctx, tt, s, x, yTop, w, h) {
+  const d = decisionesHoy.get(claveDec(tt, s.lado, s.fin)); if (!d) return;
+  const ok = d.decision === 'aprobar';
+  ctx.save(); ctx.font = 'bold 12px Inter, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = ok ? '#22c55e' : '#ef4444'; ctx.beginPath(); ctx.arc(x + w / 2 + 8, yTop + h / 2, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(ok ? '✓' : '✕', x + w / 2 + 8, yTop + h / 2 + 0.5); ctx.restore();
+}
+function abrirDecision(a) {
+  const s = a.s, compra = s.lado === 'C', d = decisionesHoy.get(claveDec(a.tt, s.lado, s.fin));
+  const ny = nyAhora(), ahora = +ny.slice(12, 14) * 60 + +ny.slice(15, 17);
+  const pasaron = ahora - s.fin, vencida = pasaron > venceMin, aprobada = d && d.decision === 'aprobar';
+  let p = $('panelDec');
+  if (!p) { p = document.createElement('div'); p.id = 'panelDec'; document.body.appendChild(p); }
+  const ult = velasDia[velasDia.length - 1];
+  const estadoDec = d ? `<div class="pdFila"><b style="color:${aprobada ? '#22c55e' : '#ef4444'}">${aprobada ? '✓ Aprobada' : '✕ Rechazada'}</b> a las ${hmDe(d.at)}${d.precio ? ' en ' + fP(d.precio.toFixed(2)) : ''}${d.nota ? ' · ' + d.nota.replace(/</g, '&lt;') : ''}</div>` : '';
+  p.innerHTML = `<div class="pdTit" style="color:${compra ? '#089981' : '#f23645'}">${compra ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}m / 2m · ${hmDe(s.fin)}</div>
+    <div class="pdFila">Precio de la señal <b>${fP(s.c.toFixed(2))}</b> · ahora <b>${ult ? fP(ult.c.toFixed(2)) : '—'}</b></div>
+    <div class="pdFila">Puntaje ${s.pts != null ? s.pts : '—'}/100${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}</div>
+    <div class="pdFila g">La cuenta C entra al precio del momento en que apruebes · stop 20 pts · vence a los ${venceMin} min de la señal (${vencida ? '<b style="color:#ef4444">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
+    ${estadoDec}
+    <textarea id="pdNota" placeholder="¿Por qué? (opcional: lo que ves que el bot no ve)" rows="2"></textarea>
+    <div class="pdBotones"><button id="pdSi" ${vencida || aprobada ? 'disabled' : ''}>✓ Aprobar</button><button id="pdNo" ${aprobada ? 'disabled' : ''}>✕ Rechazar</button><button id="pdX">Cerrar</button></div>
+    <div id="pdMsg" class="g"></div>`;
+  p.classList.add('on');
+  const enviar = async (decision) => {
+    $('pdMsg').textContent = 'Enviando…';
+    const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fecha, tt: a.tt, lado: s.lado, fin: s.fin, precio: s.c, decision, nota: $('pdNota').value }) })
+      .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+    if (r.ok) {
+      decisionesHoy.set(claveDec(a.tt, s.lado, s.fin), r.decision); pedirLienzo();
+      $('pdMsg').innerHTML = decision === 'aprobar' ? `<b style="color:#22c55e">Aprobada</b>: C entra en ${r.decision.precio != null ? fP(r.decision.precio.toFixed(2)) : '—'}` : '<b style="color:#ef4444">Rechazada</b> (queda para comparar)';
+      setTimeout(() => p.classList.remove('on'), 1800);
+    } else $('pdMsg').innerHTML = `<b style="color:#ef4444">${r.error || 'no se pudo'}</b>`;
+  };
+  $('pdSi').onclick = () => enviar('aprobar'); $('pdNo').onclick = () => enviar('rechazar'); $('pdX').onclick = () => p.classList.remove('on');
+}
+gM.subscribeClick((p) => {
+  if (!p || !p.point) return;
+  const { x, y } = p.point;
+  const z = zonas.filter((q) => q.accion && x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h)[0];
+  if (!z) return;
+  if (!esHoyVivo()) { mostrarAyuda('<b>Solo se aprueban señales de hoy, en vivo</b> (no en días pasados ni en la reproducción).', p, 'gMain'); return; }
+  abrirDecision(z.accion);
 });
 const AY_HIRO = [
   [sCalls, 'HIRO propio · calls (réplica 0DTE, en sombra)', '#3b82f6', 'Impacto acumulado de hoy de las órdenes de <b>calls</b> en la cobertura de los creadores de mercado (lado agresor × delta). La pendiente dice hacia dónde empuja ese flujo.'],

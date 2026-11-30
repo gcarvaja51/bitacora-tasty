@@ -26,14 +26,25 @@ const metaDe = (fecha) => CONFIG.metaPorDia[fecha] ?? CONFIG.metaPts;
 const CUENTAS = [
   { id: 'A', nombre: 'Señal principal 15m / 2m', modo: 'principal' },
   { id: 'B', nombre: 'Regla de la sombra (15m o 5m según la apertura)', modo: 'sombra' },
+  // 30-nov (Guillermo: "gestionar las entradas con una validación mía... clic sobre la señal y un panel de aprobación; ejecutar en
+  // la sombra todas las señales y después comparamos quién es más asertivo"): C solo opera lo que él aprueba, al precio del
+  // minuto en que aprueba; la aprobación vence a los 10 min de la señal. A y B siguen tomando todo.
+  { id: 'C', nombre: 'Validada por Guillermo', modo: 'validada' },
 ];
+const VENCE_MIN = 10;
 const mm = (h) => +String(h).slice(0, 2) * 60 + +String(h).slice(3, 5);
 const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const r2 = (x) => Math.round(x * 100) / 100;
 const visible = (s) => !s.maduro && (!s.reentrada || s.orden <= 3);
 
 // Señales del día para una cuenta (mismo filtro de visibilidad que la hoja)
-function senales(modo, fecha, previas, velasDia, cerrada) {
+function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
+  if (modo === 'validada') {
+    const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && d.at - d.fin <= VENCE_MIN && d.precio)
+      .map((d) => ({ fin: d.at + 1, hm: hm(d.fin), c: d.precio, lado: d.lado, orden: 1, reentrada: false, tt: d.tt }))
+      .sort((a, b) => a.fin - b.fin);
+    return { lista, tt: null, r30: null };
+  }
   const vel = [...previas, ...velasDia.map((v) => ({ ...v, dia: fecha, hora: String(v.hora).slice(0, 5) }))];
   let tt = 15, r30 = null;
   if (modo === 'sombra') {
@@ -47,13 +58,13 @@ function senales(modo, fecha, previas, velasDia, cerrada) {
 }
 
 // Un día completo (o hasta la última vela) para una cuenta. estado = {saldo, piso, fase} al abrir el día.
-function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin }) {
+function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones }) {
   const C = CONFIG, velas = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
   const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, abierta: null, tt: null, r30: null };
   if (!velas.length) return res;
   const ultMin = velas[velas.length - 1].m;
   const cerrada = (x) => x.fin <= ultMin + (completo ? 1 : 0);
-  const { lista, tt, r30 } = senales(cuenta.modo, fecha, previas, velasDia, cerrada);
+  const { lista, tt, r30 } = senales(cuenta.modo, fecha, previas, velasDia, cerrada, decisiones);
   res.tt = tt; res.r30 = r30 != null ? r2(r30) : null;
   const flat = cierreMin + (cierreMin >= 960 ? 10 : -2);   // 4:10 pm; en media jornada cerramos 2 min antes del cierre (no liquidan solos)
   let pos = null, saldo = estado.saldo;
@@ -89,7 +100,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   for (const s of lista) {
     if (res.quemada) break;
     avanzar(s.fin);
-    const key = { hora: hm(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), tt };
+    const key = { hora: hm(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), tt: s.tt || tt };
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (pos) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
     if (C.limiteDiario && res.pnl <= -C.limiteDiario) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida' }); continue; }
@@ -104,6 +115,20 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     res.abierta = { ...pos, actual: r2(u.c), pts: r2(pts), usd: r2(pts * C.usdPunto * C.contratos) };
   }
   return res;
+}
+
+// Qué habría pasado con UNA señal sola (sin las reglas de la cuenta): entra al cierre de su vela, stop/meta del día
+function resultadoAislado(velasDia, fecha, s, cierreMin) {
+  const C = CONFIG, d = s.lado === 'C' ? 1 : -1, entrada = s.precio, stop = entrada - d * C.stopPts, meta = entrada + d * metaDe(fecha);
+  const flat = cierreMin + (cierreMin >= 960 ? 10 : -2);
+  const vs = velasDia.map((x) => ({ ...x, m: mm(x.hora) })).filter((x) => x.m >= s.desde).sort((a, b) => a.m - b.m);
+  for (const v of vs) {
+    if (v.m >= flat) return { motivo: 'cierre', pts: r2(d * (v.o - entrada)) };
+    if (d > 0 ? v.l <= stop : v.h >= stop) return { motivo: 'stop', pts: -C.stopPts, hora: hm(v.m) };
+    if (d > 0 ? v.h >= meta : v.l <= meta) return { motivo: 'meta', pts: metaDe(fecha), hora: hm(v.m) };
+  }
+  const u = vs[vs.length - 1];
+  return u && u.m >= cierreMin - 1 ? { motivo: 'cierre del día', pts: r2(d * (u.c - entrada)) } : { motivo: 'abierta', pts: u ? r2(d * (u.c - entrada)) : null };
 }
 
 // Aplica un día cerrado al estado de la cuenta (drawdown EOD, consistencia, aprobación).
@@ -161,9 +186,14 @@ class FondeoDemo {
     this.vivo = {}; this.sim = null; this._ocupado = false;
   }
   leer() {
-    try { return JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { /* primera vez */ }
+    try {
+      const e = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      for (const c of CUENTAS) if (!e.cuentas.some((x) => x.id === c.id)) e.cuentas.push(cuentaNueva(c, this.cal.fechaET()));   // 30-nov: C
+      e.decisiones = e.decisiones || [];
+      return e;
+    } catch { /* primera vez */ }
     const inicio = this.cal.fechaET();
-    return { creado: new Date().toISOString(), cuentas: CUENTAS.map((c) => cuentaNueva(c, inicio)) };
+    return { creado: new Date().toISOString(), cuentas: CUENTAS.map((c) => cuentaNueva(c, inicio)), decisiones: [] };
   }
   guardar() { try { fs.writeFileSync(this.file, JSON.stringify(this.estado)); } catch (e) { this.log('[fondeo-demo] no se pudo guardar: ' + e.message); } }
   diasMercado(desde, hasta) {
@@ -195,7 +225,7 @@ class FondeoDemo {
           if (!terminado) break;
           const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
           if (!velas.length || !previas) break;   // sin datos todavía: se reintenta en el próximo tick
-          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f) }));
+          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones }));
           cambio = true;
           if (cta.estado === 'QUEMADA') break;
         }
@@ -207,7 +237,7 @@ class FondeoDemo {
         const velas = this.hiro.serie(hoy).velas, previas = await this.hiro.velasPrevias(hoy);
         if (velas.length && previas) for (const cta of this.estado.cuentas) {
           if (cta.estado === 'QUEMADA' || cta.dias.some((d) => d.fecha === hoy)) continue;
-          this.vivo[cta.id] = simularDia(cta, hoy, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy) });
+          this.vivo[cta.id] = simularDia(cta, hoy, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones });
         }
       }
     } catch (e) { this.log('[fondeo-demo] ' + e.message); } finally { this._ocupado = false; }
@@ -216,7 +246,7 @@ class FondeoDemo {
   async simular(desde, hasta) {
     const clave = desde + '|' + hasta;
     if (this.sim && this.sim.clave === clave && Date.now() - this.sim.t < 6 * 3600000) return this.sim.res;
-    const ctas = CUENTAS.map((c) => cuentaNueva(c, desde)), faltan = [];
+    const ctas = CUENTAS.filter((c) => c.modo !== 'validada').map((c) => cuentaNueva(c, desde)), faltan = [];   // C no tiene decisiones pasadas
     for (const f of this.diasMercado(desde, hasta)) {
       const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
       if (!velas.length || !previas) { faltan.push(f); continue; }
@@ -237,7 +267,29 @@ class FondeoDemo {
     return null;
   }
   info() {
-    return { config: CONFIG, creado: this.estado.creado, cuentas: this.estado.cuentas.map((c) => resumen(c, this.vivo[c.id])) };
+    return { config: { ...CONFIG, venceMin: VENCE_MIN }, creado: this.estado.creado, cuentas: this.estado.cuentas.map((c) => resumen(c, this.vivo[c.id])), decisiones: this.decisionesConResultado() };
+  }
+  // 30-nov: decisión de Guillermo sobre una señal (panel de la hoja Discord data). Se guarda el precio y el minuto del CLIC.
+  decidir({ fecha, tt, lado, fin, decision, nota, precioSenal }) {
+    const hoy = this.cal.fechaET(), ahora = this.cal.minutosET();
+    if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de hoy' };
+    if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };
+    const v = this.hiro.serie(hoy).velas, u = v[v.length - 1];
+    const precio = u ? r2(u.c) : null, at = ahora;
+    if (decision === 'aprobar' && at - fin > VENCE_MIN) return { ok: false, error: `pasaron ${at - fin} min desde la señal (vence a los ${VENCE_MIN})` };
+    const d = { fecha, tt: +tt, lado, fin: +fin, decision, nota: String(nota || '').slice(0, 300), at, precio, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
+    const i = this.estado.decisiones.findIndex((x) => x.fecha === fecha && x.tt === d.tt && x.lado === lado && x.fin === d.fin);
+    if (i >= 0) { if (this.estado.decisiones[i].decision === 'aprobar') return { ok: false, error: 'ya estaba aprobada' }; this.estado.decisiones[i] = d; }
+    else this.estado.decisiones.push(d);
+    this.guardar(); this.tick();
+    return { ok: true, decision: d };
+  }
+  decisionesConResultado() {
+    const hoy = this.cal.fechaET(), velas = this.hiro.serie(hoy).velas;
+    return this.estado.decisiones.slice(-200).map((d) => {
+      if (d.fecha !== hoy || !velas.length || d.precioSenal == null) return d;
+      return { ...d, bot: resultadoAislado(velas, hoy, { lado: d.lado, precio: d.precioSenal, desde: d.fin }, this.cierreDe(hoy)) };
+    });
   }
   reiniciar(id) {
     const i = this.estado.cuentas.findIndex((c) => c.id === id); if (i < 0) return false;
@@ -247,4 +299,4 @@ class FondeoDemo {
   }
 }
 
-module.exports = { FondeoDemo, simularDia, cerrarDia, cuentaNueva, CONFIG, CUENTAS };
+module.exports = { FondeoDemo, simularDia, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };
