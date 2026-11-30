@@ -35,8 +35,8 @@ def arg(nombre, defecto):
     return type(defecto)(sys.argv[sys.argv.index(nombre) + 1]) if nombre in sys.argv else defecto
 
 
-def main():
-    fecha = next((a for a in sys.argv[1:] if re.fullmatch(r"\d{4}-\d{2}-\d{2}", a)), None)
+def main(fecha=None):
+    fecha = fecha or next((a for a in sys.argv[1:] if re.fullmatch(r"\d{4}-\d{2}-\d{2}", a)), None)
     if not fecha:
         sys.exit("uso: python subir_capturas.py AAAA-MM-DD")
     carpeta = BASE / "capturas" / fecha
@@ -104,5 +104,29 @@ def main():
     print(f"listo: {n}/{len(pendientes)} subidas, {total / 1e6:.1f} MB")
 
 
+def continuo(cada=60):
+    """30-nov (Guillermo: "las capturas deben subir online"): sube las capturas nuevas del día cada `cada` segundos,
+    desde que se lanza hasta las 16:15 ET. Lo arranca confluencia_diaria.cmd en segundo plano junto al barrido.
+    Cada vuelta es la misma subida idempotente de main() (solo sube lo que el servidor todavía no tiene)."""
+    import datetime as dt
+    import time
+    from zoneinfo import ZoneInfo
+    while True:
+        ny = dt.datetime.now(ZoneInfo("America/New_York"))
+        if ny.weekday() >= 5 or ny.strftime("%H:%M") > "16:15":
+            print(f"[{ny:%H:%M:%S}] continuo: fuera de horario, termina", flush=True)
+            return
+        try:
+            main(ny.date().isoformat())
+        except SystemExit as e:
+            print(f"[{ny:%H:%M:%S}] {e}", flush=True)
+        except Exception as e:
+            print(f"[{ny:%H:%M:%S}] error: {e}", flush=True)
+        time.sleep(cada)
+
+
 if __name__ == "__main__":
-    main()
+    if "--continuo" in sys.argv:
+        continuo(arg("--cada", 60))
+    else:
+        main()

@@ -14,6 +14,8 @@ REM 23-nov: chequeo de la sesion de Discord al arrancar (8:15): si esta cerrada,
 node barrido_discord.mjs --chequeo >> "%~dp0confluencia_tarea.log" 2>&1
 REM 24-nov: capturador continuo en segundo plano (no bloquea). Si hay otro Chromium con discord_profile, no arranca.
 start "" /b cmd /c "node barrido_discord.mjs --continuo >> barrido_continuo.log 2>&1"
+REM 30-nov (Guillermo: "las capturas deben subir online"): sube al servidor las capturas nuevas cada 60 s hasta 16:15 ET
+start "" /b cmd /c "python -u subir_capturas.py --continuo >> subir_continuo.log 2>&1"
 python confluencia.py --continuo >> "%~dp0confluencia_tarea.log" 2>&1
 echo [%DATE% %TIME%] Fin (codigo %ERRORLEVEL%) >> "%~dp0confluencia_tarea.log"
 REM el capturador debio salir solo tras el cierre; si sigue vivo se cierra SOLO ese node y el Chromium de discord_profile

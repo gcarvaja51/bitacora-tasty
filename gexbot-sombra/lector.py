@@ -628,6 +628,33 @@ def tradytics(ruta):
             d["vol_detalle"] = {"implicita": float(m.group(1)), "relacion": m.group(2).strip(), "realizada": float(m.group(3))}
     except Exception:
         pass
+    # 30-nov: Tradytics rediseñó las tarjetas (Intraday sentiment · Volatility pressure · Weekly sentiment); ya no trae
+    # el rango ni el precio de SPY. El "Leaning bullish" va en VERDE y _prep_claro lo borraba: el sentimiento salía del
+    # "Neutral" de la tarjeta semanal. Se lee cada tarjeta por separado con el canal mínimo (el color queda oscuro).
+    try:
+        import numpy as np
+        W, H = im.size
+
+        def tarjeta(x0, x1):
+            a = np.asarray(im.crop((int(W * x0), int(H * .165), int(W * x1), int(H * .33))))
+            g = Image.fromarray(a.min(axis=2))
+            g = g.resize((g.width * 2, g.height * 2)).point(lambda v: 0 if v < 150 else 255)
+            return [l.strip() for l in ocr(g, psm=6).lower().splitlines() if l.strip()]
+        t1, t2, t3 = tarjeta(.075, .355), tarjeta(.375, .655), tarjeta(.675, .95)
+        if t1 and "intraday" in t1[0] and len(t1) > 1:
+            m = re.search(r"\b(bullish|bearish|neutral)\b", t1[1])
+            if m:
+                d["sentimiento"] = m.group(1)
+            m = re.search(r"spent\s*\$?\s*(\d+(?:\.\d+)?)\s*([mb])\s*more on (puts|calls)", " ".join(t1))
+            if m:
+                d["exceso_prima"] = {"monto": float(m.group(1)), "unidad": m.group(2), "lado": m.group(3)}
+        pres = t2[1] if t2 and "volatility" in t2[0] and len(t2) > 1 else None
+        sem = re.search(r"\b(bullish|bearish|neutral)\b", t3[1]) if t3 and "weekly" in t3[0] and len(t3) > 1 else None
+        if pres or sem:
+            d["vol"] = (f"presión {pres}" if pres else "") + (f" · semanal {sem.group(1)}" if sem else "")
+            d["vol"] = d["vol"].strip(" ·")
+    except Exception:
+        pass
     return d
 
 
@@ -1288,7 +1315,19 @@ def quantdata(ruta):
             if lado in ("A", "B", "AA", "BB"):
                 break
         prima = _ocr_celda(im, (sx(1402), y1, sx(1545), y2), "0123456789$.KMB ")
-        sent = color(sx(1572), yc) or color(sx(1392), yc)
+        # 30-nov: Quant Data corrió las columnas ~20 px y el punto quedó fuera de x = 1572/1392 (sentimiento vacío en
+        # todas las filas): se busca el punto en una franja de la columna Sentiment y, si no, en la de Premium
+        sent = None
+        for xa, xb in ((1550, 1640), (1370, 1450)):
+            for x_ in range(sx(xa), sx(xb)):
+                for dy_ in (0, -1, 1):
+                    sent = color(x_, yc + dy_)
+                    if sent:
+                        break
+                if sent:
+                    break
+            if sent:
+                break
         num = lambda s: _num(re.sub(r"[^\d.]", "", s)) if re.search(r"\d", s or "") else None
         mp = re.search(r"(\d+(?:\.\d+)?)\s*([KMB])", prima.replace(" ", ""))
         dig = re.sub(r"[^0-9]", "", strike or "")
