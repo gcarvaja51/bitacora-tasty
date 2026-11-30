@@ -1837,7 +1837,8 @@ function datosHiro() {
 // 28-nov (Guillermo: "hacer la linea un poco menos gruesa"): 2 px (antes 3)
 const sobreCalls = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(59,130,246,.95)', lineWidth: 2, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
 const sobrePuts = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(240,122,42,.95)', lineWidth: 2, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
-const sobreNeto = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(34,195,184,.9)', lineWidth: 1, priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
+const sobreNeto = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(34,195,184,.9)', lineWidth: 2,   // 30-nov (Guillermo): un poco más gruesa (antes 1)
+  priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
 sobreCalls.createPriceLine({ price: 0, color: 'rgba(120,120,120,.6)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'HIRO 0' });
 function pintarHiroSobre() {
   const on = !!(fecha && est.hiro.on && est.hiro.sobre);
