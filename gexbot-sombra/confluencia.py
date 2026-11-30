@@ -474,7 +474,19 @@ class Continuo:
                     marcas[marca] = f
             if marcas:
                 marca = max(marcas)
-                if marca > str(self.visto.get("bola8", "")):
+                # 30-nov: el texto llega ~65 s ANTES que la Sonar; leído al instante, la curva quedaba vacía. Con texto y
+                # sin Sonar de esa marca (±1 min) se espera hasta 150 s desde que llegó el texto.
+                f0 = marcas[marca]
+                if f0.suffix == ".txt" and time.time() - f0.stat().st_mtime < 150:
+                    import datetime as _dtb
+                    try:
+                        t_ = _dtb.datetime.strptime(marca, "%Y%m%d%H%M")
+                        vec = {(t_ + _dtb.timedelta(minutes=k)).strftime("%Y%m%d%H%M") for k in (-1, 0, 1)}
+                    except ValueError:
+                        vec = {marca}
+                    if not any((c / f"bola8_{m_}_sonar.png").exists() for m_ in vec):
+                        marca = ""   # todavía no: se vuelve a mirar en la próxima vuelta
+                if marca and marca > str(self.visto.get("bola8", "")):
                     self.visto["bola8"] = marca
                     f = marcas[marca]
                     h = hora_captura(f, fecha)

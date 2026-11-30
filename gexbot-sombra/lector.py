@@ -89,6 +89,10 @@ def gexbot_classic(ruta):
         return _num(m.group(1)) if m else None
     vol, _, oi = t.partition("open interest")
     oi, _, mc = oi.partition("max change")
+    # 30-nov (panel nuevo): el recorte ahora incluye "update" (date/time/SPOT) arriba de "volume" y el spot salía como
+    # major positive (7333.92 en vez de 7350). Los imanes de volumen se buscan desde "zero gamma"
+    if "zero" in vol:
+        vol = vol[vol.index("zero"):]
     d["gamma_flip_gb"] = (lambda m: _num(m.group(1)) if m else None)(re.search(r"zero gamma\s*(" + NUM + ")", vol))
     def filas_major(sec):
         """Filas con número entre 'zero gamma' y 'net gex': 1.ª = major positive, 2.ª = major negative."""
@@ -102,6 +106,25 @@ def gexbot_classic(ruta):
         return out + [None, None]
     d["iman_pos_gb"], d["iman_neg_gb"] = filas_major(vol)[:2]
     d["iman_pos_gb_oi"], d["iman_neg_gb_oi"] = filas_major(oi)[:2]
+    # 30-nov: en el panel nuevo el OCR de corrido leyó "7300.00" como 7200 (major negative de volume). Se ubican las filas
+    # "positive"/"negative" (1.ª = volume, 2.ª = open interest) y se relee SOLO la celda del valor, ampliada y con dígitos.
+    try:
+        W_, H_ = im.size
+        pal = _ocr_tsv(im, (int(W_ * .82), int(H_ * .12), W_ - 4, int(H_ * .62)), esc=2, psm=11)
+        # la etiqueta "major negative" (rojo oscuro) no se detecta: se usan los VALORES de la columna derecha por altura
+        y_de = lambda w: next((yc_ for t_, xc_, yc_ in pal if t_.lower().startswith(w)), None)
+        y_zero, y_open, y_max = y_de("zero"), y_de("open") or y_de("interest"), y_de("max") or y_de("change")
+        vals_ = sorted((yc_, _num(t_)) for t_, xc_, yc_ in pal if xc_ > W_ * .88 and re.fullmatch(r"\d{4}\.\d{2}", t_))
+        if y_zero and y_open:
+            vv = [v for y_, v in vals_ if y_zero - 6 <= y_ < y_open]
+            if len(vv) >= 3:
+                d["iman_pos_gb"], d["iman_neg_gb"] = vv[1], vv[2]
+            if y_max:
+                vo = [v for y_, v in vals_ if y_open < y_ < y_max]
+                if len(vo) >= 2:
+                    d["iman_pos_gb_oi"], d["iman_neg_gb_oi"] = vo[0], vo[1]
+    except Exception:
+        pass
     # 23-nov: el "major negative" va en rojo oscuro sobre negro y el OCR leyó 7200 como 4200. Si un imán queda a más de
     # 600 puntos del Gamma Flip GB se prueba cambiando el primer dígito por el del flip; si tampoco cuadra, se descarta.
     # 26-nov: el 25-nov el que salió mal fue el FLIP (texto naranja: 7146 leído como 4146; 42 de 196 lecturas) y el arreglo
@@ -135,10 +158,18 @@ def _cambio_gamma(im):
     verde = lambda R, G, B: G > R + 40 and G > B
     rojo = lambda R, G, B: R > G + 50 and R > B + 30
     # filas = franjas con texto de color en la columna del strike
-    marcas = [any(verde(*px[x, y]) or rojo(*px[x, y]) for x in range(X(1085), X(1140))) for y in range(Y(360), Y(480))]
+    # 30-nov: con la ventana más alta que 16:9 (1722x1008) el bloque "max change gex" baja (y ≈ 0,63–0,73 H) y quedaba
+    # fuera de Y(360..480): "cambio" vacío todo el día. Se busca en una franja más alta; las 5 ÚLTIMAS filas de color son
+    # las del bloque (arriba quedan las de volume/open interest).
+    y_a, y_b = min(Y(360), int(H * .45)), max(Y(480), int(H * .78))
+    marcas = [any(verde(*px[x, y]) or rojo(*px[x, y]) for x in range(X(1085), X(1140))) for y in range(y_a, y_b)]
+    # huecos de 1–3 px dentro de una misma línea de texto (a esta escala los dígitos se cortan) no la parten en dos
+    for i in range(1, len(marcas) - 3):
+        if not marcas[i] and marcas[i - 1] and any(marcas[i + 1:i + 4]):
+            marcas[i] = True
     filas, ini = [], None
     for i, on in enumerate(marcas + [False]):
-        y = Y(360) + i
+        y = y_a + i
         if on and ini is None:
             ini = y
         elif not on and ini is not None:
@@ -152,6 +183,13 @@ def _cambio_gamma(im):
         s = _ocr_celda(im, (X(1085), Y(ya), X(1140), Y(yb)), lista="0123456789", canal_max=True)
         v = _ocr_celda(im, (X(1160), Y(ya), X(1262), Y(yb)), lista="0123456789.-Bn", canal_max=True)
         ms, mv = re.search(r"\d{4}", s), re.search(r"(\d+\.\d{4})", v)
+        if not (ms and mv):
+            # 30-nov (panel nuevo): el strike quedó más a la derecha y el recorte fijo lo corta. Se lee la parte derecha
+            # de la fila de una vez ("7350 0.7206Bn") y se separan el strike (4 dígitos) y el valor (x.xxxx)
+            fila_t = _ocr_celda(im, (int(W * .872), Y(ya), W - 8, Y(yb)), lista="0123456789.-Bn ", canal_max=True)
+            mf = re.search(r"(\d{4})\D+(\d+\.\d{4})", fila_t or "")
+            if mf:
+                ms, mv = re.search(r"\d{4}", mf.group(1)), re.search(r"(\d+\.\d{4})", mf.group(2))
         g = r = 0
         for y in range(Y(ya), Y(yb)):
             for x in range(X(1160), X(1262)):
