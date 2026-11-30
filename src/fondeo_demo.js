@@ -19,7 +19,10 @@ const CONFIG = {
   saldoInicial: 50000, meta: 3000, drawdown: 2000, consistencia: 0.30, diasMin: 4,
   limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: 11, comision: 1.5,   // comisión ida y vuelta por contrato (estimada)
   colchon: 2100, retiroMin: 500, rangoSombra: 40,
+  // 30-nov (Guillermo): "gestionémoslas como scalping, profit muy corto y salimos" · "solo por hoy, después ajustamos" → meta 7 pts SOLO ese día
+  metaPorDia: { '2026-11-30': 7 },
 };
+const metaDe = (fecha) => CONFIG.metaPorDia[fecha] ?? CONFIG.metaPts;
 const CUENTAS = [
   { id: 'A', nombre: 'Señal principal 15m / 2m', modo: 'principal' },
   { id: 'B', nombre: 'Regla de la sombra (15m o 5m según la apertura)', modo: 'sombra' },
@@ -92,7 +95,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (C.limiteDiario && res.pnl <= -C.limiteDiario) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida' }); continue; }
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
-    pos = { ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), meta: r2(s.c + d * C.metaPts), desde: s.fin, contratos: C.contratos, reentrada: !!s.reentrada };
+    pos = { ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), meta: r2(s.c + d * metaDe(fecha)), desde: s.fin, contratos: C.contratos, reentrada: !!s.reentrada };
   }
   avanzar(24 * 60);
   if (pos && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; cerrar(u.c, u.m, 'cierre del día'); }

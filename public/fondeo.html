@@ -103,7 +103,7 @@ function pintar() {
   $('reglas').innerHTML = [
     `Cuenta de ${usd(cfg.saldoInicial)} · meta <b>+${usd(cfg.meta)}</b> · drawdown máximo <b>${usd(cfg.drawdown)}</b> al cierre del día (el piso se fija al cierre y se rompe en cualquier momento)`,
     `Consistencia ${Math.round(cfg.consistencia * 100)} %: el mejor día no puede pasar del ${Math.round(cfg.consistencia * 100)} % de la ganancia · mínimo ${cfg.diasMin} días operados`,
-    `${cfg.contratos} MES por entrada (${usd(cfg.usdPunto)} por punto) · stop ${cfg.stopPts} pts (${usd(cfg.stopPts * cfg.usdPunto * cfg.contratos)}) · meta ${cfg.metaPts} pts (${usd(cfg.metaPts * cfg.usdPunto * cfg.contratos)}) · comisión ${usd(cfg.comision)} por contrato`,
+    `${cfg.contratos} MES por entrada (${usd(cfg.usdPunto)} por punto) · stop ${cfg.stopPts} pts (${usd(cfg.stopPts * cfg.usdPunto * cfg.contratos)}) · meta ${cfg.metaPts} pts (${usd(cfg.metaPts * cfg.usdPunto * cfg.contratos)})${Object.entries(cfg.metaPorDia || {}).map(([f, p]) => ` · el ${f}: ${p} pts (scalping)`).join('')} · comisión ${usd(cfg.comision)} por contrato`,
     `Límite diario de pérdida ${usd(cfg.limiteDiario)} (add-on recomendado) · en evaluación, tope diario de ganancia +${usd(cfg.topeDiario)} para cuidar la consistencia`,
     'Una posición a la vez · última entrada 3:00 pm · todo cerrado a las 4:10 pm (en media jornada, 2 min antes del cierre)',
     'Al aprobar: la cuenta vuelve a $50.000 como fondeada (drawdown EOD que se bloquea en $50.100, colchón $2.100, retiro mínimo $500) · Noticias T1 (FOMC, CPI, empleo): todavía no se bloquean automáticamente',
