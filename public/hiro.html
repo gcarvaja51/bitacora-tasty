@@ -197,7 +197,7 @@ const CAPAS = [
   // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
   // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
   // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
-  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'También desde el 4º impulso de 15m (tendencia madura)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Sombra: temporalidad del día (rango 9:30–10:00 ≥ 40 pts → 15m, si no 5m)']] },
+  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'También desde el 4º impulso de 15m (tendencia madura)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Entradas de 5m / 2m siempre (etiqueta 5, violeta) junto a las de 15m (etiqueta 15)']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -502,8 +502,10 @@ function temporalidadSombra() {
   return { tt: r30 >= SOMBRA_RANGO ? 15 : 5, r30 };
 }
 let sombraCache = { clave: null, lista: [] };
+// 30-nov (Guillermo: "las entradas de 15 min marcarlas como 15 y las de 5 min como 5, así analizamos ambos temas a la vez"):
+// las de 5m/2m se calculan y dibujan SIEMPRE (antes solo los días de rango < 40); la regla del día queda en el recuadro y la ayuda.
 function senalesSombra() {
-  const t = temporalidadSombra(); if (!t || t.tt === 15) return [];
+  const t = { tt: 5 };
   const base = senalesHoy(); const clave = senalCache.clave;
   if (sombraCache.clave === clave) return sombraCache.lista;
   const ny = new Date().toLocaleString('en-CA', { timeZone: 'America/New_York', hour12: false });
@@ -737,7 +739,7 @@ function recuadros() {
       const vis = L.filter(senalVisible), u = vis[vis.length - 1];
       const ult = u ? `<br><span class="g">Última: ${u.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${u.reentrada ? ' +' + (u.orden - 1) : ''} ${hmDe(u.fin)} · ${u.pts}/100 · ${vis.length} en el día</span>` : '';
       let som = '';
-      if (est.senal.sombra !== false) { const t = temporalidadSombra(); som = t ? `<br><span style="color:#a78bfa">Sombra: hoy <b>${t.tt}m / 2m</b> (rango 9:30–10:00 = ${t.r30.toFixed(0)} pts ${t.r30 >= SOMBRA_RANGO ? '≥' : '<'} ${SOMBRA_RANGO})${t.tt === 15 ? ' · igual a la señal principal' : ` · ${senalesSombra().filter((s) => !s.maduro && (!s.reentrada || s.orden <= 3)).length} señales en sombra`}</span>` : '<br><span style="color:#a78bfa">Sombra: la temporalidad del día se elige a las 10:00</span>'; }
+      if (est.senal.sombra !== false) { const t = temporalidadSombra(), n5 = senalesSombra().filter((s) => !s.maduro && (!s.reentrada || s.orden <= 3)).length; som = `<br><span style="color:#a78bfa">Entradas de 5m / 2m (etiqueta 5): <b>${n5}</b> hoy · ${t ? `regla de la apertura: rango 9:30–10:00 = ${t.r30.toFixed(0)} pts ${t.r30 >= SOMBRA_RANGO ? '≥' : '<'} ${SOMBRA_RANGO} → hoy vale la de <b>${t.tt}</b>` : 'la regla de la apertura elige a las 10:00'}</span>`; }
       r.push(`<div class="rec"><b style="color:#089981">Señal 15m / 2m</b> · ${hmDe(es.fin)} · ${txt}${ult}${som}</div>`);
     }
   }
@@ -1302,7 +1304,7 @@ function velaEntrada(ctx, s, ancho, H) {
 }
 function lienzoSombra(ctx, W, H) {
   const e = est.senal; if (!e || !e.on || e.sombra === false || !fecha) return;
-  const t = temporalidadSombra(); if (!t || t.tt === 15) return;
+  const t = { tt: 5 }, dia = temporalidadSombra();
   const lista = senalesSombra().filter((s) => !s.maduro && (!s.reentrada || s.orden <= 3));
   const ancho = W - gM.priceScale('right').width(), VIO = '167,139,250';
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 10px Inter, system-ui';
@@ -1312,13 +1314,13 @@ function lienzoSombra(ctx, W, H) {
     for (const v of velasDia) if (balde(String(v.hora).slice(0, 5)) === hb) { hi = Math.max(hi, v.h); lo = Math.min(lo, v.l); }
     if (!isFinite(hi)) { hi = lo = s.c; }
     const yv = sBase.priceToCoordinate(compra ? lo : hi); if (yv == null) continue;
-    const txt = `${t.tt}m ${compra ? '▲' : '▼'}${s.reentrada ? '+' + (s.orden - 1) : ''}`, w = ctx.measureText(txt).width + 10, h = 14;
+    const txt = s.reentrada ? `5 +${s.orden - 1}` : `${compra ? 'COMPRA' : 'VENTA'} 5`, w = ctx.measureText(txt).width + 10, h = 14;
     const yTop = compra ? yv + 30 : yv - 30 - h;   // más lejos de la vela que la señal principal, para no taparla
     ctx.fillStyle = 'rgba(14,14,18,.9)'; ctx.fillRect(x - w / 2, yTop, w, h);
     ctx.setLineDash([3, 2]); ctx.strokeStyle = `rgb(${VIO})`; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 + .5, yTop + .5, w - 1, h - 1); ctx.setLineDash([]);
     ctx.beginPath(); ctx.moveTo(x, compra ? yv + 3 : yv - 3); ctx.lineTo(x, compra ? yTop : yTop + h); ctx.strokeStyle = `rgba(${VIO},.6)`; ctx.stroke();
     ctx.fillStyle = `rgb(${VIO})`; ctx.fillText(txt, x, yTop + h / 2 + .5);
-    zona(x - w / 2, yTop, w, h, `<b style="color:rgb(${VIO})">SOMBRA ${t.tt}m / 2m</b> · ${compra ? 'COMPRA' : 'VENTA'}${s.reentrada ? ' +' + (s.orden - 1) : ''} ${hmDe(s.fin)} en ${fP(s.c.toFixed(2))}<br>Hoy el rango de 9:30–10:00 fue ${t.r30.toFixed(0)} pts (&lt; ${SOMBRA_RANGO}): la regla en prueba usa ${t.tt} min como tendencia. No reemplaza la señal de 15m.`);
+    zona(x - w / 2, yTop, w, h, `<b style="color:rgb(${VIO})">ENTRADA 5m / 2m</b> · ${compra ? 'COMPRA' : 'VENTA'}${s.reentrada ? ' +' + (s.orden - 1) : ''} ${hmDe(s.fin)} en ${fP(s.c.toFixed(2))}<br>${dia ? `Hoy el rango de 9:30–10:00 fue ${dia.r30.toFixed(0)} pts: la regla de la apertura elige <b>${dia.tt}m</b>${dia.tt === 5 ? ' (esta es la que vale hoy)' : ' (hoy vale la de 15)'}.` : 'La regla de la apertura elige la temporalidad a las 10:00.'} Se muestra siempre para comparar con la de 15.`);
   }
   ctx.restore();
 }
@@ -1351,7 +1353,7 @@ function lienzoSenal(ctx, W, H) {
         zona(xp - 4, yp - 4, 8, 8, AY.senal(ss));
       }
     }
-    const txt = s.reentrada ? '+' + (s.orden - 1) : compra ? 'COMPRA' : 'VENTA';
+    const txt = s.reentrada ? '15 +' + (s.orden - 1) : compra ? 'COMPRA 15' : 'VENTA 15';   // 30-nov: etiqueta 15 (las de 5m van aparte con 5)
     ctx.font = (s.reentrada ? 'bold 10px' : 'bold 11px') + ' Inter, system-ui';
     const w = ctx.measureText(txt).width + 12, h = s.reentrada ? 15 : 18, fl = 6, gap = 4;
     const yTop = compra ? yv + gap + fl : yv - gap - fl - h;
