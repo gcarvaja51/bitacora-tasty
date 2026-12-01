@@ -17355,6 +17355,21 @@ app.get('/api/mes', async (req, res) => {
       velas: velas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms]), previas: previas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms]), senales: [...noche, ...dia].sort((a, b) => a.ms - b.ms) });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// 1-dic: velas del MES que manda el respaldo del PC (scripts/mes_respaldo.js) cuando dxLink rechaza la conexión desde Railway
+// ("502"). Firma HMAC-SHA256 con TT_CLIENT_SECRET sobre "ts|simbolo|n|último t"; vence a los 5 minutos.
+app.post('/api/mes/velas', (req, res) => {
+  try {
+    const { ts, simbolo, velas } = req.body || {};
+    const secreto = process.env.TT_CLIENT_SECRET || '';
+    if (!secreto) return res.status(503).json({ ok: false, error: 'el servidor no tiene TT_CLIENT_SECRET' });
+    if (!Number.isFinite(+ts) || Math.abs(Date.now() - ts) > 300000) return res.status(401).json({ ok: false, error: 'firma vencida' });
+    const n = Array.isArray(velas) ? velas.length : 0, ult = n ? velas[n - 1][0] : 0;
+    const esperada = require('crypto').createHmac('sha256', secreto).update(`${ts}|${simbolo}|${n}|${ult}`).digest('hex');
+    const dada = String(req.headers['x-mes-firma'] || '');
+    if (dada.length !== esperada.length || !require('crypto').timingSafeEqual(Buffer.from(dada), Buffer.from(esperada))) return res.status(401).json({ ok: false, error: 'firma inválida' });
+    res.json(mes.ingerir(String(simbolo), velas));
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")
 app.post('/api/fondeo-demo/decision', (req, res) => {
   try { const b = req.body || {}; res.json(fondeoDemo.decidir({ fecha: String(b.fecha || ''), tt: b.tt, lado: String(b.lado || ''), fin: b.fin, decision: String(b.decision || ''), nota: b.nota, precioSenal: b.precio, contratos: b.contratos })); }

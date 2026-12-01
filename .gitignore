@@ -154,3 +154,4 @@ capturas_discord/
 
 # MES minuto a minuto (src/mes.js): en local DATA_DIR es el repo
 mes/
+mes_respaldo/

@@ -56,7 +56,7 @@ class Mes {
     this.velas = new Map();   // simbolo -> Map(t -> [t, o, h, l, c])
     this.ws = null; this.vivo = false; this.subs = [];
     this.ses = new Map();   // caché t -> {dia, ms}
-    this.diag = { intentos: 0, ultimoError: null, ultimoCierre: null, autorizado: false, conectadoEn: null };   // 1-dic: para ver desde /api/mes por qué no conecta
+    this.diag = { intentos: 0, ultimoError: null, ultimoCierre: null, autorizado: false, conectadoEn: null, respaldo: null };   // 1-dic: para ver desde /api/mes por qué no conecta
   }
   archivo(sim) { return path.join(this.dir, sim.replace(/[/:]/g, '').replace('XCME', '') + '.json'); }
   mapa(sim) {
@@ -126,6 +126,24 @@ class Mes {
     const cerrar = (code, reason) => { clearInterval(ka); this.diag.ultimoCierre = `${code || ''} ${reason ? String(reason).slice(0, 120) : ''} · ${new Date().toISOString()}`; if (this.ws === ws) { this.ws = null; setTimeout(() => this.conectar(), 15000); } };
     ws.on('close', cerrar);
     ws.on('error', (e) => { this.diag.ultimoError = 'ws: ' + (e && e.message) + ' · ' + new Date().toISOString(); try { ws.close(); } catch {} });
+  }
+  // 1-dic: velas que llegan del respaldo del PC (scripts/mes_respaldo.js) cuando dxLink no acepta la conexión desde Railway.
+  // Se juntan con las propias; se descarta lo que no parezca una vela del MES (precio a más de 5 % de la última guardada).
+  ingerir(sim, velas) {
+    if (!/^\/MES[HMUZ]\d{2}:XCME$/.test(sim) || !Array.isArray(velas)) return { ok: false, error: 'datos inválidos' };
+    const m = this.mapa(sim), ultT = m.size ? Math.max(...m.keys()) : 0, ref = ultT ? m.get(ultT)[4] : null;
+    let nuevas = 0;
+    for (const v of velas.slice(-400)) {
+      if (!Array.isArray(v) || v.length < 5) continue;
+      const [t, o, h, l, c] = v.map(Number);
+      if (!(t > 1.7e12) || t > Date.now() + 120000 || ![o, h, l, c].every((x) => x > 0) || h < l) continue;
+      if (ref && Math.abs(c / ref - 1) > 0.05) continue;
+      if (!m.has(t)) nuevas++;
+      m.set(t, [t, o, h, l, c]); m._cambio = true;
+    }
+    if (nuevas || velas.length) { this.ultimaVela = Date.now(); this.diag.respaldo = { ultimo: new Date().toISOString(), nuevas, recibidas: velas.length }; }
+    const u = m.size ? Math.max(...m.keys()) : null;
+    return { ok: true, nuevas, ultima: u ? new Date(u).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour12: false }).slice(0, 5) : null };
   }
   // velas de 1 min de un día de sesión (contrato de ese día), con su minuto de sesión y la hora real de NY
   sesion(dia, sim = contratoDe(dia).simbolo) {
