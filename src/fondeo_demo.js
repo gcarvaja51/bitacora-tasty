@@ -14,16 +14,19 @@
 const fs = require('fs');
 const path = require('path');
 const { senalAlejandro } = require('../public/senal_alejandro.js');
+const { sesionDe, msDeReal, realDeMs } = require('./mes');
 
 const CONFIG = {
   saldoInicial: 50000, meta: 3000, drawdown: 2000, consistencia: 0.30, diasMin: 4,
   limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: 11, comision: 1.9,   // MFFU, Futures Instrument List: MES "Total Cost Round Trip" $1,90 (1-dic; antes 1,5 estimada)
   colchon: 2100, retiroMin: 500, rangoSombra: 40,
-  cierreAntesMin: 2,   // plano 2 min antes del cierre del mercado (MFFU liquida a las 4:10, pero nuestro precio es el SPX, que cierra a las 4:00, y en media jornada no liquidan solos)
-  inactividadDias: 7,
+  // 1-dic: plano a las 4:08 pm (MFFU liquida a las 4:10; Guillermo: "el cierre debe ser antes"). En media jornada MFFU NO liquida
+  // y quema la cuenta: plano 2 min antes del cierre de la bolsa (12:58). El día de MFFU va de 6 pm de la víspera a 4:10 pm.
+  planoNormal: '16:08', cierreAntesMin: 2, finDiaMFFU: '16:10',
+  inactividadDias: 7,   // MFFU: al menos un trade cada 7 días calendario, en evaluación y fondeada
   // Noticias T1 (MFFU, News Trading Policy, calendario oficial 2026): en FONDEADA nada abierto ni órdenes de 2 min antes a 2 min
   // después. En evaluación están permitidas. Las de las 8:30 caen antes de nuestra primera entrada; las de las 2 pm no.
-  noticiasT1: { '2026-12-04': ['08:30'], '2026-12-09': ['14:00'], '2026-12-10': ['08:30'], '2026-12-30': ['14:00'] },  // MFFU: al menos un trade cada 7 días, en evaluación y fondeada
+  noticiasT1: { '2026-12-04': ['08:30'], '2026-12-09': ['14:00'], '2026-12-10': ['08:30'], '2026-12-30': ['14:00'] },
   maxContratos: 30,   // MFFU Rapid 50K: 3 ES / 30 MES de posición máxima
   // 30-nov (Guillermo): "gestionémoslas como scalping, profit muy corto y salimos" · "solo por hoy, después ajustamos" → meta 7 pts SOLO ese día
   metaPorDia: { '2026-11-30': 7 },
@@ -41,14 +44,19 @@ const VENCE_MIN = 10;
 const mm = (h) => +String(h).slice(0, 2) * 60 + +String(h).slice(3, 5);
 const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const r2 = (x) => Math.round(x * 100) / 100;
+const hmS = (ms) => hm(realDeMs(ms));   // minuto de sesión (desde las 6 pm) → hora de NY
+// minuto real de plano y de fin del día de MFFU, según la hora de cierre de la bolsa ese día (960 normal, 780 media jornada)
+const planoReal = (cierreMin) => (cierreMin >= 960 ? mm(CONFIG.planoNormal) : cierreMin - CONFIG.cierreAntesMin);
+const finDiaReal = (cierreMin) => (cierreMin >= 960 ? mm(CONFIG.finDiaMFFU) : cierreMin + 10);
 const visible = (s) => !s.maduro && (!s.reentrada || s.orden <= 3);
 
 // Señales del día para una cuenta (mismo filtro de visibilidad que la hoja)
 function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
   if (modo === 'validada') {
-    const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && d.at - d.fin <= VENCE_MIN && d.precio)
-      .map((d) => ({ fin: d.at + 1, hm: hm(d.fin), c: d.precio, lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos,
-        manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: d.cierre.at + 1, precio: d.cierre.precio } : null }))
+    // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
+    const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
+      .map((d) => ({ fin: msDeReal(d.at) + 1, hm: hm(d.fin), c: d.precio, lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ses: true,
+        manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + 1, precio: d.cierre.precio } : null }))
       .sort((a, b) => a.fin - b.fin);
     return { lista, tt: null, r30: null };
   }
@@ -68,17 +76,28 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
 // 1-dic (Guillermo: "quiero que se permita tener una o dos o más entradas, a no ser que la plataforma de la cuenta de fondeo no me
 // lo permita"): la cuenta C (multiples) acumula entradas del MISMO lado hasta el máximo de MFFU Rapid 50K (30 MES). Una entrada del
 // lado contrario se salta: en la plataforma se netearía contra la abierta y MFFU prohíbe la cobertura. A y B: una posición a la vez.
-function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones }) {
-  const C = CONFIG, velas = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
-  const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, pausa: null, abierta: null, abiertas: [], tt: null, r30: null };
+// 1-dic (Guillermo: "no quiero... resultados raros o no esperados" al pasar a la prueba real): las señales de Discord data se
+// calculan sobre el SPX (velasDia), pero la entrada, el stop, la meta y los cierres se miden sobre el MES (opts.mes, velas de 1 min
+// con su minuto de sesión ms), que es lo que se opera en MFFU. Todos los minutos internos son de SESIÓN (0 = 6 pm de la víspera).
+// Sin velas del MES (días viejos, pruebas) se ejecuta sobre el SPX, como antes.
+function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes }) {
+  const C = CONFIG;
+  const spx = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
+  const velas = (mes && mes.length ? mes.map((v) => ({ ...v, m: v.ms })) : spx.map((v) => ({ ...v, m: v.m + 360 }))).sort((a, b) => a.m - b.m);
+  const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, pausa: null, abierta: null, abiertas: [], tt: null, r30: null, precio: mes && mes.length ? 'MES' : 'SPX' };
   if (!velas.length) return res;
   const ultMin = velas[velas.length - 1].m;
-  const cerrada = (x) => x.fin <= ultMin + (completo ? 1 : 0);
-  const { lista, tt, r30 } = senales(cuenta.modo, fecha, previas, velasDia, cerrada, decisiones);
+  const ultSpx = spx.length ? spx[spx.length - 1].m : -1;
+  const cerrada = (x) => x.fin <= ultSpx + (completo ? 1 : 0);
+  const sen = senales(cuenta.modo, fecha, previas, velasDia, cerrada, decisiones);
+  const { tt, r30 } = sen;
+  // señales del SPX (minuto real) → minuto de sesión y precio del MES al cierre de su vela
+  const precioEn = (ms) => { let u = null; for (const v of velas) { if (v.m >= ms) break; u = v; } return u ? u.c : null; };
+  const lista = sen.lista.map((x) => (x.ses ? x : { ...x, fin: msDeReal(x.fin), c: res.precio === 'MES' ? (precioEn(msDeReal(x.fin)) ?? x.c) : x.c, cSpx: x.c }));
   res.tt = tt; res.r30 = r30 != null ? r2(r30) : null;
-  const flat = cierreMin - C.cierreAntesMin;   // 1-dic (Guillermo: "el cierre debe ser antes"): todo plano 2 min antes del cierre del mercado (3:58 pm; media jornada 12:58)
+  const flat = msDeReal(planoReal(cierreMin));
   const enFondeada = estado.fase === 'FONDEADA';
-  const noticias = enFondeada ? (C.noticiasT1[fecha] || []).map((h) => [mm(h) - 2, mm(h) + 2]) : [];
+  const noticias = enFondeada ? (C.noticiasT1[fecha] || []).map((h) => [msDeReal(mm(h)) - 2, msDeReal(mm(h)) + 2]) : [];
   const enNoticia = (m) => noticias.find(([a, b]) => m >= a && m <= b);
   const multiples = !!(cuenta.multiples ?? CUENTAS.find((c) => c.id === cuenta.id)?.multiples);
   let pos = [], saldo = estado.saldo;
@@ -87,7 +106,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const cerrar = (p, precio, m, motivo) => {
     const pts = dir(p) * (precio - p.entrada);
     const usd = r2(pts * C.usdPunto * p.contratos - C.comision * p.contratos);
-    res.trades.push({ ...p, salida: r2(precio), horaSalida: hm(m), motivo, pts: r2(pts), usd });
+    res.trades.push({ ...p, salida: r2(precio), horaSalida: hmS(m), motivo, pts: r2(pts), usd });
     res.pnl = r2(res.pnl + usd); saldo = r2(saldo + usd); pos = pos.filter((x) => x !== p);
   };
   // precio al que el saldo de las abiertas (todas del mismo lado) toca el piso
@@ -104,8 +123,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     return prom + (pisoDia() - saldo + C.comision * ctr) / (d * k);
   };
   const tocarPiso = (ps, pp, m) => {
-    if (esDLL()) { for (const x of ps) cerrar(x, pp, m, 'límite diario'); res.pausa = hm(m); }
-    else { for (const x of ps) cerrar(x, pp, m, 'drawdown máximo'); res.quemada = hm(m); }
+    if (esDLL()) { for (const x of ps) cerrar(x, pp, m, 'límite diario'); res.pausa = hmS(m); }
+    else { for (const x of ps) cerrar(x, pp, m, 'drawdown máximo'); res.quemada = hmS(m); }
   };
   // avanza las posiciones abiertas por las velas de 1 min [desde, hasta)
   const avanzar = (hasta) => {
@@ -118,7 +137,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       for (const p of vivas) if (p.manual && v.m >= p.manual.fin) cerrar(p, p.manual.precio, p.manual.fin - 1, 'cierre manual');
       if (!pos.some((p) => v.m >= p.desde)) continue;
       const vivas2 = pos.filter((p) => v.m >= p.desde); vivas.length = 0; vivas.push(...vivas2);
-      if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre ' + hm(flat)); continue; }
+      if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre ' + hmS(flat)); continue; }
       if (enNoticia(v.m)) { for (const p of vivas) cerrar(p, v.o, v.m, 'noticia T1'); continue; }   // plano a T−2 min
       const d = dir(vivas[0]), extremo = d > 0 ? v.l : v.h;
       // stops en orden de cercanía (el más cercano al precio primero); antes de cada uno se mira si el piso llega antes
@@ -145,7 +164,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.quemada) break;
     avanzar(s.fin);
     if (res.quemada) break;
-    const key = { hora: hm(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), tt: s.tt || tt };
+    const key = { hora: hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), tt: s.tt || tt };
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     if (pos.length && !multiples) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
@@ -171,7 +190,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
 // Qué habría pasado con UNA señal sola (sin las reglas de la cuenta): entra al cierre de su vela, stop/meta del día
 function resultadoAislado(velasDia, fecha, s, cierreMin) {
   const C = CONFIG, d = s.lado === 'C' ? 1 : -1, entrada = s.precio, stop = entrada - d * C.stopPts, meta = entrada + d * metaDe(fecha);
-  const flat = cierreMin - C.cierreAntesMin;
+  const flat = planoReal(cierreMin);
   const vs = velasDia.map((x) => ({ ...x, m: mm(x.hora) })).filter((x) => x.m >= s.desde).sort((a, b) => a.m - b.m);
   for (const v of vs) {
     if (v.m >= flat) return { motivo: 'cierre', pts: r2(d * (v.o - entrada)) };
@@ -235,8 +254,8 @@ function resumen(cta, hoy) {
 }
 
 class FondeoDemo {
-  constructor({ hiro, calendario, dataDir, log = console.log }) {
-    this.hiro = hiro; this.cal = calendario; this.log = log;
+  constructor({ hiro, calendario, dataDir, log = console.log, mes = null }) {
+    this.hiro = hiro; this.cal = calendario; this.log = log; this.mes = mes;   // 1-dic: precio del MES (src/mes.js)
     this.file = path.join(dataDir, 'fondeo_demo.json');
     this.estado = this.leer();
     this.vivo = {}; this.sim = null; this._ocupado = false;
@@ -265,11 +284,33 @@ class FondeoDemo {
     return v;
   }
   cierreDe(fecha) { return this.cal.horaCierreMin(new Date(fecha + 'T17:00:00Z')); }
+  // día de sesión de MFFU en curso (desde las 6 pm es el del día de mercado siguiente) y minuto de sesión
+  sesionAhora() {
+    const s = sesionDe(Date.now());
+    if (s) return s;
+    return { dia: this.cal.fechaET(), ms: msDeReal(this.cal.minutosET()) };   // fuera de sesión (fin de semana, 5–6 pm): el día de calendario
+  }
+  velasMes(fecha) { try { return this.mes ? this.mes.sesion(fecha) : []; } catch (e) { this.log('[fondeo-demo] MES: ' + e.message); return []; } }
+  // último precio para una aprobación / cierre manual: el del MES si está fresco, si no el del SPX
+  ultimoPrecio(fecha) {
+    const m = this.velasMes(fecha), um = m[m.length - 1];
+    if (um && Date.now() - um.t < 5 * 60000) return { precio: r2(um.c), fuente: 'MES' };
+    const v = this.hiro.serie(this.cal.fechaET()).velas, u = v[v.length - 1];
+    return u ? { precio: r2(u.c), fuente: 'SPX' } : { precio: null, fuente: null };
+  }
+  // base = MES − SPX en el último minuto que tienen los dos (para dibujar las posiciones del MES sobre el gráfico del SPX)
+  base() {
+    const hoy = this.cal.fechaET(), v = this.hiro.serie(hoy).velas, m = this.velasMes(hoy);
+    if (!v.length || !m.length) return null;
+    const porHora = new Map(m.map((x) => [x.hora, x.c]));
+    for (let i = v.length - 1; i >= Math.max(0, v.length - 10); i--) { const c = porHora.get(String(v[i].hora).slice(0, 5)); if (c) return r2(c - v[i].c); }
+    return null;
+  }
   // un tick por minuto: cierra los días pendientes y recalcula el de hoy
   async tick() {
     if (this._ocupado) return; this._ocupado = true;
     try {
-      const hoy = this.cal.fechaET(), ahora = this.cal.minutosET();
+      const { dia: hoy, ms: ahoraS } = this.sesionAhora();
       let cambio = false;
       for (const cta of this.estado.cuentas) {
         if (cta.estado === 'QUEMADA') continue;
@@ -277,11 +318,11 @@ class FondeoDemo {
         const desde = ult ? this.diasMercado(ult, hoy).filter((d) => d > ult)[0] : cta.inicio;
         if (!desde) continue;
         for (const f of this.diasMercado(desde, hoy)) {
-          const terminado = f < hoy || ahora >= this.cierreDe(f) + 10;   // 1-dic: el día de MFFU termina a las 4:10 pm ET (saldo EOD)
+          const terminado = f < hoy || ahoraS >= msDeReal(finDiaReal(this.cierreDe(f)));   // el día de MFFU termina a las 4:10 pm ET (saldo EOD)
           if (!terminado) break;
           const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
           if (!velas.length || !previas) break;   // sin datos todavía: se reintenta en el próximo tick
-          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones }));
+          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones, mes: this.velasMes(f) }));
           cambio = true;
           if (cta.estado === 'QUEMADA') break;
         }
@@ -289,11 +330,14 @@ class FondeoDemo {
       if (cambio) this.guardar();
       // día en curso (en vivo)
       this.vivo = {};
-      if (this.cal.esDiaDeMercado(new Date(hoy + 'T17:00:00Z')) && ahora >= 570 && ahora < this.cierreDe(hoy) + 10) {
-        const velas = this.hiro.serie(hoy).velas, previas = await this.hiro.velasPrevias(hoy);
-        if (velas.length && previas) for (const cta of this.estado.cuentas) {
+      // 1-dic: el día en curso empieza a las 6 pm de la víspera (MFFU); de noche solo hay MES y las entradas que apruebe Guillermo
+      if (this.cal.esDiaDeMercado(new Date(hoy + 'T17:00:00Z')) && ahoraS < msDeReal(finDiaReal(this.cierreDe(hoy)))) {
+        const mes = this.velasMes(hoy);
+        const velas = hoy === this.cal.fechaET() ? this.hiro.serie(hoy).velas : [];
+        const previas = velas.length ? await this.hiro.velasPrevias(hoy) : [];
+        if ((velas.length && previas) || mes.length) for (const cta of this.estado.cuentas) {
           if (cta.estado === 'QUEMADA' || cta.dias.some((d) => d.fecha === hoy)) continue;
-          this.vivo[cta.id] = simularDia(cta, hoy, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones });
+          this.vivo[cta.id] = simularDia(cta, hoy, previas || [], velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones, mes });
         }
       }
     } catch (e) { this.log('[fondeo-demo] ' + e.message); } finally { this._ocupado = false; }
@@ -323,21 +367,23 @@ class FondeoDemo {
     return null;
   }
   info() {
-    return { config: { ...CONFIG, venceMin: VENCE_MIN }, creado: this.estado.creado, cuentas: this.estado.cuentas.map((c) => resumen(c, this.vivo[c.id])), decisiones: this.decisionesConResultado() };
+    return { config: { ...CONFIG, venceMin: VENCE_MIN }, creado: this.estado.creado, sesion: this.sesionAhora(), base: this.base(), mes: this.mes ? this.mes.estado() : null, cuentas: this.estado.cuentas.map((c) => resumen(c, this.vivo[c.id])), decisiones: this.decisionesConResultado() };
   }
   // 30-nov: decisión de Guillermo sobre una señal (panel de la hoja Discord data). Se guarda el precio y el minuto del CLIC.
   // 1-dic (Guillermo: "dejemos esa opción libre para meter más contratos cuando yo lo vea viable"): contratos por entrada, 1 a 30 MES
   decidir({ fecha, tt, lado, fin, decision, nota, precioSenal, contratos }) {
-    const hoy = this.cal.fechaET(), ahora = this.cal.minutosET();
-    if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de hoy' };
+    // minutos en hora real de NY; el día es el de sesión de MFFU (desde las 6 pm, el del día siguiente)
+    const hoy = this.sesionAhora().dia, ahora = this.cal.minutosET();
+    if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de la sesión en curso' };
     if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
     if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };
-    const v = this.hiro.serie(hoy).velas, u = v[v.length - 1];
-    const precio = u ? r2(u.c) : null, at = ahora;
-    if (decision === 'aprobar' && at - fin > VENCE_MIN) return { ok: false, error: `pasaron ${at - fin} min desde la señal (vence a los ${VENCE_MIN})` };
+    const { precio, fuente } = this.ultimoPrecio(hoy), at = ahora;
+    const pasaron = msDeReal(at) - msDeReal(+fin);
+    if (decision === 'aprobar' && pasaron > VENCE_MIN) return { ok: false, error: `pasaron ${pasaron} min desde la señal (vence a los ${VENCE_MIN})` };
+    if (decision === 'aprobar' && msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
     const ctr = Math.round(+contratos);
     if (contratos != null && contratos !== '' && !(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
-    const d = { fecha, tt: +tt, lado, fin: +fin, decision, contratos: ctr >= 1 ? ctr : CONFIG.contratos, nota: String(nota || '').slice(0, 300), at, precio, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
+    const d = { fecha, tt: +tt, lado, fin: +fin, decision, contratos: ctr >= 1 ? ctr : CONFIG.contratos, nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
     const i = this.estado.decisiones.findIndex((x) => x.fecha === fecha && x.tt === d.tt && x.lado === lado && x.fin === d.fin);
     if (i >= 0) { if (this.estado.decisiones[i].decision === 'aprobar') return { ok: false, error: 'ya estaba aprobada' }; this.estado.decisiones[i] = d; }
     else this.estado.decisiones.push(d);
@@ -346,21 +392,21 @@ class FondeoDemo {
   }
   // 1-dic: cierre a mano de una entrada aprobada de la cuenta C, al precio del minuto actual
   cerrarManual({ fecha, tt, lado, fin }) {
-    const hoy = this.cal.fechaET(), at = this.cal.minutosET();
-    if (fecha !== hoy) return { ok: false, error: 'solo se cierra lo de hoy' };
+    const hoy = this.sesionAhora().dia, at = this.cal.minutosET();
+    if (fecha !== hoy) return { ok: false, error: 'solo se cierra lo de la sesión en curso' };
     const d = this.estado.decisiones.find((x) => x.fecha === fecha && x.tt === +tt && x.lado === lado && x.fin === +fin && x.decision === 'aprobar');
     if (!d) return { ok: false, error: 'no hay una entrada aprobada con esos datos' };
     if (d.cierre) return { ok: false, error: 'ya tenía cierre manual' };
-    const v = this.hiro.serie(hoy).velas, u = v[v.length - 1];
-    if (!u) return { ok: false, error: 'sin precio' };
-    d.cierre = { at, precio: r2(u.c), cuando: new Date().toISOString() };
+    const { precio, fuente } = this.ultimoPrecio(hoy);
+    if (precio == null) return { ok: false, error: 'sin precio' };
+    d.cierre = { at, precio, fuente, cuando: new Date().toISOString() };
     this.guardar(); this.tick();
     return { ok: true, decision: d };
   }
   decisionesConResultado() {
     const hoy = this.cal.fechaET(), velas = this.hiro.serie(hoy).velas;
     return this.estado.decisiones.slice(-200).map((d) => {
-      if (d.fecha !== hoy || !velas.length || d.precioSenal == null) return d;
+      if (d.fecha !== hoy || !velas.length || d.precioSenal == null || d.fin < 570 || d.fin >= 960) return d;
       return { ...d, bot: resultadoAislado(velas, hoy, { lado: d.lado, precio: d.precioSenal, desde: d.fin }, this.cierreDe(hoy)) };
     });
   }

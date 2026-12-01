@@ -1,14 +1,16 @@
 // Señal 15m / 2m (Alejandro): función ÚNICA compartida por la hoja Discord data (navegador) y el servidor (prueba de fondeo demo).
 // 29-nov: se sacó de hiro.html para que el servidor ejecute exactamente la misma fórmula. Cualquier cambio de la señal va AQUÍ.
 function senalAlejandro(velas, opts = {}) {
-  const { gammaEn = () => null, desde = 600, hasta = 900, cerrada = null, MAX_IMP = 3, TOQUE15 = 3, TOL15 = 0.25, EXT15 = 1, filtro15 = true, ANULA = 2 } = opts;
+  const { gammaEn = () => null, desde = 600, hasta = 900, cerrada = null, MAX_IMP = 3, TOQUE15 = 3, TOL15 = 0.25, EXT15 = 1, filtro15 = true, ANULA = 2, ini = 570, fin: finSes = 960 } = opts;
+  // 1-dic: ini / fin = sesión en minutos del reloj de las velas (por defecto 9:30–16:00 del SPX). El MES de noche usa un reloj de
+  // sesión propio (minutos desde las 6 pm) con ini 0 y fin 1380; para el SPX nada cambia.
   const mm = (h) => +h.slice(0, 2) * 60 + +h.slice(3, 5);
   const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const agrupa = (p) => {
     const out = [];
     for (const v of velas) {
-      const m = mm(v.hora); if (m < 570 || m >= 960) continue;
-      const k = 570 + Math.floor((m - 570) / p) * p, u = out[out.length - 1];
+      const m = mm(v.hora); if (m < ini || m >= finSes) continue;
+      const k = ini + Math.floor((m - ini) / p) * p, u = out[out.length - 1];
       if (u && u.dia === v.dia && u.k === k) { u.h = Math.max(u.h, v.h); u.l = Math.min(u.l, v.l); u.c = v.c; u.ult = m; }
       else out.push({ dia: v.dia, k, fin: k + p, o: v.o, h: v.h, l: v.l, c: v.c, ult: m });
     }
@@ -37,7 +39,7 @@ function senalAlejandro(velas, opts = {}) {
   }
   const dias = [...new Set(velas.map((v) => v.dia))], hoy = opts.dia || dias[dias.length - 1];
   const orden = (x) => dias.indexOf(x.dia) * 1440 + x.fin;   // minuto absoluto de cierre
-  const b15 = (x) => dias.indexOf(x.dia) * 1440 + 570 + Math.floor((x.k - 570) / TT) * TT;   // vela de 15m (absoluta) a la que pertenece una vela de 2m
+  const b15 = (x) => dias.indexOf(x.dia) * 1440 + ini + Math.floor((x.k - ini) / TT) * TT;   // vela de 15m (absoluta) a la que pertenece una vela de 2m
   const out = [];
   let estado = null, armC = null, armV = null, nC = 0, nV = 0, faseAnt = null, j = -1, inicioFase = null, impC = null, impV = null, okC = false, okV = false, ultC = null, ultV = null;
   for (let i = 1; i < v2.length; i++) {

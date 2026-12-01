@@ -2629,11 +2629,28 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     const d1 = dec(585, 586, 'C', 7000); d1.contratos = 30;
     r = simularDia(C, '2026-12-01', [], baja, est, op([d1, dec(615, 616, 'C', 6985)]));
     chequear('C: límite diario de 1.000 contando lo no realizado = pausa del día, no quema', !r.quemada && r.pausa && r.trades[0].motivo === 'límite diario' && r.saltadas.some((x) => /límite diario/.test(x.motivo)), JSON.stringify({ q: r.quemada, p: r.pausa, t: r.trades.map((t) => [t.motivo, t.salida, t.usd]), s: r.saltadas })); }
-  { // todo plano a las 3:58 pm
-    const tarde = []; for (let m = 900; m <= 959; m++) tarde.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: 7000, h: 7000.5, l: 6999.5, c: 7000 });
-    const d1 = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 940, decision: 'aprobar', at: 941, precio: 7000 };
-    r = simularDia(C, '2026-12-01', [], tarde, est, op([d1]));
-    chequear('Todo plano 2 min antes del cierre (15:58)', r.trades.length === 1 && r.trades[0].horaSalida === '15:58' && /15:58/.test(r.trades[0].motivo), JSON.stringify(r.trades.map((t) => [t.horaSalida, t.motivo]))); }
+  { // 1-dic: con velas del MES, todo plano a las 4:08 pm (MFFU liquida a las 4:10); sin MES (solo SPX) cierra con la última vela
+    const hh = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const mesT = []; for (let m = 900; m <= 975; m++) mesT.push({ ms: m + 360, hora: hh(m), o: 7010, h: 7010.5, l: 7009.5, c: 7010 });
+    const spxT = []; for (let m = 900; m <= 959; m++) spxT.push({ hora: hh(m), o: 7000, h: 7000.5, l: 6999.5, c: 7000 });
+    const d1 = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 940, decision: 'aprobar', at: 941, precio: 7010 };
+    r = simularDia(C, '2026-12-01', [], spxT, est, { completo: true, cierreMin: 960, decisiones: [d1], mes: mesT });
+    chequear('MES: todo plano a las 16:08 (antes del corte de las 4:10)', r.precio === 'MES' && r.trades.length === 1 && r.trades[0].horaSalida === '16:08' && /16:08/.test(r.trades[0].motivo), JSON.stringify(r.trades.map((t) => [t.horaSalida, t.motivo])));
+    // media jornada (cierre 13:00): plano a las 12:58
+    const mesM = []; for (let m = 740; m <= 800; m++) mesM.push({ ms: m + 360, hora: hh(m), o: 7010, h: 7010.5, l: 7009.5, c: 7010 });
+    const d2 = { fecha: '2026-11-27', tt: 15, lado: 'C', fin: 750, decision: 'aprobar', at: 751, precio: 7010 };
+    r = simularDia(C, '2026-11-27', [], [], est, { completo: true, cierreMin: 780, decisiones: [d2], mes: mesM });
+    chequear('MES en media jornada: plano a las 12:58 (MFFU no liquida solo)', r.trades.length === 1 && r.trades[0].horaSalida === '12:58', JSON.stringify(r.trades.map((t) => [t.horaSalida, t.motivo])));
+    // de noche: una aprobación a las 20:00 (de la víspera) entra y llega a su meta sobre el MES
+    const noche = []; for (let m = 1190; m <= 1260; m++) { const p = 7000 + Math.max(0, m - 1205); noche.push({ ms: m - 1080, hora: hh(m), o: p, h: p + 0.5, l: p - 0.5, c: p }); }
+    const d3 = { fecha: '2026-12-02', tt: 15, lado: 'C', fin: 1198, decision: 'aprobar', at: 1200, precio: 7000 };
+    r = simularDia(C, '2026-12-02', [], [], est, { completo: false, cierreMin: 960, decisiones: [d3], mes: noche });
+    chequear('MES de noche: la entrada aprobada a las 20:00 corre y toca la meta', r.trades.length === 1 && r.trades[0].motivo === 'meta' && r.trades[0].hora === '20:01', JSON.stringify(r.trades.map((t) => [t.hora, t.motivo, t.horaSalida])));
+    // la señal del SPX se ejecuta al precio del MES del mismo minuto (no al del SPX)
+    const { sesionDe, contratoDe } = require('../src/mes');
+    chequear('MES: contrato vigente y cambio de CME (dic → mar el 10-dic)', contratoDe('2026-12-09').nombre === 'MESZ2026' && contratoDe('2026-12-10').nombre === 'MESH2027');
+    chequear('MES: la sesión de las 6 pm pertenece al día de mercado siguiente (viernes noche → lunes)', sesionDe(Date.parse('2026-12-01T23:30:00Z')).dia === '2026-12-02' && sesionDe(Date.parse('2026-12-06T23:30:00Z')).dia === '2026-12-07' && sesionDe(Date.parse('2026-12-01T14:30:00Z')).ms === 930);
+  }
   { const { cerrarDia, cuentaNueva } = require('../src/fondeo_demo');
     const cta = cuentaNueva(C, '2026-12-01');
     for (const f of ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07']) cerrarDia(cta, { fecha: f, pnl: 0, trades: [], saltadas: [] });

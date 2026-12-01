@@ -277,8 +277,13 @@ if (!MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1') hiro.start();
 
 // ── Prueba de fondeo DEMO (2026-11-29) — ver src/fondeo_demo.js. Evaluación MyFundedFutures Rapid EOD 50K SIMULADA con trades
 // virtuales de MES sobre el precio del SPX, con las entradas de la señal 15m/2m de Discord data. No manda órdenes a ningún bróker.
+// ── MES minuto a minuto (2026-12-01) — ver src/mes.js. Velas de 1 min del futuro MES (contrato vigente), de día y de noche, por la
+// conexión de datos de TastyTrade. La prueba de fondeo se mide con este precio (es lo que se opera en MFFU). Apagar con MES_APAGADO=1.
+const { Mes, contratoDe: contratoMes, realDeMs } = require('./src/mes');
+const mes = new Mes({ tt, dataDir: DATA_DIR, log: (m) => console.log(m) });
+if (!MODO_PRUEBAS && process.env.MES_APAGADO !== '1') mes.start();
 const { FondeoDemo } = require('./src/fondeo_demo');
-const fondeoDemo = new FondeoDemo({ hiro, calendario, dataDir: DATA_DIR, log: (m) => console.log(m) });
+const fondeoDemo = new FondeoDemo({ hiro, calendario, dataDir: DATA_DIR, log: (m) => console.log(m), mes });
 if (!MODO_PRUEBAS && process.env.FONDEO_DEMO_APAGADO !== '1') { setTimeout(() => fondeoDemo.tick(), 20000); setInterval(() => fondeoDemo.tick(), 60000); }
 
 // ── Gamma propia minuto a minuto (2026-11-28) — ver src/gamma_propia.js. Cadena 0DTE del SPX cada 60 s en horario de
@@ -17311,6 +17316,43 @@ app.get('/api/fondeo-demo/simulacion', (req, res) => {
     if (MODO_PRUEBAS) return res.json({ ok: true, desde, hasta, faltan: [], cuentas: [] });
     const r = fondeoDemo.simulacionLista(desde, hasta);
     res.json(r ? { ok: true, ...r } : { ok: true, calculando: true, desde, hasta });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+// 1-dic: gráfico del MES (public/mes.html). Sesión completa de MFFU (6 pm de la víspera → 5 pm) con las velas de 1 min del contrato
+// vigente; de 9:30 a 4 pm las señales de Discord data (calculadas sobre el SPX, la misma función) con el precio del MES de ese minuto;
+// fuera de ese horario, señales de precio y EMAs calculadas sobre el propio MES (ventana 6:30 pm – 9:30 am). Solo lectura.
+app.get('/api/mes', async (req, res) => {
+  try {
+    const { senalAlejandro } = require('./public/senal_alejandro.js');
+    const visible = (x) => !x.maduro && (!x.reentrada || x.orden <= 3);
+    const ses = fondeoDemo.sesionAhora();
+    const fecha = fechaValida(req.query.fecha) ? req.query.fecha : ses.dia;
+    const contrato = contratoMes(fecha);
+    const velas = mes.sesion(fecha), previas = mes.previas(fecha, 3);
+    const enCurso = fecha === ses.dia;
+    const precioEn = (ms) => { let u = null; for (const v of velas) { if (v.ms >= ms) break; u = v; } return u ? u.c : null; };
+    // noche: reloj de sesión (hora = minutos desde las 6 pm) para que la noche y el día queden en una sola sesión continua
+    const reloj = (v) => ({ dia: v.dia, hora: String(Math.floor(v.ms / 60)).padStart(2, '0') + ':' + String(v.ms % 60).padStart(2, '0'), o: v.o, h: v.h, l: v.l, c: v.c });
+    const velN = [...previas, ...velas].map(reloj), ultMs = velas.length ? velas[velas.length - 1].ms : -1;
+    const noche = [];
+    for (const TT of [15, 5]) {
+      const lista = senalAlejandro(velN, { dia: fecha, TT, ini: 0, fin: 1380, desde: 30, hasta: 930, cerrada: enCurso ? (x) => x.fin <= ultMs : null }).filter(visible);
+      for (const x of lista) { const real = realDeMs(x.fin); noche.push({ tt: TT, lado: x.lado, fin: real, ms: x.fin, hm: String(Math.floor(realDeMs(x.fin - 2) / 60)).padStart(2, '0') + ':' + String(realDeMs(x.fin - 2) % 60).padStart(2, '0'), c: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: true }); }
+    }
+    // día (9:30–4 pm): las señales de Discord data sobre el SPX, con el precio del MES de ese minuto
+    const dia = [];
+    const spx = fecha === calendario.fechaET() ? hiro.serie(fecha).velas : (fecha < calendario.fechaET() ? await fondeoDemo.velasDe(fecha) : []);
+    if (spx.length) {
+      const prevSpx = await hiro.velasPrevias(fecha) || [];
+      const ultSpx = spx.length ? +String(spx[spx.length - 1].hora).slice(0, 2) * 60 + +String(spx[spx.length - 1].hora).slice(3, 5) : -1;
+      const vel = [...prevSpx, ...spx.map((v) => ({ ...v, dia: fecha, hora: String(v.hora).slice(0, 5) }))];
+      for (const TT of [15, 5]) for (const x of senalAlejandro(vel, { dia: fecha, TT, cerrada: fecha === calendario.fechaET() ? (y) => y.fin <= ultSpx : null }).filter(visible)) {
+        const ms = x.fin + 360;
+        dia.push({ tt: TT, lado: x.lado, fin: x.fin, ms, hm: x.hm, c: precioEn(ms) ?? null, cSpx: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: false });
+      }
+    }
+    res.json({ ok: true, fecha, sesionEnCurso: ses, contrato, estado: mes.estado(), base: fondeoDemo.base(),
+      velas: velas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms]), previas: previas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms]), senales: [...noche, ...dia].sort((a, b) => a.ms - b.ms) });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")

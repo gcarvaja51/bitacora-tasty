@@ -1,0 +1,156 @@
+'use strict';
+// ── MES minuto a minuto (2026-12-01) ─────────────────────────────────────────────────────────────────────────────────────────────
+// Guillermo: "no quiero tomar decisiones en el gráfico y que cuando lo pasemos a la prueba de fondeo real me aparezcan resultados
+// raros". La prueba de fondeo opera MES en MyFundedFutures, así que el gráfico y la simulación usan el precio del MES (el contrato
+// que se opera), no el del SPX. Medido del 21-oct al 1-dic: los dos se mueven casi igual (mediana 0,48 pts de diferencia en 15 min)
+// pero el MES va por encima (base de 41 pts en octubre, 10 el 1-dic) y salta al cambiar de contrato.
+//
+// Conexión de DATOS de TastyTrade (dxLink, solo lectura, la misma de src/hiro.js). Velas de 1 min del contrato vigente, de día y
+// de noche, guardadas en DATA_DIR/mes/<CONTRATO>.json (dxLink solo guarda ~6 días de 1 min: lo que no se guarda se pierde).
+//
+// Día de sesión = el de MFFU: de las 6 pm ET del día anterior a las 5 pm (MFFU corta a las 4:10). "Minuto de sesión" (ms) =
+// minutos desde las 6 pm de la víspera: 0 = 18:00, 930 = 9:30, 1320 = 16:00, 1330 = 16:10.
+const fs = require('fs');
+const path = require('path');
+const WebSocket = require('ws');
+const cal = require('./calendario_nyse');
+
+const MESES = [[3, 'H'], [6, 'M'], [9, 'U'], [12, 'Z']];
+const CAMPOS = ['eventType', 'eventSymbol', 'time', 'open', 'high', 'low', 'close'];
+const num = (x) => { const n = +x; return Number.isFinite(n) && n > 0 ? n : null; };
+const sumarDias = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const hm = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+
+// tercer viernes del mes (vencimiento de los índices de CME)
+function tercerViernes(anio, mes) {
+  const d = new Date(Date.UTC(anio, mes - 1, 1, 12));
+  const primero = (5 - d.getUTCDay() + 7) % 7;   // días hasta el primer viernes
+  return new Date(Date.UTC(anio, mes - 1, 1 + primero + 14, 12)).toISOString().slice(0, 10);
+}
+// Contrato que se opera un día de sesión: el trimestral más cercano cuyo cambio (roll de CME = jueves, 8 días antes del
+// vencimiento) todavía no llegó. Dic-2026 vence el 18-dic; desde el 10-dic se opera marzo (MESH2027).
+function contratoDe(dia) {
+  const anio = +dia.slice(0, 4);
+  for (let a = anio; a <= anio + 1; a++) for (const [mes, letra] of MESES) {
+    const vto = tercerViernes(a, mes), roll = sumarDias(vto, -8);
+    if (dia < roll) return { simbolo: `/MES${letra}${String(a).slice(2)}:XCME`, nombre: `MES${letra}${a}`, vencimiento: vto, roll };
+  }
+  return null;
+}
+
+// ¿A qué día de sesión y minuto de sesión pertenece un instante? (null si cae fuera de una sesión de MFFU)
+function sesionDe(t) {
+  const d = new Date(t), fecha = cal.fechaET(d), m = cal.minutosET(d);
+  if (m >= 1080) return { dia: cal.siguienteDiaDeMercado(fecha), ms: m - 1080 };   // la noche es del día de mercado siguiente (domingo 6 pm → lunes)
+  if (!cal.esDiaDeMercado(fecha)) return null;
+  const ms = m + 360;
+  return ms < 1380 ? { dia: fecha, ms } : null;
+}
+// minuto real (0..1439, hora de NY) ↔ minuto de sesión
+const msDeReal = (m) => (m >= 1080 ? m - 1080 : m + 360);
+const realDeMs = (ms) => (ms + 1080) % 1440;
+
+class Mes {
+  constructor({ tt, dataDir, log = console.log }) {
+    this.tt = tt; this.log = log; this.dir = path.join(dataDir, 'mes');
+    this.velas = new Map();   // simbolo -> Map(t -> [t, o, h, l, c])
+    this.ws = null; this.vivo = false; this.subs = [];
+    this.ses = new Map();   // caché t -> {dia, ms}
+  }
+  archivo(sim) { return path.join(this.dir, sim.replace(/[/:]/g, '').replace('XCME', '') + '.json'); }
+  mapa(sim) {
+    if (!this.velas.has(sim)) {
+      const m = new Map();
+      try { for (const v of JSON.parse(fs.readFileSync(this.archivo(sim), 'utf8'))) m.set(v[0], v); } catch { /* primera vez */ }
+      this.velas.set(sim, m);
+    }
+    return this.velas.get(sim);
+  }
+  guardar() {
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      for (const [sim, m] of this.velas) if (m._cambio) { fs.writeFileSync(this.archivo(sim), JSON.stringify([...m.values()].sort((a, b) => a[0] - b[0]))); m._cambio = false; }
+    } catch (e) { this.log('[mes] no se pudo guardar: ' + e.message); }
+  }
+  // contratos a seguir: el vigente y, en los 10 días previos al cambio, también el siguiente (para que tenga historia)
+  contratosVivos() {
+    const hoy = cal.fechaET(), c = contratoDe(hoy), out = [c.simbolo];
+    const sig = contratoDe(c.roll);
+    if (sig && sumarDias(hoy, 10) >= c.roll) out.push(sig.simbolo);
+    return out;
+  }
+  start() {
+    this.vivo = true;
+    this.conectar();
+    setInterval(() => this.guardar(), 60000);
+    setInterval(() => { if (this.contratosVivos().join() !== this.subs.join()) { this.log('[mes] cambio de contrato: reconecto'); try { this.ws && this.ws.close(); } catch {} } }, 600000);
+    setInterval(() => { try { this.ws && this.ws.close(); } catch {} }, 12 * 3600000);   // token de cotizaciones nuevo dos veces al día
+  }
+  async conectar() {
+    if (!this.vivo) return;
+    let q;
+    try { q = (await this.tt._req('/api-quote-tokens')).data; } catch (e) { this.log('[mes] sin token: ' + e.message); setTimeout(() => this.conectar(), 30000); return; }
+    const subs = this.contratosVivos(); this.subs = subs;
+    const ws = new WebSocket(q['dxlink-url']); this.ws = ws;
+    const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+    let ka = null;
+    ws.on('open', () => { send({ type: 'SETUP', channel: 0, keepaliveTimeout: 60, acceptKeepaliveTimeout: 60, version: '0.1-bitacora-mes' }); ka = setInterval(() => send({ type: 'KEEPALIVE', channel: 0 }), 30000); });
+    ws.on('message', (raw) => {
+      try {
+        const d = JSON.parse(raw.toString());
+        if (d.type === 'AUTH_STATE' && d.state === 'UNAUTHORIZED') send({ type: 'AUTH', channel: 0, token: q.token });
+        else if (d.type === 'AUTH_STATE' && d.state === 'AUTHORIZED') send({ type: 'CHANNEL_REQUEST', channel: 9, service: 'FEED', parameters: { contract: 'AUTO' } });
+        else if (d.type === 'CHANNEL_OPENED') {
+          send({ type: 'FEED_SETUP', channel: 9, acceptAggregationPeriod: 1, acceptDataFormat: 'COMPACT', acceptEventFields: { Candle: CAMPOS } });
+          send({ type: 'FEED_SUBSCRIPTION', channel: 9, reset: true, add: subs.map((s) => {
+            const m = this.mapa(s), ult = m.size ? Math.max(...m.keys()) : 0;
+            return { type: 'Candle', symbol: s + '{=1m}', fromTime: Math.max(ult - 3600000, Date.now() - 7 * 86400000) };
+          }) });
+        } else if (d.type === 'FEED_DATA') {
+          for (let i = 0; i < d.data.length; i += 2) {
+            if (d.data[i] !== 'Candle') continue;
+            const v = d.data[i + 1], n = CAMPOS.length;
+            for (let j = 0; j + n <= v.length; j += n) {
+              const sim = String(v[j + 1]).replace(/\{.*\}$/, ''), t = +v[j + 2], o = num(v[j + 3]), c = num(v[j + 6]);
+              if (!t || !o || !c) continue;
+              const h = num(v[j + 4]) ?? Math.max(o, c), l = num(v[j + 5]) ?? Math.min(o, c);
+              const m = this.mapa(sim); m.set(t, [t, o, h, l, c]); m._cambio = true; this.ultimaVela = Date.now();
+            }
+          }
+        }
+      } catch (e) { this.log('[mes] ' + e.message); }
+    });
+    const cerrar = () => { clearInterval(ka); if (this.ws === ws) { this.ws = null; setTimeout(() => this.conectar(), 15000); } };
+    ws.on('close', cerrar);
+    ws.on('error', () => { try { ws.close(); } catch {} });
+  }
+  // velas de 1 min de un día de sesión (contrato de ese día), con su minuto de sesión y la hora real de NY
+  sesion(dia, sim = contratoDe(dia).simbolo) {
+    const out = [], t0 = Date.parse(dia + 'T00:00:00Z') - 3 * 3600000, t1 = Date.parse(dia + 'T23:00:00Z');   // 6 pm ET de la víspera → 5 pm ET
+    for (const [t, o, h, l, c] of this.mapa(sim).values()) {
+      if (t < t0 || t > t1) continue;
+      let s = this.ses.get(t); if (s === undefined) { s = sesionDe(t); this.ses.set(t, s); }
+      if (s && s.dia === dia) out.push({ t, dia, ms: s.ms, hora: hm(realDeMs(s.ms)), o, h, l, c });
+    }
+    return out.sort((a, b) => a.t - b.t);
+  }
+  // días de sesión anteriores (mismo contrato) para calentar las EMA
+  previas(dia, n = 3) {
+    const sim = contratoDe(dia).simbolo, out = [];
+    let d = dia;
+    for (let i = 0; i < n + 4 && out.length < n; i++) {
+      d = sumarDias(d, -1);
+      if (!cal.esDiaDeMercado(d)) continue;
+      const s = this.sesion(d, sim); if (s.length) out.unshift(s);
+    }
+    return out.flat();
+  }
+  ultima(sim = contratoDe(cal.fechaET()).simbolo) {
+    const m = this.mapa(sim); if (!m.size) return null;
+    const t = Math.max(...m.keys()), [, o, h, l, c] = m.get(t);
+    return { t, o, h, l, c, simbolo: sim };
+  }
+  estado() { return { conectado: !!(this.ws && this.ws.readyState === 1), contratos: this.subs, ultimaVela: this.ultimaVela ? new Date(this.ultimaVela).toISOString() : null }; }
+}
+
+module.exports = { Mes, contratoDe, sesionDe, msDeReal, realDeMs, tercerViernes };

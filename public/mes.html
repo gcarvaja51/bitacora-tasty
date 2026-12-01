@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MES 24h · prueba de fondeo</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root { --pos:#22c55e; --neg:#ef4444; --amar:#f5a623; --dim:#8a8a93; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0e0e10; color:#e6e6ea; font:13px Inter, system-ui, sans-serif; display:flex; flex-direction:column; height:100vh; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid #222; }
+  header h1 { font-size:15px; margin:0 6px 0 0; }
+  .chip { background:#1a1a1e; border:1px solid #2a2a30; border-radius:6px; padding:3px 8px; }
+  button, input, select { background:#1a1a1e; color:#e6e6ea; border:1px solid #33333a; border-radius:6px; padding:4px 9px; font:inherit; cursor:pointer; }
+  button.on { background:#2d2a4a; border-color:#7c6cf0; }
+  .dim { color:var(--dim); } .pos { color:var(--pos); } .neg { color:var(--neg); }
+  #grafico { flex:1; min-height:300px; position:relative; }
+  #barra { display:flex; flex-wrap:wrap; gap:14px; padding:6px 12px; border-top:1px solid #222; font-size:12.5px; }
+  #panelC { padding:6px 12px; border-top:1px solid #222; font-size:12.5px; max-height:28vh; overflow:auto; }
+  #panelC .fila { display:flex; gap:8px; align-items:center; padding:2px 0; }
+  #panelC .fila button { padding:1px 7px; }
+  #dec { position:fixed; right:14px; top:60px; width:330px; background:#16161a; border:1px solid #3a3a44; border-radius:10px; padding:12px; display:none; z-index:10; box-shadow:0 8px 30px #000a; }
+  #dec.on { display:block; } #dec .t { font-weight:700; font-size:14px; margin-bottom:6px; } #dec .f { margin:5px 0; } #dec textarea { width:100%; background:#0e0e10; color:#e6e6ea; border:1px solid #33333a; border-radius:6px; margin-top:6px; }
+  #dec .b { display:flex; gap:6px; margin-top:8px; } #dec .b button:first-child { background:#14532d; border-color:#22c55e; } #dec .b button:nth-child(2) { background:#4c1d1d; border-color:#ef4444; }
+  .ley i { display:inline-block; width:14px; height:3px; vertical-align:middle; margin-right:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MES 24h</h1>
+  <span class="chip" id="contrato">—</span>
+  <input type="date" id="fecha" title="Día de sesión de MFFU (empieza a las 6 pm del día anterior)">
+  <span id="tfs"></span>
+  <span class="chip" id="base" title="Diferencia MES − SPX: los niveles de Discord (en puntos del SPX) se dibujan corridos este valor">base —</span>
+  <span class="chip dim" id="estado">—</span>
+  <a class="chip" href="/fondeo.html" target="_blank" style="color:#a78bfa;text-decoration:none">prueba de fondeo ↗</a>
+  <a class="chip" href="/hiro.html" target="_blank" style="color:#a78bfa;text-decoration:none">Discord data ↗</a>
+</header>
+<div id="grafico"></div>
+<div id="barra">
+  <span class="ley"><i style="background:#facc15"></i>EMA10 · <i style="background:#38bdf8"></i>EMA20 (temporalidad del gráfico) · <i style="background:#fb923c"></i>EMA10 15m · <i style="background:#c084fc"></i>EMA20 15m</span>
+  <span class="dim">Fondo gris = horario de la bolsa de NY (9:30–4 pm): señales de <b>Discord data</b> (D15 / D5, calculadas sobre el SPX). Fuera de ese horario: señales de <b>precio y EMAs del MES</b> (15 / 5). Clic sobre una señal para aprobarla.</span>
+  <span class="dim">Muros de Sigma corridos por la base: <b style="color:#22c55e">call</b> · <b style="color:#ef4444">put</b> · <b style="color:#eab308">flip</b> · <b style="color:#a78bfa">MVS</b></span>
+</div>
+<div id="panelC"></div>
+<div id="dec"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const leer = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const f2 = (x) => (x == null ? '—' : (+x).toFixed(2));
+const hmDe = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const msDeReal = (m) => (m >= 1080 ? m - 1080 : m + 360);
+let tf = leer('mesTf', 2), datos = null, fondeo = null, muros = null, fechaSel = null;
+
+// hora de NY "falsa en UTC" para que el eje muestre la hora de Nueva York
+const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+const cacheNY = new Map();
+const tNY = (t) => { let v = cacheNY.get(t); if (v == null) { const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value])); v = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) / 1000; cacheNY.set(t, v); } return v; };
+
+const g = LightweightCharts.createChart($('grafico'), { layout: { background: { color: '#0e0e10' }, textColor: '#c8c8d0' }, grid: { vertLines: { color: '#1a1a1e' }, horzLines: { color: '#1a1a1e' } },
+  timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2a2a2a', rightOffset: 8 }, rightPriceScale: { borderColor: '#2a2a2a' }, crosshair: { mode: 0 }, autoSize: true });
+const sNY = g.addHistogramSeries({ priceScaleId: 'ny', priceLineVisible: false, lastValueVisible: false });
+g.priceScale('ny').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
+const sV = g.addCandlestickSeries({ upColor: '#089981', downColor: '#f23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#f23645' });
+const linea = (color, w = 1, st = 0) => g.addLineSeries({ color, lineWidth: w, lineStyle: st, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+const sE10 = linea('#facc15'), sE20 = linea('#38bdf8'), sF10 = linea('#fb923c', 1, 2), sF20 = linea('#c084fc', 1, 2);
+let lineasPrecio = [];
+
+$('tfs').innerHTML = [1, 2, 5, 15].map((x) => `<button data-tf="${x}" class="${x === tf ? 'on' : ''}">${x}m</button>`).join(' ');
+$('tfs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; tf = +b.dataset.tf; guardar('mesTf', tf); document.querySelectorAll('#tfs button').forEach((x) => x.classList.toggle('on', +x.dataset.tf === tf)); pintar(true); };
+$('fecha').onchange = () => { fechaSel = $('fecha').value || null; cargar(true); };
+
+// agrupa velas de 1 min [t,o,h,l,c,ms] en velas de p min alineadas al reloj de sesión (6 pm)
+function agrupar(arr, p) {
+  const out = [];
+  for (const [t, o, h, l, c, ms] of arr) {
+    const k = Math.floor(ms / p) * p, u = out[out.length - 1], dia = t - ms * 60000;
+    if (u && u.k === k && Math.abs(u.dia - dia) < 3600000) { u.h = Math.max(u.h, h); u.l = Math.min(u.l, l); u.c = c; }
+    else out.push({ t: t - (ms - k) * 60000, k, dia, o, h, l, c });   // t = inicio exacto de la vela agrupada
+  }
+  return out;
+}
+const ema = (arr, n) => { let e = null; const a = 2 / (n + 1); return arr.map((x) => (e = e == null ? x.c : a * x.c + (1 - a) * e)); };
+
+function pintar(ajustar) {
+  if (!datos) return;
+  const todas = [...datos.previas, ...datos.velas];
+  const v = agrupar(todas, tf), v15 = agrupar(todas, 15);
+  const desde = datos.velas.length ? datos.velas[0][0] : Infinity;
+  const e10 = ema(v, 10), e20 = ema(v, 20), f10 = ema(v15, 10), f20 = ema(v15, 20);
+  const vis = (x) => x.t >= desde;
+  const velas = v.filter(vis).map((x) => ({ time: tNY(x.t), open: x.o, high: x.h, low: x.l, close: x.c }));
+  sV.setData(velas);
+  sE10.setData(v.map((x, i) => ({ time: tNY(x.t), value: e10[i] })).filter((_, i) => vis(v[i])));
+  sE20.setData(v.map((x, i) => ({ time: tNY(x.t), value: e20[i] })).filter((_, i) => vis(v[i])));
+  // EMA de 15m en escalones: cada vela del gráfico toma la de la última vela de 15m CERRADA
+  const paso = (arr) => { const out = []; let j = -1; for (const x of v) { if (!vis(x)) continue; while (j + 1 < v15.length && v15[j + 1].t + 15 * 60000 <= x.t + tf * 60000) j++; if (j >= 0) out.push({ time: tNY(x.t), value: arr[j] }); } return out; };
+  sF10.setData(paso(f10)); sF20.setData(paso(f20));
+  // fondo del horario de NY
+  sNY.setData(v.filter(vis).map((x) => { const ms = x.k; return { time: tNY(x.t), value: 1, color: ms >= 930 && ms < 1320 ? 'rgba(120,120,140,0.10)' : 'rgba(0,0,0,0)' }; }));
+  marcas();
+  nivelesYPosiciones();
+  if (ajustar) g.timeScale().fitContent();
+}
+function decisionDe(s) { const ds = (fondeo && fondeo.decisiones) || []; return ds.find((d) => d.fecha === datos.fecha && d.tt === s.tt && d.lado === s.lado && d.fin === s.fin); }
+function marcas() {
+  const ms = [];
+  for (const s of datos.senales) {
+    // vela del gráfico que contiene el cierre de la señal
+    const k = Math.floor((s.ms - 1) / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); if (!v) continue;
+    const d = decisionDe(s), compra = s.lado === 'C';
+    const color = d ? (d.decision === 'aprobar' ? '#22c55e' : '#6b7280') : (s.noche ? (compra ? '#5eead4' : '#fda4af') : (compra ? '#089981' : '#f23645'));
+    ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: compra ? 'belowBar' : 'aboveBar', shape: compra ? 'arrowUp' : 'arrowDown', color,
+      text: (s.noche ? '' : 'D') + s.tt + (s.reentrada ? '+' + (s.orden - 1) : '') + (d ? (d.decision === 'aprobar' ? ' ✓' : ' ✕') : '') });
+  }
+  ms.sort((a, b) => a.time - b.time);
+  sV.setMarkers(ms);
+}
+function nivelesYPosiciones() {
+  for (const l of lineasPrecio) { try { sV.removePriceLine(l); } catch {} }
+  lineasPrecio = [];
+  const enCurso = datos && datos.sesionEnCurso && datos.fecha === datos.sesionEnCurso.dia;
+  const base = datos.base;
+  if (enCurso && muros && muros.ok && base != null) {
+    for (const [p, color, t] of [[muros.callWall, '#22c55e', 'call'], [muros.putWall, '#ef4444', 'put'], [muros.gammaFlip, '#eab308', 'flip'], [muros.mvs, '#a78bfa', 'MVS']])
+      if (p) lineasPrecio.push(sV.createPriceLine({ price: p + base, color, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `${t} ${p}` }));
+  }
+  const c = fondeo && fondeo.cuentas && fondeo.cuentas.find((x) => x.id === 'C'), h = c && c.hoy;
+  const abiertas = enCurso && h ? (h.abiertas || []) : [];
+  for (const a of abiertas) for (const [p, color, t, st] of [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop`, 2], [a.meta, '#089981', `C${a.tt} meta`, 2]])
+    lineasPrecio.push(sV.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title: t }));
+  // panel de la cuenta C
+  const sg = (x) => `<b class="${x >= 0 ? 'pos' : 'neg'}">${x >= 0 ? '+' : '−'}$${Math.abs(Math.round(x))}</b>`;
+  let html = `<b>Cuenta C</b> (validada por ti) · ${enCurso && h ? `día ${sg((h.pnl || 0) + abiertas.reduce((x, a) => x + a.usd, 0))} · ` : ''}${abiertas.length ? abiertas.length + ' abierta(s)' : 'sin abiertas'}`;
+  for (const a of abiertas) html += `<div class="fila"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES · ${a.hora} en ${a.entrada} → ${a.actual} (${a.pts >= 0 ? '+' : ''}${a.pts} pts) ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`
+    + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : ` <button data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}" title="Cerrar al precio de este minuto">✕ cerrar</button>`) + '</div>';
+  if (enCurso && h && h.trades.length) html += `<div class="dim">Cerradas: ${h.trades.map((t) => `${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.motivo} ${t.pts >= 0 ? '+' : ''}${t.pts} pts`).join(' · ')}</div>`;
+  $('panelC').innerHTML = html;
+}
+$('panelC').onclick = async (e) => {
+  const b = e.target.closest('button[data-fin]'); if (!b) return;
+  b.disabled = true; b.textContent = '…';
+  const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: datos.fecha, tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) }).then((x) => x.json()).catch((er) => ({ ok: false, error: er.message }));
+  b.textContent = r.ok ? `cerrada en ${r.decision.cierre.precio}` : '✕ ' + (r.error || 'error');
+  setTimeout(cargarFondeo, 1500);
+};
+
+// clic sobre el gráfico → la señal más cercana en esa vela
+g.subscribeClick((p) => {
+  if (!p || !p.time || !datos) return;
+  const cand = datos.senales.map((s) => { const k = Math.floor((s.ms - 1) / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); return v ? { s, t: tNY(v[0] - (v[5] - k) * 60000) } : null; }).filter(Boolean);
+  const x = cand.filter((c) => Math.abs(c.t - p.time) <= tf * 60).sort((a, b) => Math.abs(a.t - p.time) - Math.abs(b.t - p.time))[0];
+  if (x) abrirDecision(x.s);
+});
+function abrirDecision(s) {
+  const p = $('dec'), compra = s.lado === 'C', d = decisionDe(s), aprobada = d && d.decision === 'aprobar';
+  const enCurso = datos.fecha === datos.sesionEnCurso.dia;
+  const ahora = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour12: false }).slice(0, 5), mAhora = +ahora.slice(0, 2) * 60 + +ahora.slice(3, 5);
+  const venceMin = (fondeo && fondeo.config && fondeo.config.venceMin) || 10, pasaron = msDeReal(mAhora) - msDeReal(s.fin), vencida = !enCurso || pasaron > venceMin;
+  const ult = datos.velas[datos.velas.length - 1], ctr = leer('hiroCtrC', 2);
+  p.innerHTML = `<div class="t" style="color:${compra ? '#22c55e' : '#ef4444'}">${compra ? '▲ COMPRA' : '▼ VENTA'} ${s.tt}m / 2m · ${s.hm} · ${s.noche ? 'precio y EMAs del MES' : 'Discord data (SPX)'}</div>
+    <div class="f">Precio de la señal (MES) <b>${f2(s.c)}</b>${s.cSpx ? ` <span class="dim">· SPX ${f2(s.cSpx)}</span>` : ''} · ahora <b>${ult ? f2(ult[4]) : '—'}</b></div>
+    <div class="f">Puntaje ${s.pts ?? '—'}/100${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}</div>
+    <div class="f dim">La cuenta C entra al precio del MES del momento en que apruebes · stop 20 pts · vence a los ${venceMin} min (${!enCurso ? 'sesión cerrada' : vencida ? '<b class="neg">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
+    ${d ? `<div class="f"><b style="color:${aprobada ? '#22c55e' : '#ef4444'}">${aprobada ? '✓ Aprobada' : '✕ Rechazada'}</b> a las ${hmDe(d.at)}${d.precio ? ' en ' + f2(d.precio) : ''} · ${d.contratos || 2} MES</div>` : ''}
+    <div class="f">Contratos MES <input id="dCtr" type="number" min="1" max="30" value="${ctr}" style="width:60px" ${aprobada ? 'disabled' : ''}> <span class="dim">stop 20 pts = $<span id="dR">${100 * ctr}</span></span></div>
+    <textarea id="dNota" rows="2" placeholder="¿Por qué? (opcional)"></textarea>
+    <div class="b"><button id="dSi" ${vencida || aprobada ? 'disabled' : ''}>✓ Aprobar</button><button id="dNo" ${aprobada || !enCurso ? 'disabled' : ''}>✕ Rechazar</button><button id="dX">Cerrar</button></div>
+    <div id="dMsg" class="dim" style="margin-top:6px"></div>`;
+  p.classList.add('on');
+  $('dCtr').oninput = () => { $('dR').textContent = 100 * Math.max(1, Math.round(+$('dCtr').value || 1)); };
+  const enviar = async (decision) => {
+    const contratos = Math.max(1, Math.min(30, Math.round(+$('dCtr').value || 2)));
+    if (decision === 'aprobar') guardar('hiroCtrC', contratos);
+    $('dMsg').textContent = 'Enviando…';
+    const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: datos.fecha, tt: s.tt, lado: s.lado, fin: s.fin, precio: s.c, decision, nota: $('dNota').value, contratos }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+    if (r.ok) { $('dMsg').innerHTML = decision === 'aprobar' ? `<b class="pos">Aprobada</b>: C entra con ${r.decision.contratos} MES en ${f2(r.decision.precio)}` : '<b class="neg">Rechazada</b> (queda para comparar)'; await cargarFondeo(); setTimeout(() => p.classList.remove('on'), 1500); }
+    else $('dMsg').innerHTML = `<b class="neg">${r.error || 'no se pudo'}</b>`;
+  };
+  $('dSi').onclick = () => enviar('aprobar'); $('dNo').onclick = () => enviar('rechazar'); $('dX').onclick = () => p.classList.remove('on');
+}
+
+async function cargarFondeo() {
+  const j = await fetch('/api/fondeo-demo').then((x) => x.json()).catch(() => null);
+  if (j && j.ok) { fondeo = j; if (datos) { marcas(); nivelesYPosiciones(); } }
+}
+async function cargar(ajustar) {
+  const j = await fetch('/api/mes' + (fechaSel ? '?fecha=' + fechaSel : '')).then((x) => x.json()).catch(() => null);
+  if (!j || !j.ok) { $('estado').textContent = 'sin datos: ' + ((j && j.error) || 'error de red'); return; }
+  const primera = !datos || datos.fecha !== j.fecha;
+  datos = j;
+  if (!fechaSel) $('fecha').value = j.fecha;
+  $('contrato').textContent = `${j.contrato.nombre} · vence ${j.contrato.vencimiento} · cambio ${j.contrato.roll}`;
+  $('base').textContent = j.base != null ? `base MES−SPX ${j.base > 0 ? '+' : ''}${j.base}` : 'base — (sin SPX ahora)';
+  const u = j.velas[j.velas.length - 1];
+  $('estado').textContent = `${j.estado && j.estado.conectado ? '● en vivo' : '○ sin conexión'} · ${j.velas.length} velas · última ${u ? hmDe((u[5] + 1080) % 1440) + ' ' + f2(u[4]) : '—'} · ${j.senales.length} señales`;
+  pintar(ajustar || primera);
+}
+async function cargarMuros() { muros = await fetch('/api/spx/sigma-levels').then((x) => x.json()).catch(() => null); if (datos) nivelesYPosiciones(); }
+cargar(true); cargarFondeo(); cargarMuros();
+setInterval(() => { if (!fechaSel || (datos && datos.fecha === datos.sesionEnCurso.dia)) cargar(false); }, 20000);
+setInterval(cargarFondeo, 15000); setInterval(cargarMuros, 60000);
+</script>
+</body>
+</html>

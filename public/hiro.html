@@ -1658,11 +1658,12 @@ async function cargarDecisiones() {
   if (!j || !j.ok) return;
   venceMin = (j.config && j.config.venceMin) || 10;
   decisionesHoy = new Map((j.decisiones || []).filter((d) => d.fecha === fecha).map((d) => [claveDec(d.tt, d.lado, d.fin), d]));
+  baseMes = j.base || 0;   // 1-dic: la cuenta C opera al precio del MES; en este gráfico (SPX) se dibuja restando la base
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
   pedirLienzo();
 }
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
-let lineasC = [];
+let lineasC = [], baseMes = 0;
 function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;
   for (const [sr, l] of lineasC) { try { sr.removePriceLine(l); } catch {} }
@@ -1677,13 +1678,13 @@ function pintarCuentaC(c) {
   const usdAb = abiertas.reduce((x, a) => x + a.usd, 0);
   const panel = $('panelC');
   el.innerHTML = `<b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)} · ${abiertas.length ? `${abiertas.length} abierta${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : 'sin abiertas'} <span class="tgC">${panel.classList.contains('abierto') ? '▴ ocultar entradas' : '▾ ver entradas'}</span>`;
-  let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}<span style="margin-left:auto"><a href="/fondeo.html" target="_blank">detalle ↗</a> <button class="ocC" title="Ocultar el panel (se vuelve a abrir desde «Cuenta C» en la barra)">▴ ocultar</button></span></div>`;
+  let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}${baseMes ? ` <span style="opacity:.7">· precios del MES (base +${baseMes})</span>` : ''}<span style="margin-left:auto"><a href="/fondeo.html" target="_blank">detalle ↗</a> <button class="ocC" title="Ocultar el panel (se vuelve a abrir desde «Cuenta C» en la barra)">▴ ocultar</button></span></div>`;
   const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
-    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> ${a.contratos} MES ${a.hora} en ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`
+    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`
       + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
-    const ls = [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop`, 2], [a.meta, '#089981', `C${a.tt} meta`, 2]];
+    const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop - baseMes, '#f23645', `C${a.tt} stop`, 2], [a.meta - baseMes, '#089981', `C${a.tt} meta`, 2]];
     for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
   }
   if (cerr) html += `<div class="filaC tit">Cerradas hoy: ${cerr}</div>`;
@@ -1723,7 +1724,7 @@ function abrirDecision(a) {
   p.innerHTML = `<div class="pdTit" style="color:${compra ? '#089981' : '#f23645'}">${compra ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}m / 2m · ${hmDe(s.fin)}</div>
     <div class="pdFila">Precio de la señal <b>${fP(s.c.toFixed(2))}</b> · ahora <b>${ult ? fP(ult.c.toFixed(2)) : '—'}</b></div>
     <div class="pdFila">Puntaje ${s.pts != null ? s.pts : '—'}/100${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}</div>
-    <div class="pdFila g">La cuenta C entra al precio del momento en que apruebes · stop 20 pts · vence a los ${venceMin} min de la señal (${vencida ? '<b style="color:#ef4444">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
+    <div class="pdFila g">La cuenta C entra al precio del MES del momento en que apruebes · stop 20 pts · vence a los ${venceMin} min de la señal (${vencida ? '<b style="color:#ef4444">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
     ${estadoDec}
     <div class="pdFila">Contratos MES <input id="pdCtr" type="number" min="1" max="30" step="1" value="${leer('hiroCtrC', 2)}" style="width:56px" ${aprobada ? 'disabled' : ''}> <span class="g">($5 por punto cada uno · stop 20 pts = $<span id="pdRiesgo">${20 * 5 * leer('hiroCtrC', 2)}</span>)</span></div>
     <textarea id="pdNota" placeholder="¿Por qué? (opcional: lo que ves que el bot no ve)" rows="2"></textarea>
