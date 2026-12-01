@@ -1618,6 +1618,7 @@ function mostrarAyuda(html, p, cont) {
   d.style.left = Math.max(4, x) + 'px'; d.style.top = Math.max(4, y) + 'px';
 }
 gM.subscribeCrosshairMove((p) => {
+  if (typeof cruzEspejo !== 'undefined' && cruzEspejo) return mostrarAyuda(null);   // cruz puesta desde la pantalla derecha: sin ayudas
   if (!p || !p.point) return mostrarAyuda(null);
   const { x, y } = p.point;
   // primero lo dibujado encima (gana la zona más chica: un punto sobre una barra)
@@ -1768,6 +1769,21 @@ function pintarDer() {
 let sincroDiv = false;
 const espejoTiempo = (a, b) => a.timeScale().subscribeVisibleTimeRangeChange((r) => { if (!dividido || sincroDiv || !r) return; sincroDiv = true; try { b.timeScale().setVisibleRange(r); } catch {} sincroDiv = false; });
 espejoTiempo(gM, gD); espejoTiempo(gD, gM);
+// 30-nov (Guillermo: "cuando mueva el mouse en la izquierda, eje vertical y horizontal, me muestre la misma posición en la
+// derecha"): cruz espejo entre las dos pantallas (misma hora → la vela que la contiene en la otra temporalidad, mismo precio)
+let cruzEspejo = false;
+const hmDeT = (t) => hmDe(Math.floor((t % 86400) / 60));
+function cruzA(p, serieO, destino, serieD, aBalde) {
+  if (!dividido || cruzEspejo) return;
+  cruzEspejo = true;
+  try {
+    if (!p || p.time == null || !p.point) destino.clearCrosshairPosition();
+    else { const precio = serieO.coordinateToPrice(p.point.y); if (precio == null) destino.clearCrosshairPosition(); else destino.setCrosshairPosition(precio, ts(fecha, aBalde(hmDeT(p.time))), serieD); }
+  } catch {}
+  cruzEspejo = false;
+}
+gM.subscribeCrosshairMove((p) => cruzA(p, sBase, gD, dVelas, baldeD));
+gD.subscribeCrosshairMove((p) => cruzA(p, dVelas, gM, sBase, balde));
 function aplicarDividido() {
   $('zona').classList.toggle('dividido', dividido); document.body.classList.toggle('dividido2', dividido);
   $('bDiv').classList.toggle('on', dividido);
