@@ -1682,9 +1682,9 @@ function pintarCuentaC(c) {
   const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
-    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`
+    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
       + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
-    const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop - baseMes, '#f23645', `C${a.tt} stop`, 2], [a.meta - baseMes, '#089981', `C${a.tt} meta`, 2]];
+    const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop - baseMes, '#f23645', `C${a.tt} stop`, 2], ...(a.meta != null ? [[a.meta - baseMes, '#089981', `C${a.tt} meta`, 2]] : !a.parcialHecho && a.mitad != null ? [[a.mitad - baseMes, '#089981', `C${a.tt} mitad`, 2]] : [])];
     for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
   }
   if (cerr) html += `<div class="filaC tit">Cerradas hoy: ${cerr}</div>`;
@@ -1724,7 +1724,7 @@ function abrirDecision(a) {
   p.innerHTML = `<div class="pdTit" style="color:${compra ? '#089981' : '#f23645'}">${compra ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}m / 2m · ${hmDe(s.fin)}</div>
     <div class="pdFila">Precio de la señal <b>${fP(s.c.toFixed(2))}</b> · ahora <b>${ult ? fP(ult.c.toFixed(2)) : '—'}</b></div>
     <div class="pdFila">Puntaje ${s.pts != null ? s.pts : '—'}/100${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}</div>
-    <div class="pdFila g">La cuenta C entra al precio del MES del momento en que apruebes · stop 20 pts · vence a los ${venceMin} min de la señal (${vencida ? '<b style="color:#ef4444">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
+    <div class="pdFila g">La cuenta C entra al precio del MES del momento en que apruebes · stop 20 pts que sube con el precio · a +20 pts cierra la mitad y el resto corre · vence a los ${venceMin} min de la señal (${vencida ? '<b style="color:#ef4444">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
     ${estadoDec}
     <div class="pdFila">Contratos MES <input id="pdCtr" type="number" min="1" max="30" step="1" value="${leer('hiroCtrC', 2)}" style="width:56px" ${aprobada ? 'disabled' : ''}> <span class="g">($5 por punto cada uno · stop 20 pts = $<span id="pdRiesgo">${20 * 5 * leer('hiroCtrC', 2)}</span>)</span></div>
     <textarea id="pdNota" placeholder="¿Por qué? (opcional: lo que ves que el bot no ve)" rows="2"></textarea>

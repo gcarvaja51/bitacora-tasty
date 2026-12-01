@@ -131,12 +131,12 @@ function nivelesYPosiciones() {
   }
   const c = fondeo && fondeo.cuentas && fondeo.cuentas.find((x) => x.id === 'C'), h = c && c.hoy;
   const abiertas = enCurso && h ? (h.abiertas || []) : [];
-  for (const a of abiertas) for (const [p, color, t, st] of [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop`, 2], [a.meta, '#089981', `C${a.tt} meta`, 2]])
+  for (const a of abiertas) for (const [p, color, t, st] of [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop${a.stop !== a.stop0 ? ' móvil' : ''}`, 2], ...(a.meta != null ? [[a.meta, '#089981', `C${a.tt} meta`, 2]] : !a.parcialHecho && a.mitad != null ? [[a.mitad, '#089981', `C${a.tt} mitad`, 2]] : [])])
     lineasPrecio.push(sV.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title: t }));
   // panel de la cuenta C
   const sg = (x) => `<b class="${x >= 0 ? 'pos' : 'neg'}">${x >= 0 ? '+' : '−'}$${Math.abs(Math.round(x))}</b>`;
   let html = `<b>Cuenta C</b> (validada por ti) · ${enCurso && h ? `día ${sg((h.pnl || 0) + abiertas.reduce((x, a) => x + a.usd, 0))} · ` : ''}${abiertas.length ? abiertas.length + ' abierta(s)' : 'sin abiertas'}`;
-  for (const a of abiertas) html += `<div class="fila"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES · ${a.hora} en ${a.entrada} → ${a.actual} (${a.pts >= 0 ? '+' : ''}${a.pts} pts) ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`
+  for (const a of abiertas) html += `<div class="fila"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES · ${a.hora} en ${a.entrada} → ${a.actual} (${a.pts >= 0 ? '+' : ''}${a.pts} pts) ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
     + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : ` <button data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}" title="Cerrar al precio de este minuto">✕ cerrar</button>`) + '</div>';
   if (enCurso && h && h.trades.length) html += `<div class="dim">Cerradas: ${h.trades.map((t) => `${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.motivo} ${t.pts >= 0 ? '+' : ''}${t.pts} pts`).join(' · ')}</div>`;
   $('panelC').innerHTML = html;
@@ -165,7 +165,7 @@ function abrirDecision(s) {
   p.innerHTML = `<div class="t" style="color:${compra ? '#22c55e' : '#ef4444'}">${compra ? '▲ COMPRA' : '▼ VENTA'} ${s.tt}m / 2m · ${s.hm} · ${s.noche ? 'precio y EMAs del MES' : 'Discord data (SPX)'}</div>
     <div class="f">Precio de la señal (MES) <b>${f2(s.c)}</b>${s.cSpx ? ` <span class="dim">· SPX ${f2(s.cSpx)}</span>` : ''} · ahora <b>${ult ? f2(ult[4]) : '—'}</b></div>
     <div class="f">Puntaje ${s.pts ?? '—'}/100${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}${s.noche ? ` · ATR ${s.atr} · ${(s.tt === 15 ? s.pasaA : s.pasaB) ? '<b class="pos">la toma la cuenta ' + (s.tt === 15 ? 'A' : 'B') + '</b>' : '<span class="dim">no pasa el filtro de ' + (s.tt === 15 ? 'A' : 'B') + '</span>'}` : ''}</div>
-    <div class="f dim">La cuenta C entra al precio del MES del momento en que apruebes · stop 20 pts · vence a los ${venceMin} min (${!enCurso ? 'sesión cerrada' : vencida ? '<b class="neg">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
+    <div class="f dim">La cuenta C entra al precio del MES del momento en que apruebes · stop 20 pts que sube con el precio · a +20 pts ($100 por MES) cierra la mitad y el resto corre · vence a los ${venceMin} min (${!enCurso ? 'sesión cerrada' : vencida ? '<b class="neg">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
     ${d ? `<div class="f"><b style="color:${aprobada ? '#22c55e' : '#ef4444'}">${aprobada ? '✓ Aprobada' : '✕ Rechazada'}</b> a las ${hmDe(d.at)}${d.precio ? ' en ' + f2(d.precio) : ''} · ${d.contratos || 2} MES</div>` : ''}
     <div class="f">Contratos MES <input id="dCtr" type="number" min="1" max="30" value="${ctr}" style="width:60px" ${aprobada ? 'disabled' : ''}> <span class="dim">stop 20 pts = $<span id="dR">${100 * ctr}</span></span></div>
     <textarea id="dNota" rows="2" placeholder="¿Por qué? (opcional)"></textarea>

@@ -18,7 +18,7 @@ const { sesionDe, msDeReal, realDeMs } = require('./mes');
 
 const CONFIG = {
   saldoInicial: 50000, meta: 3000, drawdown: 2000, consistencia: 0.30, diasMin: 4,
-  limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: 11, comision: 1.9,   // MFFU, Futures Instrument List: MES "Total Cost Round Trip" $1,90 (1-dic; antes 1,5 estimada)
+  limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: null, comision: 1.9,   // MFFU, Futures Instrument List: MES "Total Cost Round Trip" $1,90 (1-dic; antes 1,5 estimada)
   colchon: 2100, retiroMin: 500, rangoSombra: 40,
   // 1-dic (Guillermo: "el cierre de las posiciones debe ser a las 3:55 pm más tardar, para que no haya lío con la plataforma"):
   // plano a las 3:55 pm (MFFU liquida a las 4:10). En media jornada MFFU NO liquida y quema la cuenta: plano 5 min antes del cierre
@@ -29,6 +29,12 @@ const CONFIG = {
   // después. En evaluación están permitidas. Las de las 8:30 caen antes de nuestra primera entrada; las de las 2 pm no.
   noticiasT1: { '2026-12-04': ['08:30'], '2026-12-09': ['14:00'], '2026-12-10': ['08:30'], '2026-12-30': ['14:00'] },
   maxContratos: 30,   // MFFU Rapid 50K: 3 ES / 30 MES de posición máxima
+  // 1-dic (Guillermo: "sin meta, pero cuando encontremos un resultado de 100 dólares por contrato cerramos la mitad y la otra
+  // mitad la dejamos correr — el runner"; y "si el precio sube +10 el stop también sube 10"): SIN meta fija. El stop arranca a 20
+  // pts y sigue al mejor precio a 20 pts (trailing 1 a 1). A +20 pts (= $100 por MES) se cierra la mitad de los contratos
+  // (redondeando hacia abajo; con 1 contrato no hay mitad y todo sigue de runner); en ese momento el stop del runner queda en la
+  // entrada, así que ya no puede perder. Estudio de 8 días: noche A +2.179 (antes +1.105), B +1.565 (antes +1.831).
+  trailingPts: 20, parcialPts: 20, parcialFrac: 0.5,
   // 1-dic (Guillermo: "las cuentas A y B después de las 4 pm deberían hacer entradas también... filtrar el ruido de esas horas"):
   // de noche (6:30 pm – 9:30 am) A y B toman las señales de precio y EMAs calculadas sobre el propio MES, con el filtro que salió del
   // estudio de 8 noches (19-nov → 1-dic, 1 MES, stop 20 / meta 11, una a la vez): la VOLATILIDAD es lo que separa (5m: 62 % de
@@ -41,7 +47,7 @@ const CONFIG = {
   // 30-nov (Guillermo): "gestionémoslas como scalping, profit muy corto y salimos" · "solo por hoy, después ajustamos" → meta 7 pts SOLO ese día
   metaPorDia: { '2026-11-30': 7 },
 };
-const metaDe = (fecha) => CONFIG.metaPorDia[fecha] ?? CONFIG.metaPts;
+const metaDe = (fecha) => CONFIG.metaPorDia[fecha] ?? CONFIG.metaPts;   // null = sin meta (runner)
 const CUENTAS = [
   { id: 'A', nombre: 'Señal principal 15m / 2m', modo: 'principal' },
   { id: 'B', nombre: 'Regla de la sombra (15m o 5m según la apertura)', modo: 'sombra' },
@@ -136,11 +142,13 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   let pos = [], saldo = estado.saldo;
   const enEval = estado.fase === 'EVALUACION';
   const dir = (p) => (p.lado === 'C' ? 1 : -1);
-  const cerrar = (p, precio, m, motivo) => {
+  // cierra n contratos de una posición (por defecto todos). Un cierre parcial deja el resto vivo como runner.
+  const cerrar = (p, precio, m, motivo, n = p.contratos) => {
     const pts = dir(p) * (precio - p.entrada);
-    const usd = r2(pts * C.usdPunto * p.contratos - C.comision * p.contratos);
-    res.trades.push({ ...p, salida: r2(precio), horaSalida: hmS(m), motivo, pts: r2(pts), usd });
-    res.pnl = r2(res.pnl + usd); saldo = r2(saldo + usd); pos = pos.filter((x) => x !== p);
+    const usd = r2(pts * C.usdPunto * n - C.comision * n);
+    res.trades.push({ ...p, contratos: n, salida: r2(precio), horaSalida: hmS(m), motivo, pts: r2(pts), usd, ...(n < p.contratos ? { parcial: true } : {}) });
+    res.pnl = r2(res.pnl + usd); saldo = r2(saldo + usd);
+    if (n < p.contratos) p.contratos -= n; else pos = pos.filter((x) => x !== p);
   };
   // precio al que el saldo de las abiertas (todas del mismo lado) toca el piso
   // 1-dic (Guillermo: "no estamos siendo estrictos"): el piso del día es el más alto entre el drawdown EOD y el límite diario de
@@ -181,7 +189,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
         const pp = precioPiso(resto);
         const alcanzaPiso = d > 0 ? extremo <= pp : extremo >= pp;
         if (alcanzaPiso && (d > 0 ? pp >= p.stop : pp <= p.stop)) { tocarPiso(resto, pp, v.m); return; }
-        if (d > 0 ? v.l <= p.stop : v.h >= p.stop) { cerrar(p, p.stop, v.m, 'stop'); paradas.add(p); }   // stop antes que meta en la misma vela (conservador)
+        if (d > 0 ? v.l <= p.stop : v.h >= p.stop) { cerrar(p, p.stop, v.m, p.stop === p.stop0 ? 'stop' : 'stop móvil'); paradas.add(p); }   // el stop vigente al empezar la vela, antes que la meta o la mitad (conservador)
         else break;
       }
       const resto = vivas.filter((x) => !paradas.has(x));
@@ -189,7 +197,22 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
         const pp = precioPiso(resto);
         if (d > 0 ? extremo <= pp : extremo >= pp) { tocarPiso(resto, pp, v.m); return; }
       }
-      for (const p of resto) if (d > 0 ? v.h >= p.meta : v.l <= p.meta) cerrar(p, p.meta, v.m, 'meta');
+      for (const p of resto) {
+        if (p.meta != null && (d > 0 ? v.h >= p.meta : v.l <= p.meta)) { cerrar(p, p.meta, v.m, 'meta'); continue; }
+        // a +20 pts ($100 por MES) se cierra la mitad; el resto sigue de runner
+        const nivel = p.entrada + d * C.parcialPts;
+        if (C.parcialPts && !p.parcialHecho && (d > 0 ? v.h >= nivel : v.l <= nivel)) {
+          const n = Math.floor(p.contratos * C.parcialFrac);
+          if (n >= 1) cerrar(p, r2(nivel), v.m, `mitad +${C.parcialPts}`, n);
+          p.parcialHecho = true;
+        }
+      }
+      // la vela terminó: el stop de lo que sigue abierto sube con el mejor precio (vale desde la vela siguiente)
+      if (C.trailingPts) for (const p of resto) if (pos.includes(p)) {
+        p.mejor = d > 0 ? Math.max(p.mejor, v.h) : Math.min(p.mejor, v.l);
+        const nuevo = r2(p.mejor - d * C.trailingPts);
+        if (d > 0 ? nuevo > p.stop : nuevo < p.stop) p.stop = nuevo;
+      }
       if (v.m === ultMin && !completo) return;
     }
   };
@@ -208,7 +231,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.pausa || (C.limiteDiario && res.pnl <= -C.limiteDiario)) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
-    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), meta: r2(s.c + d * metaDe(fecha)), desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}) });
+    const mt = metaDe(fecha);
+    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}) });
   }
   avanzar(24 * 60);
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
@@ -221,17 +245,22 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
 }
 
 // Qué habría pasado con UNA señal sola (sin las reglas de la cuenta): entra al cierre de su vela, stop/meta del día
+// Con la regla de la mitad + runner, pts = promedio por contrato de las dos mitades.
 function resultadoAislado(velasDia, fecha, s, cierreMin) {
-  const C = CONFIG, d = s.lado === 'C' ? 1 : -1, entrada = s.precio, stop = entrada - d * C.stopPts, meta = entrada + d * metaDe(fecha);
+  const C = CONFIG, d = s.lado === 'C' ? 1 : -1, entrada = s.precio, mt = metaDe(fecha);
+  let stop = entrada - d * C.stopPts, mejor = entrada, mitad = null;
+  const fin = (x) => r2(mitad != null ? (mitad + x) / 2 : x);
   const flat = planoReal(cierreMin);
   const vs = velasDia.map((x) => ({ ...x, m: mm(x.hora) })).filter((x) => x.m >= s.desde).sort((a, b) => a.m - b.m);
   for (const v of vs) {
-    if (v.m >= flat) return { motivo: 'cierre', pts: r2(d * (v.o - entrada)) };
-    if (d > 0 ? v.l <= stop : v.h >= stop) return { motivo: 'stop', pts: -C.stopPts, hora: hm(v.m) };
-    if (d > 0 ? v.h >= meta : v.l <= meta) return { motivo: 'meta', pts: metaDe(fecha), hora: hm(v.m) };
+    if (v.m >= flat) return { motivo: 'cierre', pts: fin(d * (v.o - entrada)) };
+    if (d > 0 ? v.l <= stop : v.h >= stop) return { motivo: mitad != null ? 'mitad + stop móvil' : 'stop', pts: fin(d * (stop - entrada)), hora: hm(v.m) };
+    if (mt != null && (d > 0 ? v.h >= entrada + d * mt : v.l <= entrada + d * mt)) return { motivo: 'meta', pts: mt, hora: hm(v.m) };
+    if (C.parcialPts && mitad == null && (d > 0 ? v.h >= entrada + d * C.parcialPts : v.l <= entrada + d * C.parcialPts)) mitad = C.parcialPts;
+    if (C.trailingPts) { mejor = d > 0 ? Math.max(mejor, v.h) : Math.min(mejor, v.l); const n = mejor - d * C.trailingPts; if (d > 0 ? n > stop : n < stop) stop = n; }
   }
   const u = vs[vs.length - 1];
-  return u && u.m >= cierreMin - 1 ? { motivo: 'cierre del día', pts: r2(d * (u.c - entrada)) } : { motivo: 'abierta', pts: u ? r2(d * (u.c - entrada)) : null };
+  return u && u.m >= cierreMin - 1 ? { motivo: 'cierre del día', pts: fin(d * (u.c - entrada)) } : { motivo: 'abierta', pts: u ? fin(d * (u.c - entrada)) : null };
 }
 
 // Aplica un día cerrado al estado de la cuenta (drawdown EOD, consistencia, aprobación).

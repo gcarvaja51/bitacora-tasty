@@ -2607,12 +2607,12 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
   const dec = (fin, at, lado, precio, tt = 15) => ({ fecha: '2026-12-01', tt, lado, fin, decision: 'aprobar', at, precio });
   const est = { saldo: 50000, piso: 48000, fase: 'EVALUACION' }, op = (d) => ({ completo: true, cierreMin: 960, decisiones: d });
   let r = simularDia(C, '2026-12-01', [], velas, est, op([dec(585, 586, 'C', 7000), dec(588, 589, 'C', 7000, 5)]));
-  chequear('C: dos aprobaciones del mismo lado entran las dos y cierran en meta', r.trades.length === 2 && r.trades.every((t) => t.motivo === 'meta') && !r.saltadas.length, JSON.stringify(r.saltadas));
+  chequear('C: dos aprobaciones del mismo lado entran las dos; cada una cierra la mitad a +20 y el runner sigue', r.trades.filter((t) => /mitad/.test(t.motivo)).length === 2 && !r.saltadas.length, JSON.stringify({ t: r.trades.map((t) => [t.motivo, t.contratos]), s: r.saltadas }));
   r = simularDia(C, '2026-12-01', [], velas, est, op([dec(585, 586, 'C', 7000), dec(588, 589, 'V', 7000)]));
   chequear('C: la contraria a la abierta se salta (MFFU no permite cobertura)', r.saltadas.length === 1 && /cobertura/.test(r.saltadas[0].motivo));
   const muchas = Array.from({ length: 16 }, (_, i) => dec(575 + i, 576 + i, 'C', 7000));
   r = simularDia(C, '2026-12-01', [], velas, est, op(muchas));
-  chequear('C: tope de 30 MES (15 entradas de 2), la 16.ª se salta', r.trades.length === 15 && r.saltadas.length === 1 && /30 MES/.test(r.saltadas[0].motivo), `${r.trades.length} / ${JSON.stringify(r.saltadas)}`);
+  chequear('C: tope de 30 MES (15 entradas de 2), la 16.ª se salta', r.trades.filter((t) => t.parcial).length === 15 && r.saltadas.length === 1 && /30 MES/.test(r.saltadas[0].motivo), `${r.trades.length} / ${JSON.stringify(r.saltadas)}`);
   // drawdown con varias: saldo a $150 del piso, dos compras de 2 MES (20 USD/pt) -> el piso se toca a 7.5 pts, antes del stop de 20
   const baja = []; for (let m = 570; m <= 620; m++) { const p = m < 600 ? 7000 : 7000 - (m - 600); baja.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.5, l: p - 0.5, c: p }); }
   r = simularDia(C, '2026-12-01', [], baja, { saldo: 48150, piso: 48000, fase: 'EVALUACION' }, op([dec(585, 586, 'C', 7000), dec(588, 589, 'C', 7000)]));
@@ -2620,11 +2620,11 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
   { const d1 = dec(585, 586, 'C', 7000); d1.cierre = { at: 605, precio: 7005 };
     r = simularDia(C, '2026-12-01', [], velas, est, op([d1, dec(588, 589, 'C', 7000)]));
     const man = r.trades.find((t) => t.motivo === 'cierre manual');
-    chequear('C: cierre manual al precio y minuto pedidos; la otra sigue a su meta', man && man.salida === 7005 && man.horaSalida === '10:05' && r.trades.some((t) => t.motivo === 'meta'), JSON.stringify(r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]))); }
+    chequear('C: cierre manual al precio y minuto pedidos; la otra sigue (mitad a +20 y runner)', man && man.salida === 7005 && man.horaSalida === '10:05' && r.trades.some((t) => /mitad/.test(t.motivo)), JSON.stringify(r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]))); }
   // 1-dic: reglas estrictas de MFFU
   { const d1 = dec(585, 586, 'C', 7000); d1.contratos = 6;
     r = simularDia(C, '2026-12-01', [], velas, est, op([d1]));
-    chequear('C: contratos elegidos al aprobar (6 MES)', r.trades.length === 1 && r.trades[0].contratos === 6 && r.trades[0].usd === Math.round((11 * 5 * 6 - 1.9 * 6) * 100) / 100, JSON.stringify(r.trades.map((t) => [t.contratos, t.usd]))); }
+    chequear('C: contratos elegidos al aprobar (6 MES): cierra 3 a +20 ($100 c/u menos comisión) y 3 siguen', r.trades.length === 2 && r.trades[0].contratos === 3 && r.trades[1].contratos === 3 && r.trades[0].usd === Math.round((20 * 5 * 3 - 1.9 * 3) * 100) / 100, JSON.stringify(r.trades.map((t) => [t.contratos, t.usd]))); }
   { // límite diario 1.000 con lo no realizado: 30 MES (150 USD/pt) caen; la pérdida toca −1.000 antes del stop de 20 pts → pausa, no quema
     const d1 = dec(585, 586, 'C', 7000); d1.contratos = 30;
     r = simularDia(C, '2026-12-01', [], baja, est, op([d1, dec(615, 616, 'C', 6985)]));
@@ -2645,7 +2645,7 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     const noche = []; for (let m = 1190; m <= 1260; m++) { const p = 7000 + Math.max(0, m - 1205); noche.push({ ms: m - 1080, hora: hh(m), o: p, h: p + 0.5, l: p - 0.5, c: p }); }
     const d3 = { fecha: '2026-12-02', tt: 15, lado: 'C', fin: 1198, decision: 'aprobar', at: 1200, precio: 7000 };
     r = simularDia(C, '2026-12-02', [], [], est, { completo: false, cierreMin: 960, decisiones: [d3], mes: noche });
-    chequear('MES de noche: la entrada aprobada a las 20:00 corre y toca la meta', r.trades.length === 1 && r.trades[0].motivo === 'meta' && r.trades[0].hora === '20:01', JSON.stringify(r.trades.map((t) => [t.hora, t.motivo, t.horaSalida])));
+    chequear('MES de noche: la entrada aprobada a las 20:00 corre y cierra la mitad a +20', r.trades.length === 1 && r.trades[0].motivo === 'mitad +20' && r.trades[0].hora === '20:01', JSON.stringify(r.trades.map((t) => [t.hora, t.motivo, t.horaSalida])));
     // la señal del SPX se ejecuta al precio del MES del mismo minuto (no al del SPX)
     const { sesionDe, contratoDe } = require('../src/mes');
     // 1-dic: filtro de noche de A y B (minutos de sesión: 30 = 18:30, 120 = 20:00, 480 = 02:00, 840 = 08:00, 930 = 09:30)
@@ -2670,6 +2670,17 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     const rf = simularDia(C, '2026-12-09', [], v2, { saldo: 50000, piso: 48000, fase: 'FONDEADA' }, opc);
     const re = simularDia(C, '2026-12-09', [], v2, { saldo: 50000, piso: 48000, fase: 'EVALUACION' }, opc);
     chequear('Noticia T1 en fondeada: cierra a las 13:58 y salta la entrada de las 14:00', rf.trades[0] && rf.trades[0].motivo === 'noticia T1' && rf.trades[0].horaSalida === '13:58' && rf.saltadas.some((x) => /noticia/.test(x.motivo)) && !re.trades.some((t) => t.motivo === 'noticia T1'), JSON.stringify({ f: rf.trades.map((t) => [t.motivo, t.horaSalida]), s: rf.saltadas })); }
+  { // 1-dic: runner — sube +25 y se devuelve: la mitad cerró en +20 y el runner sale por el stop móvil en +5 (25 − 20), nunca en pérdida
+    const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const vr = []; for (let m = 600; m <= 680; m++) { const p = m <= 625 ? 7000 + (m - 600) : 7025 - (m - 625); vr.push({ hora: hh(m), o: p, h: p + 0.25, l: p - 0.25, c: p }); }
+    const dr = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 600, decision: 'aprobar', at: 601, precio: 7000 };
+    r = simularDia(C, '2026-12-01', [], vr, est, { completo: true, cierreMin: 960, decisiones: [dr] });
+    const mi = r.trades.find((t) => /mitad/.test(t.motivo)), ru = r.trades.find((t) => t.motivo === 'stop móvil');
+    chequear('Runner: mitad a +20 y el resto sale por el stop móvil en ganancia', mi && mi.salida === 7020 && mi.contratos === 1 && ru && ru.contratos === 1 && ru.salida > 7000, JSON.stringify(r.trades.map((t) => [t.motivo, t.contratos, t.salida]))); }
+  { // con 1 contrato no hay mitad: todo sigue de runner
+    const dr = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 585, decision: 'aprobar', at: 586, precio: 7000, contratos: 1 };
+    r = simularDia(C, '2026-12-01', [], velas, est, op([dr]));
+    chequear('Runner con 1 contrato: no hay mitad, corre entero', r.trades.length === 1 && r.trades[0].contratos === 1 && !/mitad/.test(r.trades[0].motivo), JSON.stringify(r.trades.map((t) => [t.motivo, t.contratos]))); }
   r = simularDia(A, '2026-12-01', [], velas, est, op([]));
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
 }
