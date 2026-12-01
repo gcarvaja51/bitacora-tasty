@@ -77,7 +77,11 @@
   .bRepro:disabled { opacity:.4; cursor:default; }
   /* 1-dic (Guillermo: "¿cómo sé cuándo cierra? ¿cómo sé cómo va? ponme un valor en Discord data"): estado en vivo de la cuenta C */
   #cuentaC { display:none; border:1px solid #3a3a3a; border-radius:5px; padding:5px 10px; font-size:12.5px; color:#ccc; text-decoration:none; white-space:nowrap; }
-  #cuentaC.ver { display:inline-block; } #cuentaC.gana { border-color:#089981; } #cuentaC.pierde { border-color:#f23645; }
+  #cuentaC.ver { display:inline-flex; flex-direction:column; gap:3px; }
+  #cuentaC .filaC { display:flex; align-items:center; gap:8px; }
+  #cuentaC .xC { margin-left:auto; background:#2a1215; border:1px solid #f23645; color:#ff8a95; border-radius:4px; padding:0 7px; font-size:12px; line-height:18px; cursor:pointer; }
+  #cuentaC .xC:disabled { opacity:.5; cursor:default; }
+  #cuentaC a { color:#8ab4ff; text-decoration:none; } #cuentaC.gana { border-color:#089981; } #cuentaC.pierde { border-color:#f23645; }
   #cuentaC b.v { color:#26a69a; } #cuentaC b.r { color:#ef5350; }
   #capPanel { position:absolute; right:92px; top:26px; z-index:6; width:min(560px, 62%); display:none; background:rgba(14,14,18,.97); border:1px solid #3a3a3a; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.6); }
   #capPanel.on { display:block; }
@@ -175,7 +179,7 @@
   <div class="capas" id="capas"></div>
   <button class="bRepro" id="bRepro" title="Reproducir el día como un video: todas las capas avanzan juntas minuto a minuto">⏯ Reproducir</button>
   <button class="bRepro" id="bCap" disabled title="Captura original de Discord a la hora que se está viendo (solo días subidos con subir_capturas.py)">📷 Capturas</button>
-  <a id="cuentaC" href="/fondeo.html" target="_blank" title="Cuenta C (las señales que tú apruebas) en vivo. Clic = página de la prueba de fondeo con todo el detalle"></a>
+  <div id="cuentaC" title="Cuenta C (las señales que tú apruebas) en vivo"></div>
   <button class="restablecer" id="bReset" title="Volver al esquema inicial">↺ Esquema inicial</button>
 </div>
 <div id="repro">
@@ -1660,27 +1664,31 @@ function pintarCuentaC(c) {
   const sg = (v) => `<b class="${v >= 0 ? 'v' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v))}</b>`;
   const sp = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} pts`;
   const cerr = (h.trades || []).map((t) => `${t.lado === 'C' ? '▲' : '▼'}${t.tt} ${t.motivo === 'cierre manual' ? '<b style="color:#f5a623">✋ manual</b>' : t.motivo} ${sp(t.pts)}`).join(' · ');
-  let txt, tono;
+  // 1-dic (Guillermo: "ponlas en dos filas, si son 3 en 3 filas... y al final de la línea una X para darle cierre")
   const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
-  if (abiertas.length) {
-    // 1-dic: la cuenta C puede tener varias entradas a la vez (mismo lado, hasta 30 MES)
-    const usd = abiertas.reduce((x, a) => x + a.usd, 0), a0 = abiertas[0];
-    const cada = abiertas.map((a) => `<b>${a.lado === 'C' ? '▲' : '▼'}${a.tt}</b> ${a.entrada} ${sp(a.pts)} (stop ${a.stop} · meta ${a.meta})`).join(' · ');
-    txt = `Cuenta C · ${abiertas.length > 1 ? abiertas.length + ' abiertas' : (a0.lado === 'C' ? '▲ COMPRA' : '▼ VENTA')} · ahora ${a0.actual} · ${sg(usd)} · ${cada}`;
-    tono = usd >= 0 ? 'gana' : 'pierde';
-    const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
-    for (const a of abiertas) {
-      const ls = [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop`, 2], [a.meta, '#089981', `C${a.tt} meta`, 2]];
-      for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
-    }
-  } else {
-    txt = `Cuenta C · sin posición abierta`;
-    tono = '';
+  const usdAb = abiertas.reduce((x, a) => x + a.usd, 0);
+  let html = `<div class="filaC"><b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)}${abiertas.length ? ` · ${abiertas.length} abierta${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : ' · sin posición abierta'}${cerr ? ` · cerradas: ${cerr}` : ''} · <a href="/fondeo.html" target="_blank">detalle ↗</a></div>`;
+  const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
+  for (const a of abiertas) {
+    const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
+    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> ${a.hora} en ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`
+      + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
+    const ls = [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop`, 2], [a.meta, '#089981', `C${a.tt} meta`, 2]];
+    for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
   }
-  if (cerr) txt += ` · cerradas hoy: ${cerr}`;
-  txt += ` · día ${sg((h.pnl || 0) + abiertas.reduce((x, q) => x + q.usd, 0))}`;
-  el.innerHTML = txt; el.className = 'ver ' + tono;
+  el.innerHTML = html; el.className = 'ver ' + (abiertas.length ? (usdAb >= 0 ? 'gana' : 'pierde') : '');
 }
+// X de cada fila: cierre manual de esa entrada (mismo endpoint que el botón de fondeo.html)
+$('cuentaC').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('.xC'); if (!b) return;
+  b.disabled = true; b.textContent = '…';
+  const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fecha, tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) })
+    .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+  b.textContent = r.ok ? `cerrada en ${r.decision.cierre.precio}` : '✕';
+  if (!r.ok) { b.disabled = false; b.title = 'No se pudo: ' + r.error; }
+  setTimeout(cargarDecisiones, 2000);
+});
 setInterval(cargarDecisiones, 15000); setTimeout(cargarDecisiones, 4000);
 function marcaDecision(ctx, tt, s, x, yTop, w, h) {
   const d = decisionesHoy.get(claveDec(tt, s.lado, s.fin)); if (!d) return;
