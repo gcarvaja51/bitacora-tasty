@@ -7,7 +7,7 @@
 // ≥ 40 pts → 15m/2m, si no 5m/2m).
 // Reglas (oficiales MFFU + plan de la carpeta "prueba de fondeo"):
 //   meta +3.000 · drawdown 2.000 EOD (el piso se fija al cierre y se rompe en cualquier momento del día) · consistencia 30 %
-//   (mejor día ≤ 30 % de la ganancia) · 4 días mínimos · todo plano 2 min antes del cierre (3:58 pm; media jornada 12:58) · inactividad 7 días · límite diario 1.000
+//   (mejor día ≤ 30 % de la ganancia) · 4 días mínimos · todo plano a las 3:55 pm (media jornada 12:55) · inactividad 7 días · límite diario 1.000
 //   (add-on recomendado) · nuestro tope diario de ganancia +800 en evaluación · una posición a la vez (C: varias del mismo lado hasta 30 MES, 1-dic) · stop 20 / meta 11 pts.
 // Diseño: cada día se RECALCULA entero desde las velas de 1 min (idempotente: un reinicio del servidor no pierde nada). Los días
 // terminados se guardan en DATA_DIR/fondeo_demo.json; el día en curso se calcula en vivo para la página.
@@ -20,9 +20,10 @@ const CONFIG = {
   saldoInicial: 50000, meta: 3000, drawdown: 2000, consistencia: 0.30, diasMin: 4,
   limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: 11, comision: 1.9,   // MFFU, Futures Instrument List: MES "Total Cost Round Trip" $1,90 (1-dic; antes 1,5 estimada)
   colchon: 2100, retiroMin: 500, rangoSombra: 40,
-  // 1-dic: plano a las 4:08 pm (MFFU liquida a las 4:10; Guillermo: "el cierre debe ser antes"). En media jornada MFFU NO liquida
-  // y quema la cuenta: plano 2 min antes del cierre de la bolsa (12:58). El día de MFFU va de 6 pm de la víspera a 4:10 pm.
-  planoNormal: '16:08', cierreAntesMin: 2, finDiaMFFU: '16:10',
+  // 1-dic (Guillermo: "el cierre de las posiciones debe ser a las 3:55 pm más tardar, para que no haya lío con la plataforma"):
+  // plano a las 3:55 pm (MFFU liquida a las 4:10). En media jornada MFFU NO liquida y quema la cuenta: plano 5 min antes del cierre
+  // de la bolsa (12:55). El día de MFFU va de 6 pm de la víspera a 4:10 pm (ahí se mide el saldo de cierre).
+  planoNormal: '15:55', cierreAntesMin: 5, finDiaMFFU: '16:10',
   inactividadDias: 7,   // MFFU: al menos un trade cada 7 días calendario, en evaluación y fondeada
   // Noticias T1 (MFFU, News Trading Policy, calendario oficial 2026): en FONDEADA nada abierto ni órdenes de 2 min antes a 2 min
   // después. En evaluación están permitidas. Las de las 8:30 caen antes de nuestra primera entrada; las de las 2 pm no.
