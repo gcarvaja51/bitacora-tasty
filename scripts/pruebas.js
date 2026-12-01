@@ -2648,6 +2648,12 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     chequear('MES de noche: la entrada aprobada a las 20:00 corre y toca la meta', r.trades.length === 1 && r.trades[0].motivo === 'meta' && r.trades[0].hora === '20:01', JSON.stringify(r.trades.map((t) => [t.hora, t.motivo, t.horaSalida])));
     // la señal del SPX se ejecuta al precio del MES del mismo minuto (no al del SPX)
     const { sesionDe, contratoDe } = require('../src/mes');
+    // 1-dic: filtro de noche de A y B (minutos de sesión: 30 = 18:30, 120 = 20:00, 480 = 02:00, 840 = 08:00, 930 = 09:30)
+    const { pasaFiltroNoche } = require('../src/fondeo_demo');
+    const sn = (fin, a15) => ({ fin, det: { a15 } });
+    chequear('Noche A: 15m con ATR ≥ 12 pasa a cualquier hora de la noche; con ATR 11,9 no', pasaFiltroNoche('A', sn(300, 12)) && !pasaFiltroNoche('A', sn(300, 11.9)));
+    chequear('Noche B: ATR ≥ 6 y fuera de 20:00–02:00 y 08:00–09:30', pasaFiltroNoche('B', sn(60, 6)) && !pasaFiltroNoche('B', sn(300, 9)) && pasaFiltroNoche('B', sn(600, 7)) && !pasaFiltroNoche('B', sn(900, 7)) && !pasaFiltroNoche('B', sn(600, 5.9)));
+    chequear('Noche: fuera de 18:30–09:30 no hay señales de noche', !pasaFiltroNoche('A', sn(20, 20)) && !pasaFiltroNoche('A', sn(1000, 20)));
     chequear('MES: contrato vigente y cambio de CME (dic → mar el 10-dic)', contratoDe('2026-12-09').nombre === 'MESZ2026' && contratoDe('2026-12-10').nombre === 'MESH2027');
     chequear('MES: la sesión de las 6 pm pertenece al día de mercado siguiente (viernes noche → lunes)', sesionDe(Date.parse('2026-12-01T23:30:00Z')).dia === '2026-12-02' && sesionDe(Date.parse('2026-12-06T23:30:00Z')).dia === '2026-12-07' && sesionDe(Date.parse('2026-12-01T14:30:00Z')).ms === 930);
   }

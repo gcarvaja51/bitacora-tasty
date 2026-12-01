@@ -29,6 +29,15 @@ const CONFIG = {
   // después. En evaluación están permitidas. Las de las 8:30 caen antes de nuestra primera entrada; las de las 2 pm no.
   noticiasT1: { '2026-12-04': ['08:30'], '2026-12-09': ['14:00'], '2026-12-10': ['08:30'], '2026-12-30': ['14:00'] },
   maxContratos: 30,   // MFFU Rapid 50K: 3 ES / 30 MES de posición máxima
+  // 1-dic (Guillermo: "las cuentas A y B después de las 4 pm deberían hacer entradas también... filtrar el ruido de esas horas"):
+  // de noche (6:30 pm – 9:30 am) A y B toman las señales de precio y EMAs calculadas sobre el propio MES, con el filtro que salió del
+  // estudio de 8 noches (19-nov → 1-dic, 1 MES, stop 20 / meta 11, una a la vez): la VOLATILIDAD es lo que separa (5m: 62 % de
+  // aciertos con ATR bajo contra 78 % con ATR alto); las horas muertas 20–02 y la previa 08–09:30 pierden en 5m; el volumen no
+  // separa. A: 15m con ATR 15m ≥ 12 → 25 trades, 80 %, +553 · B: 5m con ATR 5m ≥ 6, sin 20–02 ni 08–09:30 → 26 trades, 88 %, +916.
+  // OJO: umbrales sacados de esa misma muestra; revisar con 2–3 semanas de datos nuevos.
+  noche: { desde: '18:30', hasta: '09:30',
+    A: { TT: 15, atrMin: 12, excluir: [] },
+    B: { TT: 5, atrMin: 6, excluir: [['20:00', '02:00'], ['08:00', '09:30']] } },
   // 30-nov (Guillermo): "gestionémoslas como scalping, profit muy corto y salimos" · "solo por hoy, después ajustamos" → meta 7 pts SOLO ese día
   metaPorDia: { '2026-11-30': 7 },
 };
@@ -42,6 +51,23 @@ const CUENTAS = [
   { id: 'C', nombre: 'Validada por Guillermo', modo: 'validada', multiples: true },
 ];
 const VENCE_MIN = 10;
+// ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
+function pasaFiltroNoche(id, s) {
+  const N = CONFIG.noche, f = N[id]; if (!f) return false;
+  const msH = (h) => msDeReal(mm(h));
+  if (s.fin < msH(N.desde) || s.fin > msH(N.hasta)) return false;
+  if (!(s.det && s.det.a15 >= f.atrMin)) return false;
+  return !f.excluir.some(([a, b]) => s.fin > msH(a) && s.fin <= msH(b));
+}
+// señales de noche de una cuenta sobre las velas del MES (reloj de sesión: minutos desde las 6 pm)
+function senalesNoche(id, fecha, mesPrev, mes, cerrada) {
+  const f = CONFIG.noche[id]; if (!f || !mes || !mes.length) return [];
+  const reloj = (v) => ({ dia: v.dia, hora: hm(v.ms), o: v.o, h: v.h, l: v.l, c: v.c });
+  const N = CONFIG.noche, desde = msDeReal(mm(N.desde)), hasta = msDeReal(mm(N.hasta));
+  return senalAlejandro([...(mesPrev || []), ...mes].map(reloj), { dia: fecha, TT: f.TT, ini: 0, fin: 1380, desde, hasta, cerrada })
+    .filter(visible).filter((s) => pasaFiltroNoche(id, s))
+    .map((s) => ({ ...s, ses: true, noche: true, tt: f.TT, hm: hm(realDeMs(s.fin - 2)) }));
+}
 const mm = (h) => +String(h).slice(0, 2) * 60 + +String(h).slice(3, 5);
 const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -81,7 +107,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
 // calculan sobre el SPX (velasDia), pero la entrada, el stop, la meta y los cierres se miden sobre el MES (opts.mes, velas de 1 min
 // con su minuto de sesión ms), que es lo que se opera en MFFU. Todos los minutos internos son de SESIÓN (0 = 6 pm de la víspera).
 // Sin velas del MES (días viejos, pruebas) se ejecuta sobre el SPX, como antes.
-function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes }) {
+function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes, mesPrevias }) {
   const C = CONFIG;
   const spx = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
   const velas = (mes && mes.length ? mes.map((v) => ({ ...v, m: v.ms })) : spx.map((v) => ({ ...v, m: v.m + 360 }))).sort((a, b) => a.m - b.m);
@@ -95,6 +121,12 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   // señales del SPX (minuto real) → minuto de sesión y precio del MES al cierre de su vela
   const precioEn = (ms) => { let u = null; for (const v of velas) { if (v.m >= ms) break; u = v; } return u ? u.c : null; };
   const lista = sen.lista.map((x) => (x.ses ? x : { ...x, fin: msDeReal(x.fin), c: res.precio === 'MES' ? (precioEn(msDeReal(x.fin)) ?? x.c) : x.c, cSpx: x.c }));
+  // de noche, A y B: señales del propio MES con su filtro (solo si hay velas del MES)
+  if (res.precio === 'MES' && cuenta.modo !== 'validada') {
+    const id = cuenta.modo === 'principal' ? 'A' : 'B';
+    lista.push(...senalesNoche(id, fecha, mesPrevias, mes, (x) => x.fin <= ultMin + (completo ? 1 : 0)));
+    lista.sort((a, b) => a.fin - b.fin);
+  }
   res.tt = tt; res.r30 = r30 != null ? r2(r30) : null;
   const flat = msDeReal(planoReal(cierreMin));
   const enFondeada = estado.fase === 'FONDEADA';
@@ -165,7 +197,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.quemada) break;
     avanzar(s.fin);
     if (res.quemada) break;
-    const key = { hora: hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), tt: s.tt || tt };
+    const key = { hora: hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), tt: s.tt || tt };
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     if (pos.length && !multiples) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
@@ -291,6 +323,7 @@ class FondeoDemo {
     if (s) return s;
     return { dia: this.cal.fechaET(), ms: msDeReal(this.cal.minutosET()) };   // fuera de sesión (fin de semana, 5–6 pm): el día de calendario
   }
+  mesPrevias(fecha) { try { return this.mes ? this.mes.previas(fecha, 3) : []; } catch { return []; } }
   velasMes(fecha) { try { return this.mes ? this.mes.sesion(fecha) : []; } catch (e) { this.log('[fondeo-demo] MES: ' + e.message); return []; } }
   // último precio para una aprobación / cierre manual: el del MES si está fresco, si no el del SPX
   ultimoPrecio(fecha) {
@@ -323,7 +356,7 @@ class FondeoDemo {
           if (!terminado) break;
           const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
           if (!velas.length || !previas) break;   // sin datos todavía: se reintenta en el próximo tick
-          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones, mes: this.velasMes(f) }));
+          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones, mes: this.velasMes(f), mesPrevias: this.mesPrevias(f) }));
           cambio = true;
           if (cta.estado === 'QUEMADA') break;
         }
@@ -338,7 +371,7 @@ class FondeoDemo {
         const previas = velas.length ? await this.hiro.velasPrevias(hoy) : [];
         if ((velas.length && previas) || mes.length) for (const cta of this.estado.cuentas) {
           if (cta.estado === 'QUEMADA' || cta.dias.some((d) => d.fecha === hoy)) continue;
-          this.vivo[cta.id] = simularDia(cta, hoy, previas || [], velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones, mes });
+          this.vivo[cta.id] = simularDia(cta, hoy, previas || [], velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones, mes, mesPrevias: this.mesPrevias(hoy) });
         }
       }
     } catch (e) { this.log('[fondeo-demo] ' + e.message); } finally { this._ocupado = false; }
@@ -419,4 +452,4 @@ class FondeoDemo {
   }
 }
 
-module.exports = { FondeoDemo, simularDia, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };
+module.exports = { FondeoDemo, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };

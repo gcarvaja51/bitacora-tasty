@@ -282,7 +282,7 @@ if (!MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1') hiro.start();
 const { Mes, contratoDe: contratoMes, realDeMs } = require('./src/mes');
 const mes = new Mes({ tt, dataDir: DATA_DIR, log: (m) => console.log(m) });
 if (!MODO_PRUEBAS && process.env.MES_APAGADO !== '1') mes.start();
-const { FondeoDemo } = require('./src/fondeo_demo');
+const { FondeoDemo, pasaFiltroNoche } = require('./src/fondeo_demo');
 const fondeoDemo = new FondeoDemo({ hiro, calendario, dataDir: DATA_DIR, log: (m) => console.log(m), mes });
 if (!MODO_PRUEBAS && process.env.FONDEO_DEMO_APAGADO !== '1') { setTimeout(() => fondeoDemo.tick(), 20000); setInterval(() => fondeoDemo.tick(), 60000); }
 
@@ -17337,7 +17337,7 @@ app.get('/api/mes', async (req, res) => {
     const noche = [];
     for (const TT of [15, 5]) {
       const lista = senalAlejandro(velN, { dia: fecha, TT, ini: 0, fin: 1380, desde: 30, hasta: 930, cerrada: enCurso ? (x) => x.fin <= ultMs : null }).filter(visible);
-      for (const x of lista) { const real = realDeMs(x.fin); noche.push({ tt: TT, lado: x.lado, fin: real, ms: x.fin, hm: String(Math.floor(realDeMs(x.fin - 2) / 60)).padStart(2, '0') + ':' + String(realDeMs(x.fin - 2) % 60).padStart(2, '0'), c: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: true }); }
+      for (const x of lista) { const real = realDeMs(x.fin); noche.push({ tt: TT, lado: x.lado, fin: real, ms: x.fin, atr: x.det && +x.det.a15.toFixed(2), pasaA: pasaFiltroNoche('A', x), pasaB: pasaFiltroNoche('B', x), hm: String(Math.floor(realDeMs(x.fin - 2) / 60)).padStart(2, '0') + ':' + String(realDeMs(x.fin - 2) % 60).padStart(2, '0'), c: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: true }); }
     }
     // día (9:30–4 pm): las señales de Discord data sobre el SPX, con el precio del MES de ese minuto
     const dia = [];
