@@ -1655,6 +1655,12 @@ const CONOCIDOS = {
   // la bateria la encontro el 2026-08-22 y el endpoint se borro el mismo dia por
   // ser codigo muerto. Que esta lista este vacia es el estado correcto; si algo
   // entra aca, tiene que salir pronto o deja de ser deuda y pasa a ser costumbre.
+  '/api/bp-dashboard-tradier': "Tradier sandbox responde 401 'Unauthorized Account: VA6540433' en todos los /accounts/* desde el 1-dic-2026 (el token sigue valido para /user/profile y /markets). Es acceso a la cuenta en Tradier, no codigo: sale cuando Guillermo restablezca la cuenta/token.",
+  '/api/curve-tradier': "Tradier sandbox responde 401 'Unauthorized Account: VA6540433' en todos los /accounts/* desde el 1-dic-2026 (el token sigue valido para /user/profile y /markets). Es acceso a la cuenta en Tradier, no codigo: sale cuando Guillermo restablezca la cuenta/token.",
+  '/api/optionstrat-tradier': "Tradier sandbox responde 401 'Unauthorized Account: VA6540433' en todos los /accounts/* desde el 1-dic-2026 (el token sigue valido para /user/profile y /markets). Es acceso a la cuenta en Tradier, no codigo: sale cuando Guillermo restablezca la cuenta/token.",
+  '/api/positions-tradier': "Tradier sandbox responde 401 'Unauthorized Account: VA6540433' en todos los /accounts/* desde el 1-dic-2026 (el token sigue valido para /user/profile y /markets). Es acceso a la cuenta en Tradier, no codigo: sale cuando Guillermo restablezca la cuenta/token.",
+  '/api/tradier/orders-raw': "Tradier sandbox responde 401 'Unauthorized Account: VA6540433' en todos los /accounts/* desde el 1-dic-2026 (el token sigue valido para /user/profile y /markets). Es acceso a la cuenta en Tradier, no codigo: sale cuando Guillermo restablezca la cuenta/token.",
+  '/api/transactions-tradier': "Tradier sandbox responde 401 'Unauthorized Account: VA6540433' en todos los /accounts/* desde el 1-dic-2026 (el token sigue valido para /user/profile y /markets). Es acceso a la cuenta en Tradier, no codigo: sale cuando Guillermo restablezca la cuenta/token.",
 };
 
 const conocidosVistos = [];
