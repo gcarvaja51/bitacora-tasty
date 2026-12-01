@@ -27,12 +27,16 @@
   .reglas { font-size:12.5px; color:#cfcfd4; } .reglas li { margin:3px 0; }
   svg { width:100%; height:120px; display:block; }
   .nota { font-size:12px; color:var(--dim); margin-top:12px; }
+  .tab-sem { width:100%; } .tab-sem td { padding:6px 8px; } .sem { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+  .s-v { background:#22c55e; } .s-a { background:#f5a623; } .s-r { background:#ef4444; } .s-g { background:#55555c; }
+  .veredicto { font-size:15px; font-weight:700; margin:4px 0 10px; }
   .bCerrar { margin-left:6px; background:#2a1215; border:1px solid #f23645; color:#f8a; border-radius:4px; padding:2px 8px; cursor:pointer; font-size:12px; }
 </style>
 </head>
 <body>
 <h1>Prueba de fondeo DEMO · MyFundedFutures Rapid EOD 50K <span class="dim" style="font-weight:400">(simulada)</span></h1>
 <div class="sub">Trades virtuales de <b>MES</b> medidos con el precio del propio MES (desde el 2-dic; antes, con el SPX) con las entradas de la señal 15m/2m de Discord data. De noche, la cuenta C opera lo que apruebes en el <a href="/mes.html" style="color:#a78bfa">gráfico MES 24h</a>. No se envía ninguna orden a ningún bróker. Mismas reglas de la evaluación; ver abajo.</div>
+<div id="tablero"></div>
 <div class="tabs"><button id="t-vivo" class="on">En vivo</button><button id="t-sim">Simulación noviembre (2–27 nov)</button></div>
 <div id="cuentas" class="grid"></div>
 <div id="decisiones"></div>
@@ -122,9 +126,71 @@ function tablaDecisiones(ds, cfg) {
   }
   return html + '</tbody></table></div>';
 }
+// ── 1-dic (Guillermo: "primero quiero afinar la entrada y demostrarme que es asertiva, para después ejecutar todo lo demás") ──
+// Tablero de la Fase 1: ¿la entrada de la cuenta C (validada por Guillermo) está demostrada? Criterios acordados el 1-dic:
+// 30 operaciones, ganancia neta positiva, factor de ganancia ≥ 1,30, nunca a menos de $1.000 del piso, y C mejor que A y B.
+// Una OPERACIÓN = una entrada (la mitad a +20 y el runner son dos filas de la misma operación). Día = entrada entre 9:30 y 4 pm.
+const CRIT = { n: 30, pf: 1.3, distMin: 1000 };
+function operaciones(c) {
+  const filas = [...c.dias.flatMap((d) => d.trades.map((t) => ({ ...t, fecha: d.fecha }))), ...(c.hoy ? c.hoy.trades.map((t) => ({ ...t, fecha: c.hoy.fecha })) : [])];
+  const clave = (t) => [t.fecha, t.hora, t.lado, t.entrada, t.tt].join('|');
+  const abiertas = new Set(((c.hoy && c.hoy.abiertas) || []).map((a) => clave({ ...a, fecha: c.hoy.fecha })));   // con runner vivo todavía no cuenta
+  const g = new Map();
+  for (const t of filas) {
+    const k = clave(t); if (abiertas.has(k)) continue;
+    const o = g.get(k) || { fecha: t.fecha, hora: t.hora, usd: 0, noche: !!t.noche || t.hora < '09:30' || t.hora >= '16:00' };
+    o.usd += t.usd; g.set(k, o);
+  }
+  return [...g.values()];
+}
+function metricas(ops) {
+  const gan = ops.filter((o) => o.usd > 0), per = ops.filter((o) => o.usd <= 0);
+  const sG = gan.reduce((a, o) => a + o.usd, 0), sP = -per.reduce((a, o) => a + o.usd, 0);
+  return { n: ops.length, neto: Math.round(ops.reduce((a, o) => a + o.usd, 0) * 100) / 100, acierto: ops.length ? Math.round((100 * gan.length) / ops.length) : null,
+    pf: sP > 0 ? sG / sP : sG > 0 ? Infinity : null, medG: gan.length ? sG / gan.length : null, medP: per.length ? -sP / per.length : null };
+}
+// distancia mínima al piso: al cierre de cada día (con el piso vigente ese día) y la de ahora (que cuenta lo abierto)
+function distMinima(c, cfg) {
+  let saldo = cfg.saldoInicial, maxEOD = saldo, piso = saldo - cfg.drawdown, min = Infinity;
+  for (const d of c.dias) { if (d.fase !== 'EVALUACION') break; saldo += d.pnl; min = Math.min(min, saldo - piso); maxEOD = Math.max(maxEOD, saldo); piso = maxEOD - cfg.drawdown; }
+  if (c.estado !== 'QUEMADA' && c.aPiso != null) min = Math.min(min, c.aPiso);
+  return min === Infinity ? cfg.drawdown : Math.round(min);
+}
+const semaforo = (estado, txt) => '<span class="sem s-' + estado + '"></span>' + txt;
+function pintarTablero(cfg) {
+  if (modo !== 'vivo' || !datos || !datos.cuentas) { $('tablero').innerHTML = ''; return; }
+  const cta = Object.fromEntries(datos.cuentas.map((c) => [c.id, c]));
+  if (!cta.C) { $('tablero').innerHTML = ''; return; }
+  const ops = Object.fromEntries(Object.keys(cta).map((id) => [id, operaciones(cta[id])]));
+  const m = (id, f = () => true) => metricas((ops[id] || []).filter(f));
+  const mc = m('C'), ma = m('A'), mb = m('B'), dist = distMinima(cta.C, cfg);
+  const pf = (x) => (x == null ? '—' : x === Infinity ? '∞' : x.toFixed(2).replace('.', ','));
+  const crit = [
+    ['Muestra', `${mc.n} de ${CRIT.n} operaciones`, mc.n >= CRIT.n ? 'v' : mc.n >= CRIT.n / 2 ? 'a' : 'r', 'Sin muestra no hay conclusión: tu norma de ~30'],
+    ['Rentabilidad', `neto ${usd(mc.neto)} (comisiones incluidas)`, mc.n === 0 ? 'g' : mc.neto > 0 ? 'v' : 'r', 'Lo básico: que deje plata'],
+    ['Calidad', `cada $1 perdido devuelve $${pf(mc.pf)}`, mc.pf == null ? 'g' : mc.pf >= CRIT.pf ? 'v' : mc.pf >= 1 ? 'a' : 'r', `Meta: $${CRIT.pf.toFixed(2).replace('.', ',')} o más. Con menos, unas malas rachas lo borran`],
+    ['Riesgo', `lo más cerca que estuvo del piso: ${usd(dist)}`, dist >= CRIT.distMin ? 'v' : dist >= CRIT.distMin / 2 ? 'a' : 'r', 'Nunca a menos de $1.000 de los $2.000 que quema MFFU'],
+    ['Tu criterio aporta', `C ${usd(mc.neto)} · A ${usd(ma.neto)} · B ${usd(mb.neto)}`, mc.n === 0 ? 'g' : mc.neto > Math.max(ma.neto, mb.neto) ? 'v' : mc.neto > Math.min(ma.neto, mb.neto) ? 'a' : 'r', 'Si C no le gana a A y B, conviene dejar que entre el sistema solo'],
+  ];
+  const verdes = crit.filter((x) => x[2] === 'v').length;
+  const ver = verdes === crit.length ? '<span class="pos">✅ ENTRADA DEMOSTRADA: se puede pasar a la Fase 2 (replicar)</span>'
+    : mc.n < CRIT.n ? `<span style="color:#f5a623">⏳ Juntando muestra: ${mc.n} de ${CRIT.n} operaciones · ${verdes} de ${crit.length} criterios en verde</span>`
+    : `<span class="neg">✋ Todavía no: ${verdes} de ${crit.length} criterios en verde</span>`;
+  const celdas = (id, f) => { const x = m(id, f); return `<td>${x.n}</td><td>${x.acierto == null ? '—' : x.acierto + '%'}</td><td>${sg(x.neto)}</td><td>${pf(x.pf)}</td><td>${x.medG == null ? '—' : usd(Math.round(x.medG))} / ${x.medP == null ? '—' : usd(Math.round(x.medP))}</td>`; };
+  const seg = [['Todo', () => true], ['Día (9:30–4 pm)', (o) => !o.noche], ['Noche', (o) => o.noche]];
+  let comp = '<table><thead><tr><th>Cuenta</th><th>Horario</th><th>Operaciones</th><th>Aciertos</th><th>Neto</th><th>$ por $1 perdido</th><th>Ganancia media / pérdida media</th></tr></thead><tbody>';
+  for (const [id, nom] of [['C', 'C · tú validas'], ['A', 'A · sistema 15m'], ['B', 'B · sistema sombra / 5m']])
+    seg.forEach(([s, f], i) => { comp += `<tr${i === 0 ? ' style="border-top:1px solid #333"' : ''}><td>${i === 0 ? '<b>' + nom + '</b>' : ''}</td><td class="dim">${s}</td>${celdas(id, f)}</tr>`; });
+  comp += '</tbody></table>';
+  $('tablero').innerHTML = `<div class="card" style="margin-bottom:14px"><b>Fase 1 · ¿tu entrada es asertiva?</b> <span class="dim">(cuenta C, la que validas tú · desde ${cta.C.inicio})</span>
+    <div class="veredicto">${ver}</div>
+    <table class="tab-sem"><tbody>${crit.map(([n, v, e, p]) => `<tr><td style="width:170px">${semaforo(e, '<b>' + n + '</b>')}</td><td>${v}</td><td class="dim">${p}</td></tr>`).join('')}</tbody></table>
+    <div style="margin-top:10px"><b>Comparación con las mismas reglas</b> <span class="dim">(una operación = una entrada; la mitad y el runner cuentan juntos; las abiertas todavía no cuentan)</span></div>${comp}</div>`;
+}
 function pintar() {
   if (!datos) return;
   const cfg = datos.config;
+  pintarTablero(cfg);
   $('cuentas').innerHTML = datos.cuentas.map((c) => tarjeta(c, cfg)).join('') + (datos.faltan && datos.faltan.length ? `<div class="nota">Días sin datos: ${datos.faltan.join(', ')}</div>` : '');
   document.querySelectorAll('tr.dia').forEach((tr) => (tr.onclick = () => { abiertos[tr.dataset.k] = !abiertos[tr.dataset.k]; pintar(); }));
   $('decisiones').innerHTML = modo === 'vivo' ? tablaDecisiones(datos.decisiones || [], cfg) : '';
