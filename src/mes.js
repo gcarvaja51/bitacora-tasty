@@ -56,6 +56,7 @@ class Mes {
     this.velas = new Map();   // simbolo -> Map(t -> [t, o, h, l, c])
     this.ws = null; this.vivo = false; this.subs = [];
     this.ses = new Map();   // caché t -> {dia, ms}
+    this.diag = { intentos: 0, ultimoError: null, ultimoCierre: null, autorizado: false, conectadoEn: null };   // 1-dic: para ver desde /api/mes por qué no conecta
   }
   archivo(sim) { return path.join(this.dir, sim.replace(/[/:]/g, '').replace('XCME', '') + '.json'); }
   mapa(sim) {
@@ -88,8 +89,9 @@ class Mes {
   }
   async conectar() {
     if (!this.vivo) return;
+    this.diag.intentos++; this.diag.autorizado = false;
     let q;
-    try { q = (await this.tt._req('/api-quote-tokens')).data; } catch (e) { this.log('[mes] sin token: ' + e.message); setTimeout(() => this.conectar(), 30000); return; }
+    try { q = (await this.tt._req('/api-quote-tokens')).data; } catch (e) { this.diag.ultimoError = 'token: ' + e.message + ' · ' + new Date().toISOString(); this.log('[mes] sin token: ' + e.message); setTimeout(() => this.conectar(), 30000); return; }
     const subs = this.contratosVivos(); this.subs = subs;
     const ws = new WebSocket(q['dxlink-url']); this.ws = ws;
     const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -99,7 +101,8 @@ class Mes {
       try {
         const d = JSON.parse(raw.toString());
         if (d.type === 'AUTH_STATE' && d.state === 'UNAUTHORIZED') send({ type: 'AUTH', channel: 0, token: q.token });
-        else if (d.type === 'AUTH_STATE' && d.state === 'AUTHORIZED') send({ type: 'CHANNEL_REQUEST', channel: 9, service: 'FEED', parameters: { contract: 'AUTO' } });
+        else if (d.type === 'AUTH_STATE' && d.state === 'AUTHORIZED') { this.diag.autorizado = true; this.diag.conectadoEn = new Date().toISOString(); send({ type: 'CHANNEL_REQUEST', channel: 9, service: 'FEED', parameters: { contract: 'AUTO' } }); }
+        else if (d.type === 'ERROR') { this.diag.ultimoError = 'dxLink: ' + (d.error || '') + ' ' + (d.message || '') + ' · ' + new Date().toISOString(); this.log('[mes] ' + this.diag.ultimoError); }
         else if (d.type === 'CHANNEL_OPENED') {
           send({ type: 'FEED_SETUP', channel: 9, acceptAggregationPeriod: 1, acceptDataFormat: 'COMPACT', acceptEventFields: { Candle: CAMPOS } });
           send({ type: 'FEED_SUBSCRIPTION', channel: 9, reset: true, add: subs.map((s) => {
@@ -120,9 +123,9 @@ class Mes {
         }
       } catch (e) { this.log('[mes] ' + e.message); }
     });
-    const cerrar = () => { clearInterval(ka); if (this.ws === ws) { this.ws = null; setTimeout(() => this.conectar(), 15000); } };
+    const cerrar = (code, reason) => { clearInterval(ka); this.diag.ultimoCierre = `${code || ''} ${reason ? String(reason).slice(0, 120) : ''} · ${new Date().toISOString()}`; if (this.ws === ws) { this.ws = null; setTimeout(() => this.conectar(), 15000); } };
     ws.on('close', cerrar);
-    ws.on('error', () => { try { ws.close(); } catch {} });
+    ws.on('error', (e) => { this.diag.ultimoError = 'ws: ' + (e && e.message) + ' · ' + new Date().toISOString(); try { ws.close(); } catch {} });
   }
   // velas de 1 min de un día de sesión (contrato de ese día), con su minuto de sesión y la hora real de NY
   sesion(dia, sim = contratoDe(dia).simbolo) {
@@ -150,7 +153,7 @@ class Mes {
     const t = Math.max(...m.keys()), [, o, h, l, c] = m.get(t);
     return { t, o, h, l, c, simbolo: sim };
   }
-  estado() { return { conectado: !!(this.ws && this.ws.readyState === 1), contratos: this.subs, ultimaVela: this.ultimaVela ? new Date(this.ultimaVela).toISOString() : null }; }
+  estado() { return { conectado: !!(this.ws && this.ws.readyState === 1), vivo: this.vivo, contratos: this.subs, ultimaVela: this.ultimaVela ? new Date(this.ultimaVela).toISOString() : null, ...this.diag }; }
 }
 
 module.exports = { Mes, contratoDe, sesionDe, msDeReal, realDeMs, tercerViernes };
