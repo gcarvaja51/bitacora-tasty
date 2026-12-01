@@ -300,7 +300,7 @@ class FondeoDemo {
   }
   // base = MES − SPX en el último minuto que tienen los dos (para dibujar las posiciones del MES sobre el gráfico del SPX)
   base() {
-    const hoy = this.cal.fechaET(), v = this.hiro.serie(hoy).velas, m = this.velasMes(hoy);
+    const hoy = this.cal.fechaET(), v = this.hiro.serie(hoy).velas.filter((x) => String(x.hora).slice(0, 5) < '16:00'), m = this.velasMes(hoy);   // después de las 4 pm el SPX queda quieto y el MES no
     if (!v.length || !m.length) return null;
     const porHora = new Map(m.map((x) => [x.hora, x.c]));
     for (let i = v.length - 1; i >= Math.max(0, v.length - 10); i--) { const c = porHora.get(String(v[i].hora).slice(0, 5)); if (c) return r2(c - v[i].c); }
