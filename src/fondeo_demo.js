@@ -32,7 +32,7 @@ const CONFIG = {
   // 1-dic (Guillermo: "sin meta, pero cuando encontremos un resultado de 100 dólares por contrato cerramos la mitad y la otra
   // mitad la dejamos correr — el runner"; y "si el precio sube +10 el stop también sube 10"): SIN meta fija. El stop arranca a 20
   // pts y sigue al mejor precio a 20 pts (trailing 1 a 1). A +20 pts (= $100 por MES) se cierra la mitad de los contratos
-  // (redondeando hacia abajo; con 1 contrato no hay mitad y todo sigue de runner); en ese momento el stop del runner queda en la
+  // (redondeando hacia arriba: con 3 cierra 2 y deja 1; con 1 contrato no hay mitad y todo sigue de runner); en ese momento el stop del runner queda en la
   // entrada, así que ya no puede perder. Estudio de 8 días: noche A +2.179 (antes +1.105), B +1.565 (antes +1.831).
   trailingPts: 20, parcialPts: 20, parcialFrac: 0.5,
   // 1-dic (Guillermo: "las cuentas A y B después de las 4 pm deberían hacer entradas también... filtrar el ruido de esas horas"):
@@ -202,7 +202,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
         // a +20 pts ($100 por MES) se cierra la mitad; el resto sigue de runner
         const nivel = p.entrada + d * C.parcialPts;
         if (C.parcialPts && !p.parcialHecho && (d > 0 ? v.h >= nivel : v.l <= nivel)) {
-          const n = Math.floor(p.contratos * C.parcialFrac);
+          // 1-dic (Guillermo: "con 3 contratos cierra 2 y deja 1 runner"): la mitad redondea hacia ARRIBA; con 1 contrato no hay mitad
+          const n = p.contratos > 1 ? Math.ceil(p.contratos * C.parcialFrac) : 0;
           if (n >= 1) cerrar(p, r2(nivel), v.m, `mitad +${C.parcialPts}`, n);
           p.parcialHecho = true;
         }

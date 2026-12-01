@@ -2680,6 +2680,9 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
   { // con 1 contrato no hay mitad: todo sigue de runner
     const dr = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 585, decision: 'aprobar', at: 586, precio: 7000, contratos: 1 };
     r = simularDia(C, '2026-12-01', [], velas, est, op([dr]));
+    { const d3 = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 585, decision: 'aprobar', at: 586, precio: 7000, contratos: 3 };
+      const r3 = simularDia(C, '2026-12-01', [], velas, est, op([d3]));
+      chequear('Runner con 3 contratos: cierra 2 a +20 y deja 1', r3.trades[0] && r3.trades[0].contratos === 2 && /mitad/.test(r3.trades[0].motivo) && r3.trades[1] && r3.trades[1].contratos === 1, JSON.stringify(r3.trades.map((t) => [t.motivo, t.contratos]))); }
     chequear('Runner con 1 contrato: no hay mitad, corre entero', r.trades.length === 1 && r.trades[0].contratos === 1 && !/mitad/.test(r.trades[0].motivo), JSON.stringify(r.trades.map((t) => [t.motivo, t.contratos]))); }
   r = simularDia(A, '2026-12-01', [], velas, est, op([]));
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
