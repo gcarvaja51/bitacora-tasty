@@ -2616,11 +2616,30 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
   // drawdown con varias: saldo a $150 del piso, dos compras de 2 MES (20 USD/pt) -> el piso se toca a 7.5 pts, antes del stop de 20
   const baja = []; for (let m = 570; m <= 620; m++) { const p = m < 600 ? 7000 : 7000 - (m - 600); baja.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.5, l: p - 0.5, c: p }); }
   r = simularDia(C, '2026-12-01', [], baja, { saldo: 48150, piso: 48000, fase: 'EVALUACION' }, op([dec(585, 586, 'C', 7000), dec(588, 589, 'C', 7000)]));
-  chequear('C: con varias abiertas el piso se mide con todas juntas', !!r.quemada && r.trades.length === 2 && r.trades.every((t) => t.motivo === 'drawdown máximo' && t.salida === 6992.5), JSON.stringify(r.trades.map((t) => [t.motivo, t.salida])));
+  chequear('C: con varias abiertas el piso se mide con todas juntas', !!r.quemada && r.trades.length === 2 && r.trades.every((t) => t.motivo === 'drawdown máximo' && t.salida === 6992.8), /* 1-dic: el piso descuenta la comisión de salida (4 MES × 1,5 = 6 USD = 0,3 pts) */ JSON.stringify(r.trades.map((t) => [t.motivo, t.salida])));
   { const d1 = dec(585, 586, 'C', 7000); d1.cierre = { at: 605, precio: 7005 };
     r = simularDia(C, '2026-12-01', [], velas, est, op([d1, dec(588, 589, 'C', 7000)]));
     const man = r.trades.find((t) => t.motivo === 'cierre manual');
     chequear('C: cierre manual al precio y minuto pedidos; la otra sigue a su meta', man && man.salida === 7005 && man.horaSalida === '10:05' && r.trades.some((t) => t.motivo === 'meta'), JSON.stringify(r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]))); }
+  // 1-dic: reglas estrictas de MFFU
+  { const d1 = dec(585, 586, 'C', 7000); d1.contratos = 6;
+    r = simularDia(C, '2026-12-01', [], velas, est, op([d1]));
+    chequear('C: contratos elegidos al aprobar (6 MES)', r.trades.length === 1 && r.trades[0].contratos === 6 && r.trades[0].usd === 11 * 5 * 6 - 1.5 * 6, JSON.stringify(r.trades.map((t) => [t.contratos, t.usd]))); }
+  { // límite diario 1.000 con lo no realizado: 30 MES (150 USD/pt) caen; la pérdida toca −1.000 antes del stop de 20 pts → pausa, no quema
+    const d1 = dec(585, 586, 'C', 7000); d1.contratos = 30;
+    r = simularDia(C, '2026-12-01', [], baja, est, op([d1, dec(615, 616, 'C', 6985)]));
+    chequear('C: límite diario de 1.000 contando lo no realizado = pausa del día, no quema', !r.quemada && r.pausa && r.trades[0].motivo === 'límite diario' && r.saltadas.some((x) => /límite diario/.test(x.motivo)), JSON.stringify({ q: r.quemada, p: r.pausa, t: r.trades.map((t) => [t.motivo, t.salida, t.usd]), s: r.saltadas })); }
+  { // todo plano a las 3:58 pm
+    const tarde = []; for (let m = 900; m <= 959; m++) tarde.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: 7000, h: 7000.5, l: 6999.5, c: 7000 });
+    const d1 = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 940, decision: 'aprobar', at: 941, precio: 7000 };
+    r = simularDia(C, '2026-12-01', [], tarde, est, op([d1]));
+    chequear('Todo plano 2 min antes del cierre (15:58)', r.trades.length === 1 && r.trades[0].horaSalida === '15:58' && /15:58/.test(r.trades[0].motivo), JSON.stringify(r.trades.map((t) => [t.horaSalida, t.motivo]))); }
+  { const { cerrarDia, cuentaNueva } = require('../src/fondeo_demo');
+    const cta = cuentaNueva(C, '2026-12-01');
+    for (const f of ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07']) cerrarDia(cta, { fecha: f, pnl: 0, trades: [], saltadas: [] });
+    const viva = cta.estado;
+    cerrarDia(cta, { fecha: '2026-12-08', pnl: 0, trades: [], saltadas: [] });
+    chequear('Inactividad: 7 días sin un trade = cuenta perdida', viva === 'ACTIVA' && cta.estado === 'QUEMADA' && /inactividad/.test(cta.motivoEstado), cta.estado + ' ' + cta.motivoEstado); }
   r = simularDia(A, '2026-12-01', [], velas, est, op([]));
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
 }

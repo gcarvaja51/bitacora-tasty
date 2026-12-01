@@ -40,12 +40,12 @@
   <b>Reglas que aplica</b>
   <ul class="reglas" id="reglas"></ul>
 </div>
-<div class="nota">Comisión estimada por contrato (ida y vuelta) incluida. Si en una misma vela de 1 min se tocan el stop y la meta, cuenta el stop. Una posición a la vez por cuenta. Cada día se recalcula desde las velas de 1 min, así que un reinicio del servidor no pierde nada.</div>
+<div class="nota">Comisión estimada por contrato (ida y vuelta) incluida. Si en una misma vela de 1 min se tocan el stop y la meta, cuenta el stop. A y B: una posición a la vez. C: el número de contratos lo eliges al aprobar (1 a 30 MES). Cada día se recalcula desde las velas de 1 min, así que un reinicio del servidor no pierde nada.</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const usd = (x) => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 // 1-dic (Guillermo: "marca en alguna parte que es un cierre manual")
-const motivoTxt = (m) => m === 'cierre manual' ? '<b style="color:#f5a623">✋ cierre manual</b>' : m;
+const motivoTxt = (m) => m === 'cierre manual' ? '<b style="color:#f5a623">✋ cierre manual</b>' : m === 'límite diario' ? '<b class="neg">⏸ límite diario</b>' : m;
 const sg = (x) => `<span class="${x > 0 ? 'pos' : x < 0 ? 'neg' : 'dim'}">${x > 0 ? '+' : ''}${usd(x)}</span>`;
 let modo = 'vivo', datos = null, abiertos = {};
 $('t-vivo').onclick = () => { modo = 'vivo'; $('t-vivo').classList.add('on'); $('t-sim').classList.remove('on'); cargar(); };
@@ -63,13 +63,13 @@ function curva(c, cfg) {
     <div class="fila"><span>— meta ${usd(cfg.saldoInicial + cfg.meta)}</span><span>— inicio</span><span>— piso inicial ${usd(cfg.saldoInicial - cfg.drawdown)}</span></div>`;
 }
 function tarjeta(c, cfg) {
-  const badge = c.estado === 'QUEMADA' ? `<span class="badge b-mal">QUEMADA ${c.fechaEstado || ''}</span>` : c.fase === 'FONDEADA' ? `<span class="badge b-fon">APROBADA ${c.aprobada} · fondeada</span>` : `<span class="badge b-act">EVALUACIÓN · desde ${c.inicio}</span>`;
-  const gan = c.fase === 'EVALUACION' ? c.ganancia : c.saldo - cfg.saldoInicial;
+  const badge = c.estado === 'QUEMADA' ? `<span class="badge b-mal">QUEMADA ${c.fechaEstado || ''}${c.motivoEstado ? ' · ' + c.motivoEstado : ''}</span>` : c.fase === 'FONDEADA' ? `<span class="badge b-fon">APROBADA ${c.aprobada} · fondeada</span>` : `<span class="badge b-act">EVALUACIÓN · desde ${c.inicio}</span>`;
+  const gan = c.gananciaViva ?? (c.saldo - cfg.saldoInicial);   // incluye hoy (cerrado y abierto) mientras el día no se asienta
   const pctMeta = Math.max(0, Math.min(100, (100 * gan) / cfg.meta));
   const pctPiso = Math.max(0, Math.min(100, (100 * c.aPiso) / (cfg.drawdown + Math.max(0, gan))));
   let html = `<div class="card"><div class="titulo"><b>${c.id} · ${c.nombre}</b>${badge}</div>
     <div class="kpis"><div class="kpi"><div class="l">Saldo${c.hoy ? ' (en vivo)' : ''}</div><div class="v">${usd(c.saldoVivo)}</div></div>
-      <div class="kpi"><div class="l">Ganancia</div><div class="v">${sg(gan)}</div></div>
+      <div class="kpi"><div class="l">Ganancia${c.hoy ? ' (con hoy)' : ''}</div><div class="v">${sg(gan)}</div></div>
       <div class="kpi"><div class="l">Trades · acierto</div><div class="v">${c.trades} · ${c.aciertoPct ?? '—'}%</div></div></div>`;
   if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Meta ${usd(cfg.meta)}</span><b>${c.faltaMeta > 0 ? 'faltan ' + usd(c.faltaMeta) : 'meta alcanzada'}</b></div><div class="barra"><i style="width:${pctMeta}%;background:var(--pos)"></i></div>`;
   else html += `<div class="fila"><span>Retiro disponible (sobre colchón ${usd(cfg.colchon)})</span><b>${usd(c.retiroDisponible)}</b></div><div class="barra"><i style="width:${Math.min(100, (100 * Math.max(0, c.saldo - cfg.saldoInicial)) / (cfg.colchon + cfg.retiroMin))}%;background:var(--vio)"></i></div>`;
@@ -87,16 +87,17 @@ function tarjeta(c, cfg) {
     html += '</div>';
   }
   html += `<table><thead><tr><th>Día</th><th>Fase</th><th>Tend.</th><th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
+  if (c.hoy) html += `<tr class="dia"><td>${c.hoy.fecha} <span class="dim">(en curso, se asienta a las 4:10 pm, cierre del día de MFFU)</span></td><td>${c.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${c.hoy.tt ? c.hoy.tt + 'm' : '—'}</td><td>${c.hoy.trades.length}</td><td>${sg(c.hoy.pnl)}</td></tr>`;
   for (const d of [...c.dias].reverse()) {
     const k = c.id + d.fecha;
-    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${d.tt ? d.tt + 'm' : '—'}</td><td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
+    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${d.tt ? d.tt + 'm' : '—'}</td><td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
     if (abiertos[k]) {
       for (const t of d.trades) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''} ${t.contratos} MES en ${t.entrada} → ${t.horaSalida} en ${t.salida} · ${motivoTxt(t.motivo)} · ${t.pts > 0 ? '+' : ''}${t.pts} pts · ${sg(t.usd)}</td></tr>`;
       for (const t of d.saltadas) html += `<tr class="det"><td colspan="5" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.precio} no se tomó: ${t.motivo}</td></tr>`;
       if (!d.trades.length && !d.saltadas.length) html += `<tr class="det"><td colspan="5" class="dim">Sin señales ese día.</td></tr>`;
     }
   }
-  if (!c.dias.length) html += `<tr><td colspan="5" class="dim">Todavía no hay días cerrados.</td></tr>`;
+  if (!c.dias.length && !c.hoy) html += `<tr><td colspan="5" class="dim">Todavía no hay días cerrados.</td></tr>`;
   return html + '</tbody></table></div>';
 }
 // 30-nov: decisiones de Guillermo (panel de Discord data) contra lo que habría hecho la señal sola
@@ -128,12 +129,12 @@ function pintar() {
   document.querySelectorAll('tr.dia').forEach((tr) => (tr.onclick = () => { abiertos[tr.dataset.k] = !abiertos[tr.dataset.k]; pintar(); }));
   $('decisiones').innerHTML = modo === 'vivo' ? tablaDecisiones(datos.decisiones || [], cfg) : '';
   $('reglas').innerHTML = [
-    `Cuenta de ${usd(cfg.saldoInicial)} · meta <b>+${usd(cfg.meta)}</b> · drawdown máximo <b>${usd(cfg.drawdown)}</b> al cierre del día (el piso se fija al cierre y se rompe en cualquier momento)`,
-    `Consistencia ${Math.round(cfg.consistencia * 100)} %: el mejor día no puede pasar del ${Math.round(cfg.consistencia * 100)} % de la ganancia · mínimo ${cfg.diasMin} días operados`,
+    `Cuenta de ${usd(cfg.saldoInicial)} · meta <b>+${usd(cfg.meta)}</b> · drawdown máximo <b>${usd(cfg.drawdown)}</b> EOD: el piso sube solo con el saldo de cierre y se rompe en cualquier momento del día contando lo no realizado y la comisión de salida (lectura estricta: MFFU no publica si mira lo no realizado)`,
+    `Consistencia ${Math.round(cfg.consistencia * 100)} %: el mejor día no puede pasar del ${Math.round(cfg.consistencia * 100)} % de la ganancia · mínimo ${cfg.diasMin} días operados · si un día pasa del 30 %, la meta sube (ganancia ≥ mejor día ÷ 0,30) · al menos 1 trade cada ${cfg.inactividadDias} días o la cuenta se pierde`,
     `${cfg.contratos} MES por entrada (${usd(cfg.usdPunto)} por punto) · stop ${cfg.stopPts} pts (${usd(cfg.stopPts * cfg.usdPunto * cfg.contratos)}) · meta ${cfg.metaPts} pts (${usd(cfg.metaPts * cfg.usdPunto * cfg.contratos)})${Object.entries(cfg.metaPorDia || {}).map(([f, p]) => ` · el ${f}: ${p} pts (scalping)`).join('')} · comisión ${usd(cfg.comision)} por contrato`,
-    `Límite diario de pérdida ${usd(cfg.limiteDiario)} (add-on recomendado) · en evaluación, tope diario de ganancia +${usd(cfg.topeDiario)} para cuidar la consistencia`,
-    'Una posición a la vez · última entrada 3:00 pm · todo cerrado a las 4:10 pm (en media jornada, 2 min antes del cierre)',
-    'Al aprobar: la cuenta vuelve a $50.000 como fondeada (drawdown EOD que se bloquea en $50.100, colchón $2.100, retiro mínimo $500) · Noticias T1 (FOMC, CPI, empleo): todavía no se bloquean automáticamente',
+    `Límite diario de pérdida ${usd(cfg.limiteDiario)} (add-on DLL): al tocarlo, contando lo no realizado, se cierra todo y no se abre nada más ese día (pausa, no quema la cuenta) · en evaluación, tope diario de ganancia +${usd(cfg.topeDiario)} para cuidar la consistencia`,
+    `A y B: una posición a la vez · C: varias del mismo lado, nunca compra y venta a la vez (MFFU prohíbe cobertura), máximo ${cfg.maxContratos} MES · última señal 3:00 pm · <b>todo plano ${cfg.cierreAntesMin} min antes del cierre del mercado (3:58 pm; media jornada 12:58)</b>: MFFU liquida a las 4:10, pero nuestro precio es el del SPX, que cierra a las 4:00, y en media jornada no liquida y quema la cuenta`,
+    'Al aprobar: la cuenta vuelve a $50.000 como fondeada (drawdown EOD que se bloquea en $50.100, colchón $2.100, retiro mínimo $500) · Noticias T1 (FOMC y minutas, empleo, CPI): permitidas en evaluación; fondeada prohibido tener posición u órdenes de 2 min antes a 2 min después — todavía no se bloquea automáticamente',
   ].map((x) => `<li>${x}</li>`).join('');
 }
 async function cargar() {

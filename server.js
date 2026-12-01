@@ -17315,7 +17315,7 @@ app.get('/api/fondeo-demo/simulacion', (req, res) => {
 });
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")
 app.post('/api/fondeo-demo/decision', (req, res) => {
-  try { const b = req.body || {}; res.json(fondeoDemo.decidir({ fecha: String(b.fecha || ''), tt: b.tt, lado: String(b.lado || ''), fin: b.fin, decision: String(b.decision || ''), nota: b.nota, precioSenal: b.precio })); }
+  try { const b = req.body || {}; res.json(fondeoDemo.decidir({ fecha: String(b.fecha || ''), tt: b.tt, lado: String(b.lado || ''), fin: b.fin, decision: String(b.decision || ''), nota: b.nota, precioSenal: b.precio, contratos: b.contratos })); }
   catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 app.post('/api/fondeo-demo/reiniciar', (req, res) => {

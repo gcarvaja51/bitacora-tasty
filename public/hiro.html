@@ -1681,7 +1681,7 @@ function pintarCuentaC(c) {
   const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
-    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> ${a.hora} en ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`
+    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> ${a.contratos} MES ${a.hora} en ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`
       + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
     const ls = [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop`, 2], [a.meta, '#089981', `C${a.tt} meta`, 2]];
     for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
@@ -1725,18 +1725,22 @@ function abrirDecision(a) {
     <div class="pdFila">Puntaje ${s.pts != null ? s.pts : '—'}/100${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}</div>
     <div class="pdFila g">La cuenta C entra al precio del momento en que apruebes · stop 20 pts · vence a los ${venceMin} min de la señal (${vencida ? '<b style="color:#ef4444">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
     ${estadoDec}
+    <div class="pdFila">Contratos MES <input id="pdCtr" type="number" min="1" max="30" step="1" value="${leer('hiroCtrC', 2)}" style="width:56px" ${aprobada ? 'disabled' : ''}> <span class="g">($5 por punto cada uno · stop 20 pts = $<span id="pdRiesgo">${20 * 5 * leer('hiroCtrC', 2)}</span>)</span></div>
     <textarea id="pdNota" placeholder="¿Por qué? (opcional: lo que ves que el bot no ve)" rows="2"></textarea>
     <div class="pdBotones"><button id="pdSi" ${vencida || aprobada ? 'disabled' : ''}>✓ Aprobar</button><button id="pdNo" ${aprobada ? 'disabled' : ''}>✕ Rechazar</button><button id="pdX">Cerrar</button></div>
     <div id="pdMsg" class="g"></div>`;
   p.classList.add('on');
+  $('pdCtr').oninput = () => { $('pdRiesgo').textContent = 100 * Math.max(1, Math.round(+$('pdCtr').value || 1)); };
   const enviar = async (decision) => {
+    const contratos = Math.max(1, Math.min(30, Math.round(+$('pdCtr').value || 2)));
+    if (decision === 'aprobar') guardar('hiroCtrC', contratos);
     $('pdMsg').textContent = 'Enviando…';
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fecha, tt: a.tt, lado: s.lado, fin: s.fin, precio: s.c, decision, nota: $('pdNota').value }) })
+      body: JSON.stringify({ fecha, tt: a.tt, lado: s.lado, fin: s.fin, precio: s.c, decision, nota: $('pdNota').value, contratos }) })
       .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
     if (r.ok) {
       decisionesHoy.set(claveDec(a.tt, s.lado, s.fin), r.decision); pedirLienzo();
-      $('pdMsg').innerHTML = decision === 'aprobar' ? `<b style="color:#22c55e">Aprobada</b>: C entra en ${r.decision.precio != null ? fP(r.decision.precio.toFixed(2)) : '—'}` : '<b style="color:#ef4444">Rechazada</b> (queda para comparar)';
+      $('pdMsg').innerHTML = decision === 'aprobar' ? `<b style="color:#22c55e">Aprobada</b>: C entra con ${r.decision.contratos || 2} MES en ${r.decision.precio != null ? fP(r.decision.precio.toFixed(2)) : '—'}` : '<b style="color:#ef4444">Rechazada</b> (queda para comparar)';
       setTimeout(() => p.classList.remove('on'), 1800);
     } else $('pdMsg').innerHTML = `<b style="color:#ef4444">${r.error || 'no se pudo'}</b>`;
   };
