@@ -52,7 +52,14 @@
   #repro .ayuda { font-size:11px; color:#777; }
   #zona { flex:1; display:flex; flex-direction:column; min-height:440px; }
   .seccion { position:relative; min-height:0; }
-  #secMain { flex:1 1 auto; }
+  #filaMain { flex:1 1 auto; display:flex; min-height:0; }
+  #secMain { flex:1 1 0; min-width:0; }
+  /* 30-nov (Guillermo): dos pantallas como TV. Izquierda = temporalidad mayor con todas las capas; derecha = menor, solo precio + EMAs + entradas de 5m */
+  #divV, #secDer { display:none; }
+  .dividido #divV { display:block; flex:0 0 4px; background:#222; border-left:1px solid var(--borde); border-right:1px solid var(--borde); }
+  .dividido #secDer { display:block; flex:1 1 0; min-width:0; }
+  #gDer { position:absolute; inset:0; }
+  #tfsDer { display:none; } .dividido2 #tfsDer { display:inline-flex; }
   #secHiro { flex:0 0 auto; }
   #gMain, #gHiro, #lienzo { position:absolute; inset:0; }
   #lienzo { pointer-events:none; z-index:2; width:100%; height:100%; display:block; }
@@ -157,6 +164,10 @@
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
     <button data-tf="10">10m</button><button data-tf="15">15m</button><button data-tf="30">30m</button><button data-tf="60">1h</button>
   </div>
+  <button class="bRepro" id="bDiv" title="Partir el gráfico en dos, como TradingView: izquierda la temporalidad mayor con todas las capas; derecha la menor, solo precio, EMAs y las entradas de 5m">▥ 2 pantallas</button>
+  <div class="seg tf" id="tfsDer" title="Temporalidad de la pantalla derecha">
+    <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
+  </div>
   <div class="capas" id="capas"></div>
   <button class="bRepro" id="bRepro" title="Reproducir el día como un video: todas las capas avanzan juntas minuto a minuto">⏯ Reproducir</button>
   <button class="bRepro" id="bCap" disabled title="Captura original de Discord a la hora que se está viendo (solo días subidos con subir_capturas.py)">📷 Capturas</button>
@@ -175,6 +186,7 @@
 </div>
 <div id="zona">
   <div id="hiroGrande"><div class="cab"><span><b>HIRO</b> · <span id="hgFuente">—</span></span><span><b style="color:#e8e8e8">— SPX</b> (eje izquierdo)</span><span><b style="color:#3b82f6">— Calls</b></span><span><b style="color:#f07a2a">— Puts</b></span><span id="hgNeto"></span><span style="color:#777">eje derecho = impacto de cobertura acumulado</span><button class="x" id="hgCerrar">✕ Cerrar</button></div><div id="gHiroG"></div></div>
+  <div id="filaMain">
   <div class="seccion" id="secMain">
     <span class="rotulo" id="rotMain">SPX</span>
     <div id="recuadros"></div>
@@ -185,6 +197,9 @@
     <div id="gMain"></div>
     <canvas id="lienzo"></canvas>
     <div id="ayuda"></div>
+  </div>
+  <div id="divV"></div>
+  <div class="seccion" id="secDer"><span class="rotulo" id="rotDer">SPX</span><div id="gDer"></div></div>
   </div>
   <div id="divisor" title="Arrastra para cambiar el alto de la franja HIRO (doble clic: tamaño normal)"></div>
   <div class="seccion" id="secHiro"><span class="rotulo" id="rotHiro">HEDGING IMPACT</span><div class="modoHiro" title="HIRO normal o invertido (× −1, se mueve con el precio)"><button id="bHiroNormal">Normal</button><button id="bHiroInv">Invertido</button></div><div id="gHiro"></div></div>
@@ -578,6 +593,7 @@ function redibujar() {
   sVelas.setData(conVacios(velasP.map((x) => ({ time: t(x), open: x.o, high: x.h, low: x.l, close: x.spx })), horas));
   sLinea.setData(conVacios(velasP.map((x) => ({ time: t(x), value: x.spx })), horas));
   pintarMedias();
+  pintarDer();
   const sg = est.hiro.invertir ? -1 : 1;   // "Invertir": calls, puts y neto multiplicados por -1 (propio y real)
   sCalls.setData(conVacios(filas.map((x) => ({ time: t(x), value: sg * x.calls })), horas));
   sPuts.setData(conVacios(filas.map((x) => ({ time: t(x), value: sg * x.puts })), horas));
@@ -1694,12 +1710,74 @@ gH.subscribeCrosshairMove((p) => {
 $('gMain').addEventListener('mouseleave', () => mostrarAyuda(null));
 $('gHiro').addEventListener('mouseleave', () => mostrarAyuda(null));
 
+// ── 30-nov: DOS PANTALLAS (Guillermo: "partir en 2 el gráfico, a la izquierda la temporalidad mayor y a la derecha la menor,
+// similar a TV... la de la derecha solamente el precio y las EMAs, la de la izquierda todas las plataformas"). La derecha lleva
+// además las entradas de 5m / 2m (etiqueta 5), que en la izquierda siguen en sombra. Las dos pantallas se mueven juntas en el tiempo.
+var gD = null, dVelas = null, dMA = [], dividido = leer('hiroDividido', false), tfD = leer('hiroTfDer', 2);
+if (![1, 2, 3, 5].includes(tfD)) tfD = 2;
+gD = LightweightCharts.createChart($('gDer'), { ...base, rightPriceScale: { borderColor: '#2a2a2a', minimumWidth: 70 } });
+dVelas = gD.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350', priceLineVisible: false });
+dMA = Array.from({ length: 8 }, () => gD.addLineSeries({ color: '#fff', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, visible: false }));
+const baldeD = (hm) => { const m = +hm.slice(0, 2) * 60 + +hm.slice(3, 5); return hmDe(570 + Math.floor((m - 570) / tfD) * tfD); };
+function pintarDer() {
+  if (!gD || !dividido || !fecha) return;
+  $('rotDer').textContent = `SPX ${tfD}m · precio, EMAs y entradas de 5m`;
+  const out = [];
+  for (const v of velasDia) {
+    const hm = String(v.hora).slice(0, 5); if (hm < '09:30' || hm >= '16:15') continue;
+    const k = baldeD(hm), u = out[out.length - 1];
+    if (u && u.hora === k) { u.h = Math.max(u.h, v.h); u.l = Math.min(u.l, v.l); u.c = v.c; } else out.push({ hora: k, o: v.o, h: v.h, l: v.l, c: v.c });
+  }
+  dVelas.setData(out.map((x) => ({ time: ts(fecha, x.hora), open: x.o, high: x.h, low: x.l, close: x.c })));
+  // EMAs: las mismas que la capa Medias (KGS), sobre velas de tfD, calentadas con los días previos
+  const cierres = [];
+  for (const v of [...velasPrevias, ...velasDia.map((x) => ({ ...x, dia: fecha }))]) {
+    const hm = String(v.hora).slice(0, 5); if (hm < '09:30' || hm >= '16:15') continue;
+    const clave = v.dia + ' ' + baldeD(hm), u = cierres[cierres.length - 1];
+    if (u && u.clave === clave) u.c = v.c; else cierres.push({ clave, dia: v.dia, hora: baldeD(hm), c: v.c });
+  }
+  const e = est.kgs;
+  e.medias.forEach((x, i) => {
+    const sr = dMA[i];
+    if (!(e.on && x.on)) { sr.applyOptions({ visible: false }); sr.setData([]); return; }
+    const o = [], a = 2 / (x.p + 1); let ema = null; const ven = []; let suma = 0;
+    for (const c of cierres) {
+      let val;
+      if (x.tipo === 'SMA') { ven.push(c.c); suma += c.c; if (ven.length > x.p) suma -= ven.shift(); val = ven.length === x.p ? suma / x.p : null; }
+      else { ema = ema == null ? c.c : a * c.c + (1 - a) * ema; val = ema; }
+      if (c.dia === fecha && val != null) o.push({ time: ts(fecha, c.hora), value: Math.round(val * 100) / 100 });
+    }
+    sr.setData(o); sr.applyOptions({ visible: true, color: x.color, lineWidth: x.w });
+  });
+  // entradas de 5m / 2m (las mismas de la sombra): flecha + "COMPRA 5" / "VENTA 5" / "5 +n"
+  let ss = [];
+  try { ss = senalesSombra().filter((s) => !s.maduro && (!s.reentrada || s.orden <= 3)); } catch { ss = []; }
+  const marcas = ss.map((s) => { const compra = s.lado === 'C';
+    return { time: ts(fecha, baldeD(hmDe(s.fin - 1))), position: compra ? 'belowBar' : 'aboveBar', shape: compra ? 'arrowUp' : 'arrowDown',
+      color: s.fuerte ? (compra ? '#089981' : '#f23645') : '#a78bfa', text: s.reentrada ? `5 +${s.orden - 1}` : `${compra ? 'COMPRA' : 'VENTA'} 5`, size: s.reentrada ? 1 : 1.4 }; })
+    .sort((a, b) => a.time - b.time);
+  dVelas.setMarkers(marcas);
+}
+let sincroDiv = false;
+const espejoTiempo = (a, b) => a.timeScale().subscribeVisibleTimeRangeChange((r) => { if (!dividido || sincroDiv || !r) return; sincroDiv = true; try { b.timeScale().setVisibleRange(r); } catch {} sincroDiv = false; });
+espejoTiempo(gM, gD); espejoTiempo(gD, gM);
+function aplicarDividido() {
+  $('zona').classList.toggle('dividido', dividido); document.body.classList.toggle('dividido2', dividido);
+  $('bDiv').classList.toggle('on', dividido);
+  document.querySelectorAll('#tfsDer button').forEach((b) => b.classList.toggle('on', +b.dataset.tf === tfD));
+  requestAnimationFrame(() => { medir(); if (dividido) { pintarDer(); try { const r = gM.timeScale().getVisibleRange(); if (r) gD.timeScale().setVisibleRange(r); else gD.timeScale().fitContent(); } catch { gD.timeScale().fitContent(); } } });
+}
+$('bDiv').onclick = () => { dividido = !dividido; guardar('hiroDividido', dividido); aplicarDividido(); };
+document.querySelectorAll('#tfsDer button').forEach((b) => b.onclick = () => { tfD = +b.dataset.tf; guardar('hiroTfDer', tfD); aplicarDividido(); });
+aplicarDividido();
+
 // ── Tamaños: franja HIRO redimensionable ─────────────────────────────────────────────────────────────────────────
 function medir() {
   const alto = $('zona').clientHeight;
   if (false) $('secHiro').style.height = Math.max(110, Math.min(alto - 200, Math.round((alto - 10) * altoHiro))) + 'px';
   gM.applyOptions({ width: $('gMain').clientWidth, height: $('gMain').clientHeight });
   gH.applyOptions({ width: $('gHiro').clientWidth, height: $('gHiro').clientHeight });
+  if (gD && dividido) gD.applyOptions({ width: $('gDer').clientWidth, height: $('gDer').clientHeight });
   pedirLienzo();
 }
 (() => {

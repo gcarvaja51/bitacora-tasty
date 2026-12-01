@@ -136,6 +136,23 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
         cambio = true;
         console.log(`[clic_real] corrección ${c.id}: salida ${r.correccion.precioSalidaOriginal} -> ${c.salida}, neto ${r.correccion.pnlUsdOriginal} -> ${r.pnlUsd}`);
       }
+      // 30-nov (Guillermo: "en el US500 tengo freezado un dato de una opción que abrí días atrás... limpiemos eso"):
+      // el Bear Put 7000/7010 x5 demo del 25-nov quedó en 'cerrando' (el cierre de las 15:59 no se completó y cada día
+      // se reintentaba sobre opciones ya vencidas), y la tabla de TV lo seguía mostrando como abierto. Venció sin valor
+      // (SPX 7.182,89 al cierre del 25-nov, sobre los dos strikes): se cierra a 0,00 con su fecha de vencimiento.
+      for (const v of [{ id: 'cr-1795623405605', modo: 'dryrun', vence: '2026-11-25', salida: 0, spxSalida: 7182.89 }]) {
+        const r = l.find((x) => x.id === v.id && x.modo === v.modo && x.vence === v.vence && (x.estado === 'cerrando' || x.estado === 'abierta'));
+        if (!r) continue;
+        const bruto = Math.round((r.credito ? r.precioEntrada - v.salida : v.salida - r.precioEntrada) * 100 * (r.contratos || 1));
+        r.estado = 'cerrada'; r.cerradaEn = '2026-11-25T21:00:00.000Z'; r.precioSalida = v.salida; r.spxSalida = v.spxSalida;
+        r.motivoCierre = 'VENCIDA_SIN_CIERRE'; r.feesCierre = +(r.feesCierreParcial || 0).toFixed(2);
+        r.contratosCierreFinal = r.contratos; if (r.contratosMax) r.contratos = r.contratosMax;
+        r.pnlBrutoUsd = Math.round(bruto + (r.pnlParcialBrutoUsd || 0));
+        r.pnlUsd = +(bruto - feesAbiertas(r) + (r.pnlParcialUsd || 0)).toFixed(2); r.feesAbiertas = 0;
+        r.dayTrade = false; r.correccion = { en: new Date().toISOString(), motivo: 'quedó en cerrando; venció sin valor el 25-nov' };
+        cambio = true;
+        console.log(`[clic_real] ${v.id} vencida sin cierre -> cerrada a ${v.salida}, neto ${r.pnlUsd}`);
+      }
       if (cambio) guardar(l);
     } catch (e) { console.warn('[clic_real] correcciones:', e.message); }
   })();
