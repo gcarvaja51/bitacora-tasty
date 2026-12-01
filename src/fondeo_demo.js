@@ -17,10 +17,13 @@ const { senalAlejandro } = require('../public/senal_alejandro.js');
 
 const CONFIG = {
   saldoInicial: 50000, meta: 3000, drawdown: 2000, consistencia: 0.30, diasMin: 4,
-  limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: 11, comision: 1.5,   // comisión ida y vuelta por contrato (estimada)
+  limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: 11, comision: 1.9,   // MFFU, Futures Instrument List: MES "Total Cost Round Trip" $1,90 (1-dic; antes 1,5 estimada)
   colchon: 2100, retiroMin: 500, rangoSombra: 40,
   cierreAntesMin: 2,   // plano 2 min antes del cierre del mercado (MFFU liquida a las 4:10, pero nuestro precio es el SPX, que cierra a las 4:00, y en media jornada no liquidan solos)
-  inactividadDias: 7,  // MFFU: al menos un trade cada 7 días, en evaluación y fondeada
+  inactividadDias: 7,
+  // Noticias T1 (MFFU, News Trading Policy, calendario oficial 2026): en FONDEADA nada abierto ni órdenes de 2 min antes a 2 min
+  // después. En evaluación están permitidas. Las de las 8:30 caen antes de nuestra primera entrada; las de las 2 pm no.
+  noticiasT1: { '2026-12-04': ['08:30'], '2026-12-09': ['14:00'], '2026-12-10': ['08:30'], '2026-12-30': ['14:00'] },  // MFFU: al menos un trade cada 7 días, en evaluación y fondeada
   maxContratos: 30,   // MFFU Rapid 50K: 3 ES / 30 MES de posición máxima
   // 30-nov (Guillermo): "gestionémoslas como scalping, profit muy corto y salimos" · "solo por hoy, después ajustamos" → meta 7 pts SOLO ese día
   metaPorDia: { '2026-11-30': 7 },
@@ -74,6 +77,9 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const { lista, tt, r30 } = senales(cuenta.modo, fecha, previas, velasDia, cerrada, decisiones);
   res.tt = tt; res.r30 = r30 != null ? r2(r30) : null;
   const flat = cierreMin - C.cierreAntesMin;   // 1-dic (Guillermo: "el cierre debe ser antes"): todo plano 2 min antes del cierre del mercado (3:58 pm; media jornada 12:58)
+  const enFondeada = estado.fase === 'FONDEADA';
+  const noticias = enFondeada ? (C.noticiasT1[fecha] || []).map((h) => [mm(h) - 2, mm(h) + 2]) : [];
+  const enNoticia = (m) => noticias.find(([a, b]) => m >= a && m <= b);
   const multiples = !!(cuenta.multiples ?? CUENTAS.find((c) => c.id === cuenta.id)?.multiples);
   let pos = [], saldo = estado.saldo;
   const enEval = estado.fase === 'EVALUACION';
@@ -113,6 +119,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       if (!pos.some((p) => v.m >= p.desde)) continue;
       const vivas2 = pos.filter((p) => v.m >= p.desde); vivas.length = 0; vivas.push(...vivas2);
       if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre ' + hm(flat)); continue; }
+      if (enNoticia(v.m)) { for (const p of vivas) cerrar(p, v.o, v.m, 'noticia T1'); continue; }   // plano a T−2 min
       const d = dir(vivas[0]), extremo = d > 0 ? v.l : v.h;
       // stops en orden de cercanía (el más cercano al precio primero); antes de cada uno se mira si el piso llega antes
       const porStop = [...vivas].sort((a, b) => d * (b.stop - a.stop));
@@ -140,6 +147,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.quemada) break;
     const key = { hora: hm(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), tt: s.tt || tt };
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
+    if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     if (pos.length && !multiples) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
     if (pos.length && pos[0].lado !== s.lado) { res.saltadas.push({ ...key, motivo: 'contraria a la abierta (MFFU no permite cobertura)' }); continue; }
     const enUso = pos.reduce((a, p) => a + p.contratos, 0);
