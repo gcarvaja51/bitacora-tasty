@@ -27,6 +27,7 @@
   .reglas { font-size:12.5px; color:#cfcfd4; } .reglas li { margin:3px 0; }
   svg { width:100%; height:120px; display:block; }
   .nota { font-size:12px; color:var(--dim); margin-top:12px; }
+  .bCerrar { margin-left:6px; background:#2a1215; border:1px solid #f23645; color:#f8a; border-radius:4px; padding:2px 8px; cursor:pointer; font-size:12px; }
 </style>
 </head>
 <body>
@@ -77,7 +78,7 @@ function tarjeta(c, cfg) {
   if (c.hoy) {
     const h = c.hoy;
     html += `<div class="hoy"><b>Hoy</b> ${h.tt ? `· tendencia en ${h.tt}m${h.r30 != null ? ` (rango 9:30–10:00 = ${h.r30} pts)` : ''}` : c.modo === 'sombra' ? '· se elige la temporalidad a las 10:00' : ''} · P&amp;L ${sg(h.pnl)}`;
-    for (const a of (h.abiertas || (h.abierta ? [h.abierta] : []))) { html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${a.entrada} · stop ${a.stop} · meta ${a.meta} · ahora ${a.actual} (${sg(a.usd)})`; }
+    for (const a of (h.abiertas || (h.abierta ? [h.abierta] : []))) { html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${a.entrada} · stop ${a.stop} · meta ${a.meta} · ahora ${a.actual} (${sg(a.usd)})${c.modo === 'validada' && !a.manual ? ` <button class="bCerrar" data-f="${h.fecha}" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}">✕ Cerrar</button>` : a.manual ? ' <span class="dim">(cerrándose…)</span>' : ''}`; }
     for (const t of h.trades) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.entrada} → ${t.horaSalida} ${t.salida} · ${t.motivo} · ${sg(t.usd)}`;
     for (const t of h.saltadas) html += `<br><span class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.precio} no se tomó: ${t.motivo}</span>`;
     if (!(h.abiertas || []).length && !h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
@@ -140,6 +141,16 @@ async function cargar() {
     else if (r.ok) { datos = r; pintar(); } else $('cuentas').innerHTML = `<div class="card neg">${r.error || 'sin respuesta'}</div>`;
   } catch (e) { $('cuentas').innerHTML = `<div class="card neg">sin conexión con el servidor</div>`; }
 }
+// 1-dic (Guillermo: "cerremos la que está abierta en profit"): cierre a mano de una entrada de la cuenta C, al precio del minuto
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('.bCerrar'); if (!b) return;
+  b.disabled = true; b.textContent = 'cerrando…';
+  const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fecha: b.dataset.f, tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) })
+    .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+  b.textContent = r.ok ? `cerrada en ${r.decision.cierre.precio}` : `no se pudo: ${r.error}`;
+  setTimeout(cargar, 3000);
+});
 cargar(); setInterval(() => { if (modo === 'vivo') cargar(); }, 30000);
 </script>
 </body>

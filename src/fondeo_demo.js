@@ -42,7 +42,8 @@ const visible = (s) => !s.maduro && (!s.reentrada || s.orden <= 3);
 function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
   if (modo === 'validada') {
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && d.at - d.fin <= VENCE_MIN && d.precio)
-      .map((d) => ({ fin: d.at + 1, hm: hm(d.fin), c: d.precio, lado: d.lado, orden: 1, reentrada: false, tt: d.tt }))
+      .map((d) => ({ fin: d.at + 1, hm: hm(d.fin), c: d.precio, lado: d.lado, orden: 1, reentrada: false, tt: d.tt,
+        manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: d.cierre.at + 1, precio: d.cierre.precio } : null }))
       .sort((a, b) => a.fin - b.fin);
     return { lista, tt: null, r30: null };
   }
@@ -94,6 +95,10 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       if (v.m >= hasta) return;
       const vivas = pos.filter((p) => v.m >= p.desde);
       if (!vivas.length) continue;
+      // 1-dic (Guillermo: "cerremos la que está abierta en profit"): cierre a mano al precio del minuto en que lo pidió
+      for (const p of vivas) if (p.manual && v.m >= p.manual.fin) cerrar(p, p.manual.precio, p.manual.fin - 1, 'cierre manual');
+      if (!pos.some((p) => v.m >= p.desde)) continue;
+      const vivas2 = pos.filter((p) => v.m >= p.desde); vivas.length = 0; vivas.push(...vivas2);
       if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre 4:10'); continue; }
       const d = dir(vivas[0]), extremo = d > 0 ? v.l : v.h;
       // stops en orden de cercanía (el más cercano al precio primero); antes de cada uno se mira si el piso llega antes
@@ -131,7 +136,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (C.limiteDiario && res.pnl <= -C.limiteDiario) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida' }); continue; }
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
-    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), meta: r2(s.c + d * metaDe(fecha)), desde: s.fin, contratos: C.contratos, reentrada: !!s.reentrada });
+    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), meta: r2(s.c + d * metaDe(fecha)), desde: s.fin, contratos: C.contratos, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}) });
   }
   avanzar(24 * 60);
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, 'cierre del día'); }
@@ -299,6 +304,7 @@ class FondeoDemo {
   decidir({ fecha, tt, lado, fin, decision, nota, precioSenal }) {
     const hoy = this.cal.fechaET(), ahora = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de hoy' };
+    if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
     if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };
     const v = this.hiro.serie(hoy).velas, u = v[v.length - 1];
     const precio = u ? r2(u.c) : null, at = ahora;
@@ -307,6 +313,19 @@ class FondeoDemo {
     const i = this.estado.decisiones.findIndex((x) => x.fecha === fecha && x.tt === d.tt && x.lado === lado && x.fin === d.fin);
     if (i >= 0) { if (this.estado.decisiones[i].decision === 'aprobar') return { ok: false, error: 'ya estaba aprobada' }; this.estado.decisiones[i] = d; }
     else this.estado.decisiones.push(d);
+    this.guardar(); this.tick();
+    return { ok: true, decision: d };
+  }
+  // 1-dic: cierre a mano de una entrada aprobada de la cuenta C, al precio del minuto actual
+  cerrarManual({ fecha, tt, lado, fin }) {
+    const hoy = this.cal.fechaET(), at = this.cal.minutosET();
+    if (fecha !== hoy) return { ok: false, error: 'solo se cierra lo de hoy' };
+    const d = this.estado.decisiones.find((x) => x.fecha === fecha && x.tt === +tt && x.lado === lado && x.fin === +fin && x.decision === 'aprobar');
+    if (!d) return { ok: false, error: 'no hay una entrada aprobada con esos datos' };
+    if (d.cierre) return { ok: false, error: 'ya tenía cierre manual' };
+    const v = this.hiro.serie(hoy).velas, u = v[v.length - 1];
+    if (!u) return { ok: false, error: 'sin precio' };
+    d.cierre = { at, precio: r2(u.c), cuando: new Date().toISOString() };
     this.guardar(); this.tick();
     return { ok: true, decision: d };
   }

@@ -2617,6 +2617,10 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
   const baja = []; for (let m = 570; m <= 620; m++) { const p = m < 600 ? 7000 : 7000 - (m - 600); baja.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.5, l: p - 0.5, c: p }); }
   r = simularDia(C, '2026-12-01', [], baja, { saldo: 48150, piso: 48000, fase: 'EVALUACION' }, op([dec(585, 586, 'C', 7000), dec(588, 589, 'C', 7000)]));
   chequear('C: con varias abiertas el piso se mide con todas juntas', !!r.quemada && r.trades.length === 2 && r.trades.every((t) => t.motivo === 'drawdown máximo' && t.salida === 6992.5), JSON.stringify(r.trades.map((t) => [t.motivo, t.salida])));
+  { const d1 = dec(585, 586, 'C', 7000); d1.cierre = { at: 605, precio: 7005 };
+    r = simularDia(C, '2026-12-01', [], velas, est, op([d1, dec(588, 589, 'C', 7000)]));
+    const man = r.trades.find((t) => t.motivo === 'cierre manual');
+    chequear('C: cierre manual al precio y minuto pedidos; la otra sigue a su meta', man && man.salida === 7005 && man.horaSalida === '10:05' && r.trades.some((t) => t.motivo === 'meta'), JSON.stringify(r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]))); }
   r = simularDia(A, '2026-12-01', [], velas, est, op([]));
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
 }
