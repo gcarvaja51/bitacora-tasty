@@ -82,7 +82,9 @@
   /* 1-dic (Guillermo: "organiza una vista que se abra o cierre para ver las entradas"): panel desplegable sobre el gráfico */
   #panelC { display:none; position:absolute; top:6px; left:60px; z-index:30; background:rgba(17,17,17,.96); border:1px solid #3a3a3a; border-radius:6px; padding:6px 10px; font-size:12.5px; color:#ccc; flex-direction:column; gap:4px; max-width:calc(100% - 140px); box-shadow:0 4px 14px rgba(0,0,0,.5); }
   #panelC.abierto { display:flex; } #panelC b.v { color:#26a69a; } #panelC b.r { color:#ef5350; }
-  #panelC .filaC { display:flex; align-items:center; gap:8px; } #panelC .tit { color:#888; font-size:11.5px; }
+  #panelC .filaC { display:flex; align-items:center; gap:8px; }
+  #cuentaC .tgC { background:#1e2a44; border:1px solid #2962ff; color:#cfe0ff; border-radius:4px; padding:0 6px; font-size:11.5px; }
+  #panelC .ocC { margin-left:8px; background:transparent; border:1px solid #555; color:#bbb; border-radius:4px; padding:0 6px; font-size:11.5px; cursor:pointer; } #panelC .tit { color:#888; font-size:11.5px; }
   #panelC .xC { margin-left:auto; background:#2a1215; border:1px solid #f23645; color:#ff8a95; border-radius:4px; padding:0 7px; font-size:12px; line-height:18px; cursor:pointer; }
   #panelC .xC:disabled { opacity:.5; cursor:default; }
   #panelC a { color:#8ab4ff; text-decoration:none; } #cuentaC.gana { border-color:#089981; } #cuentaC.pierde { border-color:#f23645; }
@@ -1674,8 +1676,8 @@ function pintarCuentaC(c) {
   const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
   const usdAb = abiertas.reduce((x, a) => x + a.usd, 0);
   const panel = $('panelC');
-  el.innerHTML = `<b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)} · ${abiertas.length ? `${abiertas.length} abierta${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : 'sin abiertas'} <span style="color:#888">${panel.classList.contains('abierto') ? '▴' : '▾'}</span>`;
-  let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}<span style="margin-left:auto"><a href="/fondeo.html" target="_blank">detalle ↗</a></span></div>`;
+  el.innerHTML = `<b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)} · ${abiertas.length ? `${abiertas.length} abierta${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : 'sin abiertas'} <span class="tgC">${panel.classList.contains('abierto') ? '▴ ocultar entradas' : '▾ ver entradas'}</span>`;
+  let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}<span style="margin-left:auto"><a href="/fondeo.html" target="_blank">detalle ↗</a> <button class="ocC" title="Ocultar el panel (se vuelve a abrir desde «Cuenta C» en la barra)">▴ ocultar</button></span></div>`;
   const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
@@ -1692,6 +1694,7 @@ function pintarCuentaC(c) {
 $('cuentaC').addEventListener('click', () => { const pn = $('panelC'); pn.classList.toggle('abierto'); guardar('hiroPanelC', pn.classList.contains('abierto')); cargarDecisiones(); });
 if (leer('hiroPanelC', true)) $('panelC').classList.add('abierto');
 $('panelC').addEventListener('click', async (ev) => {
+  if (ev.target.closest('.ocC')) { $('panelC').classList.remove('abierto'); guardar('hiroPanelC', false); cargarDecisiones(); return; }
   const b = ev.target.closest('.xC'); if (!b) return;
   b.disabled = true; b.textContent = '…';
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
