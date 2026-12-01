@@ -1686,7 +1686,7 @@ function pintarCuentaC(c) {
   }
   if (cerr) html += `<div class="filaC tit">Cerradas hoy: ${cerr}</div>`;
   panel.innerHTML = html;
-  el.innerHTML = html; el.className = 'ver ' + (abiertas.length ? (usdAb >= 0 ? 'gana' : 'pierde') : '');
+  el.className = 'ver ' + (abiertas.length ? (usdAb >= 0 ? 'gana' : 'pierde') : '');
 }
 // X de cada fila: cierre manual de esa entrada (mismo endpoint que el botón de fondeo.html)
 $('cuentaC').addEventListener('click', () => { const pn = $('panelC'); pn.classList.toggle('abierto'); guardar('hiroPanelC', pn.classList.contains('abierto')); cargarDecisiones(); });
