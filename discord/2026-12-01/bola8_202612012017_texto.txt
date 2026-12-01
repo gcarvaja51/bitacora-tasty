@@ -1,0 +1,51 @@
+iron ball
+APP
+ — 
+3:17 PM
+Tuesday, December 1, 2026 at 3:17 PM
+Prediction for SPX - 12-01-2026 15:16:15 - Version: 1.0.37 Build 8
+
+
+SPX current price of $7408.8 Up trend, closing near $7400.0, but will range from $7400 to $7405.
+
+Note: Not financial advice
+Price: 7408.8
+Trend: Up
+Predicted Close: 7401.56  - Experimental
+Strength: 0.84
+Short term: 7400.0
+Short term bias: Bullish
+Long term: 7405.19
+Long term bias: Bullish
+Calls: 7400.0
+Puts: 7400.0
+Center: 7400.0
+Range: 5.0
+Target 1: 7400.0
+Target 2: 7405.0
+Delta: 7400.0
+Gamma: 7400.0
+Interest: 7388.78
+Sonar: 7400.0
+Volume: 7400.0
+
+Forecasts:
+12-02-2026: Target: 7400.0 Direction: Down
+12-03-2026: Target: 7410.0 Direction: Up
+12-04-2026: Target: 7500.0 Direction: Up
+
+Example Trades:
+Butterfly: Neutral bias with a center strike
+BUY +1 Butterfly SPX 100 01 Dec 26 7425/7405/7385 PUT @11.57 LMT
+
+Iron Condor: Neutral bias with a wide range
+SELL -1 Iron Condor SPX 100 01 Dec 26 7430/7435/7390/7385 CALL/PUT @0.33 LMT
+
+Sonar: Neutral bias with a small range
+SELL -1 Iron Condor SPX 100 01 Dec 26 7425/7430/7395/7390 CALL/PUT @0.63 LMT
+
+Vertical: Credit spread with directional bias
+SELL -1 Vertical SPX 100 01 Dec 26 7400/7395 PUT @0.65 LMT
+
+Official discord: https://discord.gg/WuVBNknMVa
+Resolving Invite
