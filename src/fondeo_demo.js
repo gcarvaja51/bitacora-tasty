@@ -8,7 +8,7 @@
 // Reglas (oficiales MFFU + plan de la carpeta "prueba de fondeo"):
 //   meta +3.000 · drawdown 2.000 EOD (el piso se fija al cierre y se rompe en cualquier momento del día) · consistencia 30 %
 //   (mejor día ≤ 30 % de la ganancia) · 4 días mínimos · todo cerrado 4:10 pm (media jornada: al cierre) · límite diario 1.000
-//   (add-on recomendado) · nuestro tope diario de ganancia +800 en evaluación · una posición a la vez · stop 20 / meta 11 pts.
+//   (add-on recomendado) · nuestro tope diario de ganancia +800 en evaluación · una posición a la vez (C: varias del mismo lado hasta 30 MES, 1-dic) · stop 20 / meta 11 pts.
 // Diseño: cada día se RECALCULA entero desde las velas de 1 min (idempotente: un reinicio del servidor no pierde nada). Los días
 // terminados se guardan en DATA_DIR/fondeo_demo.json; el día en curso se calcula en vivo para la página.
 const fs = require('fs');
@@ -19,6 +19,7 @@ const CONFIG = {
   saldoInicial: 50000, meta: 3000, drawdown: 2000, consistencia: 0.30, diasMin: 4,
   limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: 11, comision: 1.5,   // comisión ida y vuelta por contrato (estimada)
   colchon: 2100, retiroMin: 500, rangoSombra: 40,
+  maxContratos: 30,   // MFFU Rapid 50K: 3 ES / 30 MES de posición máxima
   // 30-nov (Guillermo): "gestionémoslas como scalping, profit muy corto y salimos" · "solo por hoy, después ajustamos" → meta 7 pts SOLO ese día
   metaPorDia: { '2026-11-30': 7 },
 };
@@ -29,7 +30,7 @@ const CUENTAS = [
   // 30-nov (Guillermo: "gestionar las entradas con una validación mía... clic sobre la señal y un panel de aprobación; ejecutar en
   // la sombra todas las señales y después comparamos quién es más asertivo"): C solo opera lo que él aprueba, al precio del
   // minuto en que aprueba; la aprobación vence a los 10 min de la señal. A y B siguen tomando todo.
-  { id: 'C', nombre: 'Validada por Guillermo', modo: 'validada' },
+  { id: 'C', nombre: 'Validada por Guillermo', modo: 'validada', multiples: true },
 ];
 const VENCE_MIN = 10;
 const mm = (h) => +String(h).slice(0, 2) * 60 + +String(h).slice(3, 5);
@@ -58,42 +59,63 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
 }
 
 // Un día completo (o hasta la última vela) para una cuenta. estado = {saldo, piso, fase} al abrir el día.
+// 1-dic (Guillermo: "quiero que se permita tener una o dos o más entradas, a no ser que la plataforma de la cuenta de fondeo no me
+// lo permita"): la cuenta C (multiples) acumula entradas del MISMO lado hasta el máximo de MFFU Rapid 50K (30 MES). Una entrada del
+// lado contrario se salta: en la plataforma se netearía contra la abierta y MFFU prohíbe la cobertura. A y B: una posición a la vez.
 function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones }) {
   const C = CONFIG, velas = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
-  const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, abierta: null, tt: null, r30: null };
+  const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, abierta: null, abiertas: [], tt: null, r30: null };
   if (!velas.length) return res;
   const ultMin = velas[velas.length - 1].m;
   const cerrada = (x) => x.fin <= ultMin + (completo ? 1 : 0);
   const { lista, tt, r30 } = senales(cuenta.modo, fecha, previas, velasDia, cerrada, decisiones);
   res.tt = tt; res.r30 = r30 != null ? r2(r30) : null;
   const flat = cierreMin + (cierreMin >= 960 ? 10 : -2);   // 4:10 pm; en media jornada cerramos 2 min antes del cierre (no liquidan solos)
-  let pos = null, saldo = estado.saldo;
+  const multiples = !!(cuenta.multiples ?? CUENTAS.find((c) => c.id === cuenta.id)?.multiples);
+  let pos = [], saldo = estado.saldo;
   const enEval = estado.fase === 'EVALUACION';
-  const cerrar = (precio, m, motivo) => {
-    const pts = pos.lado === 'C' ? precio - pos.entrada : pos.entrada - precio;
-    const usd = r2(pts * C.usdPunto * C.contratos - C.comision * C.contratos);
-    res.trades.push({ ...pos, salida: r2(precio), horaSalida: hm(m), motivo, pts: r2(pts), usd });
-    res.pnl = r2(res.pnl + usd); saldo = r2(saldo + usd); pos = null;
+  const dir = (p) => (p.lado === 'C' ? 1 : -1);
+  const cerrar = (p, precio, m, motivo) => {
+    const pts = dir(p) * (precio - p.entrada);
+    const usd = r2(pts * C.usdPunto * p.contratos - C.comision * p.contratos);
+    res.trades.push({ ...p, salida: r2(precio), horaSalida: hm(m), motivo, pts: r2(pts), usd });
+    res.pnl = r2(res.pnl + usd); saldo = r2(saldo + usd); pos = pos.filter((x) => x !== p);
   };
-  // avanza la posición abierta por las velas de 1 min [desde, hasta)
+  // precio al que el saldo de las abiertas (todas del mismo lado) toca el piso
+  const precioPiso = (ps) => {
+    const k = ps.reduce((a, p) => a + p.contratos * C.usdPunto, 0), d = dir(ps[0]);
+    const prom = ps.reduce((a, p) => a + p.entrada * p.contratos, 0) / ps.reduce((a, p) => a + p.contratos, 0);
+    return prom + (estado.piso - saldo) / (d * k);
+  };
+  // avanza las posiciones abiertas por las velas de 1 min [desde, hasta)
   const avanzar = (hasta) => {
     for (const v of velas) {
-      if (!pos || res.quemada) return;
-      if (v.m < pos.desde || v.m >= hasta) continue;
-      if (v.m >= flat) { cerrar(v.o, v.m, 'cierre 4:10'); return; }
-      const adverso = pos.lado === 'C' ? v.l : v.h;
-      const peor = saldo + ((pos.lado === 'C' ? adverso - pos.entrada : pos.entrada - adverso) * C.usdPunto * C.contratos);
-      const tocaStop = pos.lado === 'C' ? v.l <= pos.stop : v.h >= pos.stop;
-      const tocaMeta = pos.lado === 'C' ? v.h >= pos.meta : v.l <= pos.meta;
-      // ¿rompe el piso antes del stop? (si el colchón es menor que el stop)
-      const alPiso = saldo - estado.piso;
-      if (peor <= estado.piso && alPiso < C.stopPts * C.usdPunto * C.contratos) {
-        const precio = pos.lado === 'C' ? pos.entrada - alPiso / (C.usdPunto * C.contratos) : pos.entrada + alPiso / (C.usdPunto * C.contratos);
-        cerrar(precio, v.m, 'drawdown máximo'); res.quemada = hm(v.m); return;
+      if (!pos.length || res.quemada) return;
+      if (v.m >= hasta) return;
+      const vivas = pos.filter((p) => v.m >= p.desde);
+      if (!vivas.length) continue;
+      if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre 4:10'); continue; }
+      const d = dir(vivas[0]), extremo = d > 0 ? v.l : v.h;
+      // stops en orden de cercanía (el más cercano al precio primero); antes de cada uno se mira si el piso llega antes
+      const porStop = [...vivas].sort((a, b) => d * (b.stop - a.stop));
+      const paradas = new Set();
+      for (const p of porStop) {
+        const resto = vivas.filter((x) => !paradas.has(x));
+        const pp = precioPiso(resto);
+        const alcanzaPiso = d > 0 ? extremo <= pp : extremo >= pp;
+        if (alcanzaPiso && (d > 0 ? pp >= p.stop : pp <= p.stop)) {
+          for (const x of resto) cerrar(x, pp, v.m, 'drawdown máximo');
+          res.quemada = hm(v.m); return;
+        }
+        if (d > 0 ? v.l <= p.stop : v.h >= p.stop) { cerrar(p, p.stop, v.m, 'stop'); paradas.add(p); }   // stop antes que meta en la misma vela (conservador)
+        else break;
       }
-      if (tocaStop) { cerrar(pos.stop, v.m, 'stop'); }          // si en la misma vela tocó stop y meta, cuenta el stop (conservador)
-      else if (tocaMeta) { cerrar(pos.meta, v.m, 'meta'); }
-      if (!pos) return;
+      const resto = vivas.filter((x) => !paradas.has(x));
+      if (resto.length) {   // ¿el piso se toca sin que salte ningún stop más?
+        const pp = precioPiso(resto);
+        if (d > 0 ? extremo <= pp : extremo >= pp) { for (const x of resto) cerrar(x, pp, v.m, 'drawdown máximo'); res.quemada = hm(v.m); return; }
+      }
+      for (const p of resto) if (d > 0 ? v.h >= p.meta : v.l <= p.meta) cerrar(p, p.meta, v.m, 'meta');
       if (v.m === ultMin && !completo) return;
     }
   };
@@ -102,17 +124,21 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     avanzar(s.fin);
     const key = { hora: hm(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), tt: s.tt || tt };
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
-    if (pos) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
+    if (pos.length && !multiples) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
+    if (pos.length && pos[0].lado !== s.lado) { res.saltadas.push({ ...key, motivo: 'contraria a la abierta (MFFU no permite cobertura)' }); continue; }
+    const enUso = pos.reduce((a, p) => a + p.contratos, 0);
+    if (enUso + C.contratos > C.maxContratos) { res.saltadas.push({ ...key, motivo: `máximo de MFFU (${C.maxContratos} MES)` }); continue; }
     if (C.limiteDiario && res.pnl <= -C.limiteDiario) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida' }); continue; }
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
-    pos = { ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), meta: r2(s.c + d * metaDe(fecha)), desde: s.fin, contratos: C.contratos, reentrada: !!s.reentrada };
+    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), meta: r2(s.c + d * metaDe(fecha)), desde: s.fin, contratos: C.contratos, reentrada: !!s.reentrada });
   }
   avanzar(24 * 60);
-  if (pos && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; cerrar(u.c, u.m, 'cierre del día'); }
-  if (pos) {   // en vivo: posición abierta con su resultado flotante
-    const u = velas[velas.length - 1], pts = pos.lado === 'C' ? u.c - pos.entrada : pos.entrada - u.c;
-    res.abierta = { ...pos, actual: r2(u.c), pts: r2(pts), usd: r2(pts * C.usdPunto * C.contratos) };
+  if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, 'cierre del día'); }
+  if (pos.length) {   // en vivo: posiciones abiertas con su resultado flotante
+    const u = velas[velas.length - 1];
+    res.abiertas = pos.map((p) => { const pts = dir(p) * (u.c - p.entrada); return { ...p, actual: r2(u.c), pts: r2(pts), usd: r2(pts * C.usdPunto * p.contratos) }; });
+    res.abierta = res.abiertas[0];
   }
   return res;
 }
@@ -158,7 +184,7 @@ function cuentaNueva(c, inicio) {
 // Resumen para la página
 function resumen(cta, hoy) {
   const C = CONFIG, deFase = cta.dias.filter((d) => d.fase === cta.fase);
-  const saldoVivo = r2(cta.saldo + (hoy ? hoy.pnl + (hoy.abierta ? hoy.abierta.usd : 0) : 0));
+  const saldoVivo = r2(cta.saldo + (hoy ? hoy.pnl + (hoy.abiertas || (hoy.abierta ? [hoy.abierta] : [])).reduce((x, p) => x + p.usd, 0) : 0));
   const gan = r2(cta.saldo - C.saldoInicial);
   const mejor = Math.max(0, ...deFase.map((d) => d.pnl));
   const operados = deFase.filter((d) => d.n > 0).length;

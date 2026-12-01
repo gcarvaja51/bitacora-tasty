@@ -2598,6 +2598,29 @@ seccion('Gamma propia minuto a minuto (src/gamma_propia.js, 2026-11-28)');
   chequear('un hueco largo (servidor reiniciado) no se usa como "hace 15 min"', !calcular(exp, 7200, T, [viejo], t).mc[15]);
 }
 
+seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 2026-12-01)');
+{
+  const { simularDia, CUENTAS } = require('../src/fondeo_demo');
+  const C = CUENTAS.find((c) => c.id === 'C'), A = CUENTAS.find((c) => c.id === 'A');
+  // velas planas en 7000 y luego sube: 09:30..10:30
+  const velas = []; for (let m = 570; m <= 630; m++) { const p = m < 600 ? 7000 : 7000 + (m - 600); velas.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.5, l: p - 0.5, c: p }); }
+  const dec = (fin, at, lado, precio, tt = 15) => ({ fecha: '2026-12-01', tt, lado, fin, decision: 'aprobar', at, precio });
+  const est = { saldo: 50000, piso: 48000, fase: 'EVALUACION' }, op = (d) => ({ completo: true, cierreMin: 960, decisiones: d });
+  let r = simularDia(C, '2026-12-01', [], velas, est, op([dec(585, 586, 'C', 7000), dec(588, 589, 'C', 7000, 5)]));
+  chequear('C: dos aprobaciones del mismo lado entran las dos y cierran en meta', r.trades.length === 2 && r.trades.every((t) => t.motivo === 'meta') && !r.saltadas.length, JSON.stringify(r.saltadas));
+  r = simularDia(C, '2026-12-01', [], velas, est, op([dec(585, 586, 'C', 7000), dec(588, 589, 'V', 7000)]));
+  chequear('C: la contraria a la abierta se salta (MFFU no permite cobertura)', r.saltadas.length === 1 && /cobertura/.test(r.saltadas[0].motivo));
+  const muchas = Array.from({ length: 16 }, (_, i) => dec(575 + i, 576 + i, 'C', 7000));
+  r = simularDia(C, '2026-12-01', [], velas, est, op(muchas));
+  chequear('C: tope de 30 MES (15 entradas de 2), la 16.ª se salta', r.trades.length === 15 && r.saltadas.length === 1 && /30 MES/.test(r.saltadas[0].motivo), `${r.trades.length} / ${JSON.stringify(r.saltadas)}`);
+  // drawdown con varias: saldo a $150 del piso, dos compras de 2 MES (20 USD/pt) -> el piso se toca a 7.5 pts, antes del stop de 20
+  const baja = []; for (let m = 570; m <= 620; m++) { const p = m < 600 ? 7000 : 7000 - (m - 600); baja.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.5, l: p - 0.5, c: p }); }
+  r = simularDia(C, '2026-12-01', [], baja, { saldo: 48150, piso: 48000, fase: 'EVALUACION' }, op([dec(585, 586, 'C', 7000), dec(588, 589, 'C', 7000)]));
+  chequear('C: con varias abiertas el piso se mide con todas juntas', !!r.quemada && r.trades.length === 2 && r.trades.every((t) => t.motivo === 'drawdown máximo' && t.salida === 6992.5), JSON.stringify(r.trades.map((t) => [t.motivo, t.salida])));
+  r = simularDia(A, '2026-12-01', [], velas, est, op([]));
+  chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
+}
+
 (async () => {
   // Pruebas de unidad asincronas (2026-11-09, ejecutor de TastyTrade): se esperan antes del resumen.
   await Promise.all(pruebasAsync);

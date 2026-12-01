@@ -1661,19 +1661,24 @@ function pintarCuentaC(c) {
   const sp = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} pts`;
   const cerr = (h.trades || []).map((t) => `${t.lado === 'C' ? '▲' : '▼'}${t.tt} ${t.motivo} ${sp(t.pts)}`).join(' · ');
   let txt, tono;
-  if (h.abierta) {
-    const a = h.abierta;
-    txt = `Cuenta C · <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> en ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`;
-    tono = a.usd >= 0 ? 'gana' : 'pierde';
-    const ls = [[a.entrada, '#a78bfa', 'C entrada', 0], [a.stop, '#f23645', 'C stop', 2], [a.meta, '#089981', 'C meta', 2]];
+  const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
+  if (abiertas.length) {
+    // 1-dic: la cuenta C puede tener varias entradas a la vez (mismo lado, hasta 30 MES)
+    const usd = abiertas.reduce((x, a) => x + a.usd, 0), a0 = abiertas[0];
+    const cada = abiertas.map((a) => `<b>${a.lado === 'C' ? '▲' : '▼'}${a.tt}</b> ${a.entrada} ${sp(a.pts)} (stop ${a.stop} · meta ${a.meta})`).join(' · ');
+    txt = `Cuenta C · ${abiertas.length > 1 ? abiertas.length + ' abiertas' : (a0.lado === 'C' ? '▲ COMPRA' : '▼ VENTA')} · ahora ${a0.actual} · ${sg(usd)} · ${cada}`;
+    tono = usd >= 0 ? 'gana' : 'pierde';
     const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
-    for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
+    for (const a of abiertas) {
+      const ls = [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop`, 2], [a.meta, '#089981', `C${a.tt} meta`, 2]];
+      for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
+    }
   } else {
     txt = `Cuenta C · sin posición abierta`;
     tono = '';
   }
   if (cerr) txt += ` · cerradas hoy: ${cerr}`;
-  txt += ` · día ${sg((h.pnl || 0) + (h.abierta ? h.abierta.usd : 0))}`;
+  txt += ` · día ${sg((h.pnl || 0) + abiertas.reduce((x, q) => x + q.usd, 0))}`;
   el.innerHTML = txt; el.className = 'ver ' + tono;
 }
 setInterval(cargarDecisiones, 15000); setTimeout(cargarDecisiones, 4000);

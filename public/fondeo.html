@@ -77,10 +77,10 @@ function tarjeta(c, cfg) {
   if (c.hoy) {
     const h = c.hoy;
     html += `<div class="hoy"><b>Hoy</b> ${h.tt ? `· tendencia en ${h.tt}m${h.r30 != null ? ` (rango 9:30–10:00 = ${h.r30} pts)` : ''}` : c.modo === 'sombra' ? '· se elige la temporalidad a las 10:00' : ''} · P&amp;L ${sg(h.pnl)}`;
-    if (h.abierta) { const a = h.abierta; html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${a.entrada} · stop ${a.stop} · meta ${a.meta} · ahora ${a.actual} (${sg(a.usd)})`; }
+    for (const a of (h.abiertas || (h.abierta ? [h.abierta] : []))) { html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${a.entrada} · stop ${a.stop} · meta ${a.meta} · ahora ${a.actual} (${sg(a.usd)})`; }
     for (const t of h.trades) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.entrada} → ${t.horaSalida} ${t.salida} · ${t.motivo} · ${sg(t.usd)}`;
     for (const t of h.saltadas) html += `<br><span class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.precio} no se tomó: ${t.motivo}</span>`;
-    if (!h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
+    if (!(h.abiertas || []).length && !h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
     html += '</div>';
   }
   html += `<table><thead><tr><th>Día</th><th>Fase</th><th>Tend.</th><th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
