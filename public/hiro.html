@@ -75,6 +75,10 @@
   .navFecha button { background:transparent; border:1px solid #3a3a3a; color:#bbb; border-radius:5px; padding:4px 8px; cursor:pointer; font-size:12px; }
   .navFecha input { background:#1c1f26; color:#ddd; border:1px solid #3a3a3a; border-radius:5px; padding:4px 6px; font-size:12px; color-scheme:dark; }
   .bRepro:disabled { opacity:.4; cursor:default; }
+  /* 1-dic (Guillermo: "¿cómo sé cuándo cierra? ¿cómo sé cómo va? ponme un valor en Discord data"): estado en vivo de la cuenta C */
+  #cuentaC { display:none; border:1px solid #3a3a3a; border-radius:5px; padding:5px 10px; font-size:12.5px; color:#ccc; text-decoration:none; white-space:nowrap; }
+  #cuentaC.ver { display:inline-block; } #cuentaC.gana { border-color:#089981; } #cuentaC.pierde { border-color:#f23645; }
+  #cuentaC b.v { color:#26a69a; } #cuentaC b.r { color:#ef5350; }
   #capPanel { position:absolute; right:92px; top:26px; z-index:6; width:min(560px, 62%); display:none; background:rgba(14,14,18,.97); border:1px solid #3a3a3a; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.6); }
   #capPanel.on { display:block; }
   #capPanel .tabs { display:flex; flex-wrap:wrap; gap:4px; padding:6px; border-bottom:1px solid #2a2a2a; }
@@ -171,6 +175,7 @@
   <div class="capas" id="capas"></div>
   <button class="bRepro" id="bRepro" title="Reproducir el día como un video: todas las capas avanzan juntas minuto a minuto">⏯ Reproducir</button>
   <button class="bRepro" id="bCap" disabled title="Captura original de Discord a la hora que se está viendo (solo días subidos con subir_capturas.py)">📷 Capturas</button>
+  <a id="cuentaC" href="/fondeo.html" target="_blank" title="Cuenta C (las señales que tú apruebas) en vivo. Clic = página de la prueba de fondeo con todo el detalle"></a>
   <button class="restablecer" id="bReset" title="Volver al esquema inicial">↺ Esquema inicial</button>
 </div>
 <div id="repro">
@@ -1642,9 +1647,36 @@ async function cargarDecisiones() {
   if (!j || !j.ok) return;
   venceMin = (j.config && j.config.venceMin) || 10;
   decisionesHoy = new Map((j.decisiones || []).filter((d) => d.fecha === fecha).map((d) => [claveDec(d.tt, d.lado, d.fin), d]));
+  pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
   pedirLienzo();
 }
-setInterval(cargarDecisiones, 60000); setTimeout(cargarDecisiones, 4000);
+// 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
+let lineasC = [];
+function pintarCuentaC(c) {
+  const el = $('cuentaC'), h = c && c.hoy;
+  for (const [sr, l] of lineasC) { try { sr.removePriceLine(l); } catch {} }
+  lineasC = [];
+  if (!h || !esHoyVivo()) { el.className = ''; return; }
+  const sg = (v) => `<b class="${v >= 0 ? 'v' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v))}</b>`;
+  const sp = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} pts`;
+  const cerr = (h.trades || []).map((t) => `${t.lado === 'C' ? '▲' : '▼'}${t.tt} ${t.motivo} ${sp(t.pts)}`).join(' · ');
+  let txt, tono;
+  if (h.abierta) {
+    const a = h.abierta;
+    txt = `Cuenta C · <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> en ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop} · meta ${a.meta}`;
+    tono = a.usd >= 0 ? 'gana' : 'pierde';
+    const ls = [[a.entrada, '#a78bfa', 'C entrada', 0], [a.stop, '#f23645', 'C stop', 2], [a.meta, '#089981', 'C meta', 2]];
+    const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
+    for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
+  } else {
+    txt = `Cuenta C · sin posición abierta`;
+    tono = '';
+  }
+  if (cerr) txt += ` · cerradas hoy: ${cerr}`;
+  txt += ` · día ${sg((h.pnl || 0) + (h.abierta ? h.abierta.usd : 0))}`;
+  el.innerHTML = txt; el.className = 'ver ' + tono;
+}
+setInterval(cargarDecisiones, 15000); setTimeout(cargarDecisiones, 4000);
 function marcaDecision(ctx, tt, s, x, yTop, w, h) {
   const d = decisionesHoy.get(claveDec(tt, s.lado, s.fin)); if (!d) return;
   const ok = d.decision === 'aprobar';
