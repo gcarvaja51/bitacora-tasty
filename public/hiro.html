@@ -11,12 +11,13 @@
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; background:var(--bg); color:var(--txt); font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; display:flex; flex-direction:column; }
-  header { display:flex; align-items:center; gap:18px; padding:10px 16px; border-bottom:1px solid var(--borde); flex-wrap:wrap; }
-  .logo { display:flex; align-items:center; gap:8px; font-weight:700; font-size:18px; letter-spacing:.5px; }
-  .logo svg { width:26px; height:26px; }
+  /* 1-dic (Guillermo: "arriba donde dice discord data hazlo un poco más pequeño para tener más espacio para el gráfico") */
+  header { display:flex; align-items:center; gap:14px; padding:3px 12px; border-bottom:1px solid var(--borde); flex-wrap:wrap; }
+  .logo { display:flex; align-items:center; gap:6px; font-weight:700; font-size:13px; letter-spacing:.5px; }
+  .logo svg { width:16px; height:16px; } .logo span { font-size:11px !important; }
   .tick { display:flex; gap:12px; margin-left:auto; flex-wrap:wrap; }
-  .tick div { background:var(--panel); border:1px solid var(--borde); border-radius:6px; padding:5px 10px; font-size:12px; line-height:1.35; min-width:110px; }
-  .tick b { color:#fff; font-size:13px; }
+  .tick div { background:var(--panel); border:1px solid var(--borde); border-radius:5px; padding:1px 8px; font-size:11px; line-height:1.3; min-width:0; white-space:nowrap; }
+  .tick b { color:#fff; font-size:12px; } .tick br { display:none; } .tick div span { margin-left:5px; }
   .neg { color:var(--rojo); } .pos { color:var(--verde); }
   .barra { display:flex; align-items:center; gap:10px; padding:8px 16px; flex-wrap:wrap; border-bottom:1px solid #1f1f1f; }
   .fecha { font-size:14px; color:#fff; margin-right:6px; }
@@ -77,11 +78,14 @@
   .bRepro:disabled { opacity:.4; cursor:default; }
   /* 1-dic (Guillermo: "¿cómo sé cuándo cierra? ¿cómo sé cómo va? ponme un valor en Discord data"): estado en vivo de la cuenta C */
   #cuentaC { display:none; border:1px solid #3a3a3a; border-radius:5px; padding:5px 10px; font-size:12.5px; color:#ccc; text-decoration:none; white-space:nowrap; }
-  #cuentaC.ver { display:inline-flex; flex-direction:column; gap:3px; }
-  #cuentaC .filaC { display:flex; align-items:center; gap:8px; }
-  #cuentaC .xC { margin-left:auto; background:#2a1215; border:1px solid #f23645; color:#ff8a95; border-radius:4px; padding:0 7px; font-size:12px; line-height:18px; cursor:pointer; }
-  #cuentaC .xC:disabled { opacity:.5; cursor:default; }
-  #cuentaC a { color:#8ab4ff; text-decoration:none; } #cuentaC.gana { border-color:#089981; } #cuentaC.pierde { border-color:#f23645; }
+  #cuentaC.ver { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+  /* 1-dic (Guillermo: "organiza una vista que se abra o cierre para ver las entradas"): panel desplegable sobre el gráfico */
+  #panelC { display:none; position:absolute; top:6px; left:60px; z-index:30; background:rgba(17,17,17,.96); border:1px solid #3a3a3a; border-radius:6px; padding:6px 10px; font-size:12.5px; color:#ccc; flex-direction:column; gap:4px; max-width:calc(100% - 140px); box-shadow:0 4px 14px rgba(0,0,0,.5); }
+  #panelC.abierto { display:flex; } #panelC b.v { color:#26a69a; } #panelC b.r { color:#ef5350; }
+  #panelC .filaC { display:flex; align-items:center; gap:8px; } #panelC .tit { color:#888; font-size:11.5px; }
+  #panelC .xC { margin-left:auto; background:#2a1215; border:1px solid #f23645; color:#ff8a95; border-radius:4px; padding:0 7px; font-size:12px; line-height:18px; cursor:pointer; }
+  #panelC .xC:disabled { opacity:.5; cursor:default; }
+  #panelC a { color:#8ab4ff; text-decoration:none; } #cuentaC.gana { border-color:#089981; } #cuentaC.pierde { border-color:#f23645; }
   #cuentaC b.v { color:#26a69a; } #cuentaC b.r { color:#ef5350; }
   #capPanel { position:absolute; right:92px; top:26px; z-index:6; width:min(560px, 62%); display:none; background:rgba(14,14,18,.97); border:1px solid #3a3a3a; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.6); }
   #capPanel.on { display:block; }
@@ -198,6 +202,7 @@
   <div id="filaMain">
   <div class="seccion" id="secMain">
     <span class="rotulo" id="rotMain">SPX</span>
+    <div id="panelC"></div>
     <div id="recuadros"></div>
     <div id="gpEstado"></div>
     <div id="flujo"></div>
@@ -1660,14 +1665,17 @@ function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;
   for (const [sr, l] of lineasC) { try { sr.removePriceLine(l); } catch {} }
   lineasC = [];
-  if (!h || !esHoyVivo()) { el.className = ''; return; }
+  if (!h || !esHoyVivo()) { el.className = ''; $('panelC').style.visibility = 'hidden'; return; }
+  $('panelC').style.visibility = '';
   const sg = (v) => `<b class="${v >= 0 ? 'v' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v))}</b>`;
   const sp = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} pts`;
   const cerr = (h.trades || []).map((t) => `${t.lado === 'C' ? '▲' : '▼'}${t.tt} ${t.motivo === 'cierre manual' ? '<b style="color:#f5a623">✋ manual</b>' : t.motivo} ${sp(t.pts)}`).join(' · ');
   // 1-dic (Guillermo: "ponlas en dos filas, si son 3 en 3 filas... y al final de la línea una X para darle cierre")
   const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
   const usdAb = abiertas.reduce((x, a) => x + a.usd, 0);
-  let html = `<div class="filaC"><b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)}${abiertas.length ? ` · ${abiertas.length} abierta${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : ' · sin posición abierta'}${cerr ? ` · cerradas: ${cerr}` : ''} · <a href="/fondeo.html" target="_blank">detalle ↗</a></div>`;
+  const panel = $('panelC');
+  el.innerHTML = `<b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)} · ${abiertas.length ? `${abiertas.length} abierta${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : 'sin abiertas'} <span style="color:#888">${panel.classList.contains('abierto') ? '▴' : '▾'}</span>`;
+  let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}<span style="margin-left:auto"><a href="/fondeo.html" target="_blank">detalle ↗</a></span></div>`;
   const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
@@ -1676,10 +1684,14 @@ function pintarCuentaC(c) {
     const ls = [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop`, 2], [a.meta, '#089981', `C${a.tt} meta`, 2]];
     for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
   }
+  if (cerr) html += `<div class="filaC tit">Cerradas hoy: ${cerr}</div>`;
+  panel.innerHTML = html;
   el.innerHTML = html; el.className = 'ver ' + (abiertas.length ? (usdAb >= 0 ? 'gana' : 'pierde') : '');
 }
 // X de cada fila: cierre manual de esa entrada (mismo endpoint que el botón de fondeo.html)
-$('cuentaC').addEventListener('click', async (ev) => {
+$('cuentaC').addEventListener('click', () => { const pn = $('panelC'); pn.classList.toggle('abierto'); guardar('hiroPanelC', pn.classList.contains('abierto')); cargarDecisiones(); });
+if (leer('hiroPanelC', true)) $('panelC').classList.add('abierto');
+$('panelC').addEventListener('click', async (ev) => {
   const b = ev.target.closest('.xC'); if (!b) return;
   b.disabled = true; b.textContent = '…';
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
