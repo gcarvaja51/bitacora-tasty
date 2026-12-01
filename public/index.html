@@ -17,6 +17,21 @@
 <script src="/puerta.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <link rel="stylesheet" href="/shared.css">
+<style>
+/* 30-nov (Guillermo): la columna BITÁCORA se recoge / extiende (más vista para las dos pantallas de Discord data) */
+.sb-toggle { float:right; margin-top:-2px; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:6px; cursor:pointer; font-size:12px; line-height:1; padding:4px 7px; }
+.sb-toggle:hover { color:var(--bright); }
+.sidebar { transition: width .2s; }
+@media (min-width:769px) {
+  body.sb-recogida .sidebar { width:52px; }
+  body.sb-recogida .logo-mark, body.sb-recogida .logo-account, body.sb-recogida .nav-section-label, body.sb-recogida .sidebar-footer { display:none; }
+  body.sb-recogida .sidebar-logo { padding:14px 6px; text-align:center; }
+  body.sb-recogida .sb-toggle { float:none; margin:0; }
+  body.sb-recogida .nav-item { font-size:0; justify-content:center; padding-left:0; padding-right:0; gap:0; }
+  body.sb-recogida .nav-item .icon { font-size:16px; width:auto; }
+}
+@media (max-width:768px) { .sb-toggle { display:none; } }
+</style>
   <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -33,6 +48,7 @@
 <!-- ════════ SIDEBAR ════════ -->
 <aside class="sidebar">
   <div class="sidebar-logo">
+    <button class="sb-toggle" id="sb-toggle" onclick="recogerSidebar()" title="Recoger / extender la columna">«</button>
     <div class="logo-mark">BITÁCORA<span>.</span></div>
     <div class="logo-account" id="sb-account">cargando...</div>
   </div>
@@ -7679,6 +7695,15 @@ if ('serviceWorker' in navigator) {
 }
 
 
+// 30-nov: recoger / extender la columna en escritorio (se recuerda); la hoja Discord data se reacomoda sola
+function recogerSidebar(forzar) {
+  const on = forzar != null ? forzar : !document.body.classList.contains('sb-recogida');
+  document.body.classList.toggle('sb-recogida', on);
+  const b = document.getElementById('sb-toggle'); if (b) { b.textContent = on ? '»' : '«'; b.title = on ? 'Extender la columna' : 'Recoger la columna'; }
+  document.querySelectorAll('.sidebar .nav-item').forEach((n) => { n.title = on ? n.textContent.trim() : ''; });
+  try { localStorage.setItem('sbRecogida', on ? '1' : '0'); } catch {}
+}
+document.addEventListener('DOMContentLoaded', () => { try { if (localStorage.getItem('sbRecogida') === '1') recogerSidebar(true); } catch {} });
 function toggleSidebar() {
   const sb = document.querySelector('.sidebar');
   if (sb) sb.classList.toggle('open');
