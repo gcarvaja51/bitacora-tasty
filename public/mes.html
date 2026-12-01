@@ -40,7 +40,7 @@
 <div id="grafico"></div>
 <div id="barra">
   <span class="ley"><i style="background:#facc15"></i>EMA10 · <i style="background:#38bdf8"></i>EMA20 (temporalidad del gráfico) · <i style="background:#fb923c"></i>EMA10 15m · <i style="background:#c084fc"></i>EMA20 15m</span>
-  <span class="dim">Fondo gris = horario de la bolsa de NY (9:30–4 pm): señales de <b>Discord data</b> (D15 / D5, calculadas sobre el SPX). Fuera de ese horario: señales de <b>precio y EMAs del MES</b>; las que toman las cuentas automáticas van marcadas <b>A15</b> (ATR 15m ≥ 12) y <b>B5</b> (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am); las grises no pasan el filtro. Clic sobre una señal para aprobarla en la cuenta C.</span>
+  <span class="dim">Línea violeta tenue = apertura de Asia (Tokio), Londres y NY · Fondo gris = horario de la bolsa de NY (9:30–4 pm): señales de <b>Discord data</b> (D15 / D5, calculadas sobre el SPX). Fuera de ese horario: señales de <b>precio y EMAs del MES</b>; las que toman las cuentas automáticas van marcadas <b>A15</b> (ATR 15m ≥ 12) y <b>B5</b> (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am); las grises no pasan el filtro. Clic sobre una señal para aprobarla en la cuenta C.</span>
   <span class="dim">Muros de Sigma corridos por la base: <b style="color:#22c55e">call</b> · <b style="color:#ef4444">put</b> · <b style="color:#eab308">flip</b> · <b style="color:#a78bfa">MVS</b></span>
 </div>
 <div id="panelC"></div>
@@ -57,6 +57,17 @@ let tf = leer('mesTf', 2), datos = null, fondeo = null, muros = null, fechaSel =
 // hora de NY "falsa en UTC" para que el eje muestre la hora de Nueva York
 const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const cacheNY = new Map();
+// 1-dic (Guillermo: "una marca sutil donde me diga el inicio de la bolsa de NY, la de Asia y la de Londres"): apertura de cada
+// bolsa en su propia zona horaria (los cambios de horario de verano se ajustan solos): Tokio 9:00, Londres 8:00, NY 9:30
+const BOLSAS = [['Asia', 'Asia/Tokyo', '09:00'], ['Londres', 'Europe/London', '08:00'], ['NY', 'America/New_York', '09:30']];
+const fmtZona = Object.fromEntries(BOLSAS.map(([, z]) => [z, new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false })]));
+// minuto de sesión (ms) en que abre cada bolsa, buscado sobre las velas de 1 min del día
+function aperturas() {
+  if (!datos || !datos.velas.length) return [];
+  const out = [];
+  for (const [nombre, zona, hora] of BOLSAS) { const v = datos.velas.find((x) => fmtZona[zona].format(new Date(x[0])).slice(0, 5) === hora); if (v) out.push({ nombre, ms: v[5] }); }
+  return out;
+}
 const tNY = (t) => { let v = cacheNY.get(t); if (v == null) { const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value])); v = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) / 1000; cacheNY.set(t, v); } return v; };
 
 const g = LightweightCharts.createChart($('grafico'), { layout: { background: { color: '#0e0e10' }, textColor: '#c8c8d0' }, grid: { vertLines: { color: '#1a1a1e' }, horzLines: { color: '#1a1a1e' } },
@@ -99,7 +110,9 @@ function pintar(ajustar) {
   const paso = (arr) => { const out = []; let j = -1; for (const x of v) { if (!vis(x)) continue; while (j + 1 < v15.length && v15[j + 1].t + 15 * 60000 <= x.t + tf * 60000) j++; if (j >= 0) out.push({ time: tNY(x.t), value: arr[j] }); } return out; };
   sF10.setData(paso(f10)); sF20.setData(paso(f20));
   // fondo del horario de NY
-  sNY.setData(v.filter(vis).map((x) => { const ms = x.k; return { time: tNY(x.t), value: 1, color: ms >= 930 && ms < 1320 ? 'rgba(120,120,140,0.10)' : 'rgba(0,0,0,0)' }; }));
+  // fondo del horario de NY y una línea vertical tenue en la vela donde abre cada bolsa
+  const ab = new Set(aperturas().map((a) => Math.floor(a.ms / tf) * tf));
+  sNY.setData(v.filter(vis).map((x) => { const ms = x.k; return { time: tNY(x.t), value: 1, color: ab.has(ms) ? 'rgba(167,139,250,0.35)' : ms >= 930 && ms < 1320 ? 'rgba(120,120,140,0.10)' : 'rgba(0,0,0,0)' }; }));
   marcas();
   nivelesYPosiciones();
   if (ajustar) g.timeScale().fitContent();
@@ -116,6 +129,10 @@ function marcas() {
     const color = d ? (d.decision === 'aprobar' ? '#22c55e' : '#6b7280') : (s.noche ? (pasa ? (compra ? '#5eead4' : '#fda4af') : '#4b5563') : (compra ? '#089981' : '#f23645'));
     ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: compra ? 'belowBar' : 'aboveBar', shape: compra ? 'arrowUp' : 'arrowDown', color,
       text: (s.noche ? (pasa ? (s.tt === 15 ? 'A' : 'B') : '') : 'D') + s.tt + (s.reentrada ? '+' + (s.orden - 1) : '') + (d ? (d.decision === 'aprobar' ? ' ✓' : ' ✕') : '') });
+  }
+  for (const a of aperturas()) {   // etiqueta discreta arriba de la vela de apertura
+    const k = Math.floor(a.ms / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); if (!v) continue;
+    ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: 'aboveBar', shape: 'square', size: 0, color: '#8b7fd4', text: a.nombre });
   }
   ms.sort((a, b) => a.time - b.time);
   sV.setMarkers(ms);
