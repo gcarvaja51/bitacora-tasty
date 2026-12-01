@@ -1659,7 +1659,7 @@ function pintarCuentaC(c) {
   if (!h || !esHoyVivo()) { el.className = ''; return; }
   const sg = (v) => `<b class="${v >= 0 ? 'v' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v))}</b>`;
   const sp = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} pts`;
-  const cerr = (h.trades || []).map((t) => `${t.lado === 'C' ? '▲' : '▼'}${t.tt} ${t.motivo} ${sp(t.pts)}`).join(' · ');
+  const cerr = (h.trades || []).map((t) => `${t.lado === 'C' ? '▲' : '▼'}${t.tt} ${t.motivo === 'cierre manual' ? '<b style="color:#f5a623">✋ manual</b>' : t.motivo} ${sp(t.pts)}`).join(' · ');
   let txt, tono;
   const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
   if (abiertas.length) {

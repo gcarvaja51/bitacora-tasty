@@ -44,6 +44,8 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const usd = (x) => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+// 1-dic (Guillermo: "marca en alguna parte que es un cierre manual")
+const motivoTxt = (m) => m === 'cierre manual' ? '<b style="color:#f5a623">✋ cierre manual</b>' : m;
 const sg = (x) => `<span class="${x > 0 ? 'pos' : x < 0 ? 'neg' : 'dim'}">${x > 0 ? '+' : ''}${usd(x)}</span>`;
 let modo = 'vivo', datos = null, abiertos = {};
 $('t-vivo').onclick = () => { modo = 'vivo'; $('t-vivo').classList.add('on'); $('t-sim').classList.remove('on'); cargar(); };
@@ -79,7 +81,7 @@ function tarjeta(c, cfg) {
     const h = c.hoy;
     html += `<div class="hoy"><b>Hoy</b> ${h.tt ? `· tendencia en ${h.tt}m${h.r30 != null ? ` (rango 9:30–10:00 = ${h.r30} pts)` : ''}` : c.modo === 'sombra' ? '· se elige la temporalidad a las 10:00' : ''} · P&amp;L ${sg(h.pnl)}`;
     for (const a of (h.abiertas || (h.abierta ? [h.abierta] : []))) { html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${a.entrada} · stop ${a.stop} · meta ${a.meta} · ahora ${a.actual} (${sg(a.usd)})${c.modo === 'validada' && !a.manual ? ` <button class="bCerrar" data-f="${h.fecha}" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}">✕ Cerrar</button>` : a.manual ? ' <span class="dim">(cerrándose…)</span>' : ''}`; }
-    for (const t of h.trades) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.entrada} → ${t.horaSalida} ${t.salida} · ${t.motivo} · ${sg(t.usd)}`;
+    for (const t of h.trades) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.entrada} → ${t.horaSalida} ${t.salida} · ${motivoTxt(t.motivo)} · ${sg(t.usd)}`;
     for (const t of h.saltadas) html += `<br><span class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.precio} no se tomó: ${t.motivo}</span>`;
     if (!(h.abiertas || []).length && !h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
     html += '</div>';
@@ -89,7 +91,7 @@ function tarjeta(c, cfg) {
     const k = c.id + d.fecha;
     html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${d.tt ? d.tt + 'm' : '—'}</td><td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
     if (abiertos[k]) {
-      for (const t of d.trades) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''} ${t.contratos} MES en ${t.entrada} → ${t.horaSalida} en ${t.salida} · ${t.motivo} · ${t.pts > 0 ? '+' : ''}${t.pts} pts · ${sg(t.usd)}</td></tr>`;
+      for (const t of d.trades) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''} ${t.contratos} MES en ${t.entrada} → ${t.horaSalida} en ${t.salida} · ${motivoTxt(t.motivo)} · ${t.pts > 0 ? '+' : ''}${t.pts} pts · ${sg(t.usd)}</td></tr>`;
       for (const t of d.saltadas) html += `<tr class="det"><td colspan="5" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.precio} no se tomó: ${t.motivo}</td></tr>`;
       if (!d.trades.length && !d.saltadas.length) html += `<tr class="det"><td colspan="5" class="dim">Sin señales ese día.</td></tr>`;
     }
