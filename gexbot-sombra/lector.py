@@ -42,7 +42,7 @@ def _prep_claro(im, escala=3):
 def ocr(im, psm=6):
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
         im.save(f.name)
-        r = subprocess.run([TESS, f.name, "-", "--psm", str(psm)], capture_output=True, timeout=30, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run([TESS, f.name, "-", "--psm", str(psm)], capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
     Path(f.name).unlink(missing_ok=True)
     return r.stdout
 
@@ -235,7 +235,7 @@ def _eje_precios(im, flip=None):
     esc = 3
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
         _prep(franja, esc).save(f.name)
-        r = subprocess.run([TESS, f.name, "-", "--psm", "6", "tsv"], capture_output=True, timeout=30, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run([TESS, f.name, "-", "--psm", "6", "tsv"], capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
     Path(f.name).unlink(missing_ok=True)
     ys = []
     for linea in r.stdout.splitlines()[1:]:
@@ -444,13 +444,13 @@ def histograma_state(im, acel=None):
     W, H = im.size
     px = im.load()
     eje = _eje_precios(im)
-    if not eje or not acel:
+    if not eje:   # 2-dic: sin acelerador (fila cortada en la transmisión) igual se dibuja con el ancla del eje
         return {"barras": []}
     a = eje[0]
     y_ini, y_fin = int(70 * H / 716), int(690 * H / 716)   # 30-nov: desde 70 (antes 80): la barra de arriba quedaba afuera
     viol_caja = [y for y in range(y_ini, y_fin) for x in range(int(68 * W / 1280), int(135 * W / 1280))
                  if px[x, y][0] > 110 and px[x, y][1] < 100 and px[x, y][2] > 130]
-    if len(viol_caja) >= 20:
+    if len(viol_caja) >= 20 and acel:
         yv = sorted(viol_caja)[len(viol_caja) // 2]
         b = acel - a * yv
     else:
@@ -594,7 +594,7 @@ def gexbot_state(ruta):
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
             _prep(_rel(im, 1140, 437, 1272, 478), 4).save(f.name)
             r = subprocess.run([TESS, f.name, "-", "--psm", "6", "-c", "tessedit_char_whitelist=0123456789."],
-                               capture_output=True, timeout=30, text=True, encoding="utf-8", errors="replace")
+                               capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
         Path(f.name).unlink(missing_ok=True)
         vals = [_num(x) for x in re.findall(r"\d{4}\.\d+", r.stdout)]
         if len(vals) >= 2 and all(1000 < v < 20000 for v in vals[:2]):
@@ -614,7 +614,11 @@ def gexbot_state(ruta):
     # panel derecho entero por texto y, si da valores sanos, manda esa lectura.
     try:
         W, H = im.size
-        tp = ocr(_prep(im.crop((int(W * .82), int(H * .45), W, int(H * .80))))).lower()
+        # 2-dic: el panel bajó (la fila "major long gamma" quedó en el 83 % de la altura y la de short gamma cortada por el
+        # borde de la transmisión): se lee hasta el 88 % y, si no aparece long gamma, hasta el 95 %
+        tp = ocr(_prep(im.crop((int(W * .82), int(H * .45), W, int(H * .88))))).lower()
+        if not re.search(r"long\s*gamma\s*\d{4}\.\d+", tp):
+            tp = ocr(_prep(im.crop((int(W * .82), int(H * .45), W, int(H * .95))))).lower()
         sp = re.search(r"spot\s*(\d{4}\.\d+)", tp)
         lg = re.search(r"long\s*gamma\s*(\d{4}\.\d+)", tp.replace("major", "major "))
         sg = re.search(r"short\s*gamma\s*(\d{4}\.\d+)", tp)
@@ -625,10 +629,31 @@ def gexbot_state(ruta):
             for k_, v_ in (("freno_gamma", lg_), ("acelerador_gamma", sg_)):
                 if v_ and abs(v_ - sp_) < 600 and (not d.get(k_) or abs(d[k_] - sp_) >= 600):
                     d[k_] = v_
-            if (not d.get("barras")) and d.get("acelerador_gamma"):
+            if not d.get("barras"):
                 d.update(histograma_state(im, d.get("acelerador_gamma")))
     except Exception:
         pass
+    # 2-dic: la fila "major short gamma" quedó cortada por el borde de la transmisión; el acelerador se lee del recuadro
+    # violeta del eje de precios (cuando está dentro del gráfico)
+    if not d.get("acelerador_gamma"):
+        try:
+            W, H = im.size
+            px = im.load()
+            ys = [y for y in range(int(70 * H / 716), int(690 * H / 716)) for x in range(int(68 * W / 1280), int(135 * W / 1280))
+                  if px[x, y][0] > 110 and px[x, y][1] < 100 and px[x, y][2] > 130]
+            if len(ys) >= 20:
+                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
+                    _prep(im.crop((int(60 * W / 1280), min(ys) - 2, int(140 * W / 1280), max(ys) + 2)), 4).save(f.name)
+                    r = subprocess.run([TESS, f.name, "-", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789."],
+                                       capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
+                Path(f.name).unlink(missing_ok=True)
+                m = re.search(r"\d{4}\.\d+", r.stdout)
+                v = _num(m.group(0)) if m else None
+                if v and d.get("spot") and abs(v - d["spot"]) < 600:
+                    d["acelerador_gamma"] = v
+                    d.update(histograma_state(im, v))
+        except Exception:
+            pass
     return d
 
 
@@ -708,7 +733,7 @@ def _eje_hiro(im):
     g = c.convert("L").point(lambda v: 0 if v > 120 else 255).resize((c.width * 3, c.height * 3), Image.LANCZOS)
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
         g.save(f.name)
-        r = subprocess.run([TESS, f.name, "-", "--psm", "6", "tsv"], capture_output=True, timeout=30, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run([TESS, f.name, "-", "--psm", "6", "tsv"], capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
     Path(f.name).unlink(missing_ok=True)
     pts = []
     for l in r.stdout.splitlines()[1:]:
@@ -811,7 +836,7 @@ def _hiro_caja(im, azul):
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
             g.save(f.name)
             r = subprocess.run([TESS, f.name, "-", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789.-BMK"],
-                               capture_output=True, timeout=30, text=True, encoding="utf-8", errors="replace")
+                               capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
         Path(f.name).unlink(missing_ok=True)
         t = r.stdout.strip()
         if os.environ.get("DEBUG_HIRO"): print("variante", esc, umbral, repr(t))
@@ -916,7 +941,7 @@ def sonar_curva(im):
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
         g.save(f.name)
         r = subprocess.run([TESS, f.name, "-", "--psm", "6", "tsv", "-c", "tessedit_char_whitelist=0123456789"],
-                           capture_output=True, timeout=30, text=True, encoding="utf-8", errors="replace")
+                           capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
     Path(f.name).unlink(missing_ok=True)
     pts = []
     for l in r.stdout.splitlines()[1:]:
@@ -1271,7 +1296,7 @@ def _ocr_celda(im, caja, lista=None, psm=7, esc=4, umbral=None, canal_max=False)
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
         g.save(f.name)
         cmd = [TESS, f.name, "-", "--psm", str(psm)] + (["-c", "tessedit_char_whitelist=" + lista] if lista else [])
-        r = subprocess.run(cmd, capture_output=True, timeout=30, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run(cmd, capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
     Path(f.name).unlink(missing_ok=True)
     return r.stdout.strip()
 
@@ -1398,7 +1423,7 @@ def hiro_curva(im, calls_bn, puts_bn):
     g = c.convert("L").point(lambda v: 0 if v > 110 else 255).resize((c.width * 3, c.height * 3))
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
         g.save(f.name)
-        r = subprocess.run([TESS, f.name, "-", "--psm", "6", "tsv"], capture_output=True, timeout=30, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run([TESS, f.name, "-", "--psm", "6", "tsv"], capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
     Path(f.name).unlink(missing_ok=True)
     pts = []
     for l in r.stdout.splitlines()[1:]:
