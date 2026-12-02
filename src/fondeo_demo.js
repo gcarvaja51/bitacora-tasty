@@ -373,6 +373,17 @@ class FondeoDemo {
     return u ? { precio: r2(u.c), fuente: 'SPX' } : { precio: null, fuente: null };
   }
   // base = MES − SPX en el último minuto que tienen los dos (para dibujar las posiciones del MES sobre el gráfico del SPX)
+  // 1-dic: de noche el SPX no cotiza y no hay base en vivo: se usa la última medida (la del cierre), guardada en el estado
+  baseConFuente() {
+    const b = this.base();
+    if (b != null) {
+      const u = this.estado.ultimaBase;
+      if (!u || Math.abs(u.valor - b) >= 0.25 || u.fecha !== this.cal.fechaET()) { this.estado.ultimaBase = { valor: b, fecha: this.cal.fechaET(), cuando: new Date().toISOString() }; if (!u || u.fecha !== this.cal.fechaET()) this.guardar(); }
+      return { base: b, fuente: 'vivo' };
+    }
+    const u = this.estado.ultimaBase;
+    return u ? { base: u.valor, fuente: 'cierre', fecha: u.fecha } : { base: null, fuente: null };
+  }
   base() {
     const hoy = this.cal.fechaET(), v = this.hiro.serie(hoy).velas.filter((x) => String(x.hora).slice(0, 5) < '16:00'), m = this.velasMes(hoy);   // después de las 4 pm el SPX queda quieto y el MES no
     if (!v.length || !m.length) return null;
@@ -402,6 +413,7 @@ class FondeoDemo {
         }
       }
       if (cambio) this.guardar();
+      try { this.baseConFuente(); } catch { /* sin base no pasa nada */ }
       // día en curso (en vivo)
       this.vivo = {};
       // 1-dic: el día en curso empieza a las 6 pm de la víspera (MFFU); de noche solo hay MES y las entradas que apruebe Guillermo

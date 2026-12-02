@@ -16,7 +16,7 @@ const WebSocket = require('ws');
 const cal = require('./calendario_nyse');
 
 const MESES = [[3, 'H'], [6, 'M'], [9, 'U'], [12, 'Z']];
-const CAMPOS = ['eventType', 'eventSymbol', 'time', 'open', 'high', 'low', 'close'];
+const CAMPOS = ['eventType', 'eventSymbol', 'time', 'open', 'high', 'low', 'close', 'volume'];   // 1-dic: + volumen (VWAP y perfil)
 const num = (x) => { const n = +x; return Number.isFinite(n) && n > 0 ? n : null; };
 const sumarDias = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const hm = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
@@ -107,7 +107,7 @@ class Mes {
           send({ type: 'FEED_SETUP', channel: 9, acceptAggregationPeriod: 1, acceptDataFormat: 'COMPACT', acceptEventFields: { Candle: CAMPOS } });
           send({ type: 'FEED_SUBSCRIPTION', channel: 9, reset: true, add: subs.map((s) => {
             const m = this.mapa(s), ult = m.size ? Math.max(...m.keys()) : 0;
-            return { type: 'Candle', symbol: s + '{=1m}', fromTime: Math.max(ult - 3600000, Date.now() - 7 * 86400000) };
+            return { type: 'Candle', symbol: s + '{=1m}', fromTime: ult ? Math.max(Date.now() - 2 * 86400000, Math.min(ult - 3600000, Date.now() - 2 * 86400000)) : Date.now() - 7 * 86400000 };   // al reconectar se piden 2 días: completa huecos y el volumen
           }) });
         } else if (d.type === 'FEED_DATA') {
           for (let i = 0; i < d.data.length; i += 2) {
@@ -117,7 +117,7 @@ class Mes {
               const sim = String(v[j + 1]).replace(/\{.*\}$/, ''), t = +v[j + 2], o = num(v[j + 3]), c = num(v[j + 6]);
               if (!t || !o || !c) continue;
               const h = num(v[j + 4]) ?? Math.max(o, c), l = num(v[j + 5]) ?? Math.min(o, c);
-              const m = this.mapa(sim); m.set(t, [t, o, h, l, c]); m._cambio = true; this.ultimaVela = Date.now();
+              const vol = Number(v[j + 7]); const m = this.mapa(sim); m.set(t, [t, o, h, l, c, Number.isFinite(vol) && vol > 0 ? vol : 0]); m._cambio = true; this.ultimaVela = Date.now();
             }
           }
         }
@@ -135,11 +135,11 @@ class Mes {
     let nuevas = 0;
     for (const v of velas.slice(-400)) {
       if (!Array.isArray(v) || v.length < 5) continue;
-      const [t, o, h, l, c] = v.map(Number);
+      const [t, o, h, l, c, vol = 0] = v.map(Number);
       if (!(t > 1.7e12) || t > Date.now() + 120000 || ![o, h, l, c].every((x) => x > 0) || h < l) continue;
       if (ref && Math.abs(c / ref - 1) > 0.05) continue;
       if (!m.has(t)) nuevas++;
-      m.set(t, [t, o, h, l, c]); m._cambio = true;
+      m.set(t, [t, o, h, l, c, vol > 0 ? vol : 0]); m._cambio = true;
     }
     if (nuevas || velas.length) { this.ultimaVela = Date.now(); this.diag.respaldo = { ultimo: new Date().toISOString(), nuevas, recibidas: velas.length }; }
     const u = m.size ? Math.max(...m.keys()) : null;
@@ -148,10 +148,10 @@ class Mes {
   // velas de 1 min de un día de sesión (contrato de ese día), con su minuto de sesión y la hora real de NY
   sesion(dia, sim = contratoDe(dia).simbolo) {
     const out = [], t0 = Date.parse(dia + 'T00:00:00Z') - 3 * 3600000, t1 = Date.parse(dia + 'T23:00:00Z');   // 6 pm ET de la víspera → 5 pm ET
-    for (const [t, o, h, l, c] of this.mapa(sim).values()) {
+    for (const [t, o, h, l, c, vol = 0] of this.mapa(sim).values()) {
       if (t < t0 || t > t1) continue;
       let s = this.ses.get(t); if (s === undefined) { s = sesionDe(t); this.ses.set(t, s); }
-      if (s && s.dia === dia) out.push({ t, dia, ms: s.ms, hora: hm(realDeMs(s.ms)), o, h, l, c });
+      if (s && s.dia === dia) out.push({ t, dia, ms: s.ms, hora: hm(realDeMs(s.ms)), o, h, l, c, vol });
     }
     return out.sort((a, b) => a.t - b.t);
   }

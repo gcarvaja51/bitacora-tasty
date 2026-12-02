@@ -17351,8 +17351,9 @@ app.get('/api/mes', async (req, res) => {
         dia.push({ tt: TT, lado: x.lado, fin: x.fin, ms, hm: x.hm, c: precioEn(ms) ?? null, cSpx: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: false });
       }
     }
-    res.json({ ok: true, fecha, sesionEnCurso: ses, contrato, estado: mes.estado(), base: fondeoDemo.base(),
-      velas: velas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms]), previas: previas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms]), senales: [...noche, ...dia].sort((a, b) => a.ms - b.ms) });
+    const bf = fondeoDemo.baseConFuente();
+    res.json({ ok: true, fecha, sesionEnCurso: ses, contrato, estado: mes.estado(), base: bf.base, baseFuente: bf.fuente,
+      velas: velas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), previas: previas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), senales: [...noche, ...dia].sort((a, b) => a.ms - b.ms) });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // 1-dic: temporalidades largas del gráfico MES 24h (30m, 1h, 4h del contrato vigente; 1D, 1W, 1M del continuo). Solo lectura.

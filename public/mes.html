@@ -43,7 +43,8 @@
   <span class="ley"><i style="background:#facc15"></i>EMA10 · <i style="background:#38bdf8"></i>EMA20 (temporalidad del gráfico; relleno gris entre las dos) · <i style="background:#fb923c"></i>EMA10 15m · <i style="background:#c084fc"></i>EMA20 15m</span>
   <span class="dim">Línea violeta tenue = apertura de Asia (Tokio), Londres y NY · Fondo gris = horario de la bolsa de NY (9:30–4 pm): señales de <b>Discord data</b> (D15 / D5, calculadas sobre el SPX). Fuera de ese horario: señales de <b>precio y EMAs del MES</b>; las que toman las cuentas automáticas van marcadas <b>A15</b> (ATR 15m ≥ 12) y <b>B5</b> (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am); las grises no pasan el filtro. Clic sobre una señal para aprobarla en la cuenta C.</span>
   <span class="dim">Las líneas <b>⇕</b> de stop y take profit de la cuenta C se pueden <b>arrastrar</b> con el mouse; también se ajustan en el panel de abajo.</span>
-  <span class="dim">Muros de Sigma corridos por la base: <b style="color:#22c55e">call</b> · <b style="color:#ef4444">put</b> · <b style="color:#eab308">flip</b> · <b style="color:#a78bfa">MVS</b></span>
+  <span class="dim"><b style="color:#f472b6">VWAP</b> de la sesión (desde las 6 pm) · <b style="color:#fbbf24">POC</b> y zona de valor (VAH/VAL, 70 % del volumen) de la sesión · <b style="color:#b45309">POC ayer</b></span>
+  <span class="dim">Muros de Sigma corridos por la base (de noche, con la base del cierre): <b style="color:#22c55e">call</b> · <b style="color:#ef4444">put</b> · <b style="color:#eab308">flip</b> · <b style="color:#a78bfa">MVS</b></span>
 </div>
 <div id="panelC"></div>
 <div id="dec"></div>
@@ -79,6 +80,7 @@ g.priceScale('ny').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: 
 const sV = g.addCandlestickSeries({ upColor: '#089981', downColor: '#f23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#f23645' });
 const linea = (color, w = 1, st = 0) => g.addLineSeries({ color, lineWidth: w, lineStyle: st, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 const sE10 = linea('#facc15'), sE20 = linea('#38bdf8'), sF10 = linea('#fb923c', 1, 2), sF20 = linea('#c084fc', 1, 2);
+const sVwap = linea('#f472b6', 2, 0);   // 1-dic: VWAP de cada sesión de MFFU (desde las 6 pm)
 let lineasPrecio = [], arrastrables = [], arrastre = null;
 // 1-dic (Guillermo: "entre la EMA 10 y la EMA 20 deja un difuminado, similar a como lo usamos en TradingView y en Hiro data"):
 // relleno gris semitransparente entre las dos medias (el mismo de la capa SMA by KGS de Discord data), en un lienzo encima del gráfico
@@ -129,7 +131,7 @@ async function pintarLargo(ajustar) {
   sE10.setData(v.map((x, i) => ({ time: tiempo(x.t), value: e10[i] })));
   sE20.setData(v.map((x, i) => ({ time: tiempo(x.t), value: e20[i] })));
   rellenoDatos = v.map((x, i) => ({ time: tiempo(x.t), a: e10[i], b: e20[i] })); dibujarRelleno(true);
-  sF10.setData([]); sF20.setData([]); sNY.setData([]); sV.setMarkers([]);
+  sF10.setData([]); sF20.setData([]); sNY.setData([]); sV.setMarkers([]); sVwap.setData([]);
   g.applyOptions({ timeScale: { timeVisible: !diaria } });
   nivelesYPosiciones();
   $('estado').textContent = `${r.continuo ? 'MES continuo' : r.simbolo.replace(':XCME', '').replace('/', '')} · ${v.length} velas de ${tf} · las señales y el panel para aprobar están en 1m–15m`;
@@ -168,6 +170,10 @@ function pintar(ajustar) {
   // EMA de 15m en escalones: cada vela del gráfico toma la de la última vela de 15m CERRADA
   const paso = (arr) => { const out = []; let j = -1; for (const x of v) { if (!vis(x)) continue; while (j + 1 < v15.length && v15[j + 1].t + 15 * 60000 <= x.t + tf * 60000) j++; if (j >= 0) out.push({ time: tNY(x.t), value: arr[j] }); } return out; };
   sF10.setData(paso(f10)); sF20.setData(paso(f20));
+  // VWAP por sesión (se reinicia a las 6 pm): Σ(precio típico × volumen) / Σ volumen, sobre las velas de 1 min
+  const vw = new Map(); let sesAnt = null, pv = 0, vv = 0;
+  for (const [t, , h, l, c, ms, vol] of todas) { const ses = t - ms * 60000; if (sesAnt == null || Math.abs(ses - sesAnt) > 3600000) { pv = 0; vv = 0; sesAnt = ses; } if (vol > 0) { pv += ((h + l + c) / 3) * vol; vv += vol; } if (vv > 0) vw.set(Math.floor(ms / tf) * tf + '|' + Math.round(ses / 3600000), pv / vv); }
+  sVwap.setData(v.map((x) => { const val = vw.get(x.k + '|' + Math.round(x.dia / 3600000)); return val != null ? { time: tNY(x.t), value: val } : null; }).filter(Boolean));
   // fondo del horario de NY
   // fondo del horario de NY y una línea vertical tenue en la vela donde abre cada bolsa
   const ab = new Set(aperturas().map((a) => Math.floor(a.ms / tf) * tf));
@@ -197,15 +203,38 @@ function marcas() {
   ms.sort((a, b) => a.time - b.time);
   sV.setMarkers(ms);
 }
+// 1-dic: perfil de volumen de una sesión (velas de 1 min): el volumen de cada vela se reparte parejo entre su mínimo y su máximo,
+// en escalones de 1 punto. POC = el precio con más volumen; zona de valor = el 70 % del volumen alrededor del POC.
+function perfil(velas) {
+  const cubos = new Map(); let total = 0;
+  for (const x of velas) { const [, , h, l, , , vol] = x; if (!(vol > 0)) continue; const a = Math.floor(l), b = Math.floor(h), n = b - a + 1; for (let p = a; p <= b; p++) cubos.set(p, (cubos.get(p) || 0) + vol / n); total += vol; }
+  if (!total) return null;
+  const precios = [...cubos.keys()].sort((x, y) => x - y);
+  let poc = precios[0]; for (const p of precios) if (cubos.get(p) > cubos.get(poc)) poc = p;
+  let lo = precios.indexOf(poc), hi = lo, acum = cubos.get(poc);
+  while (acum < 0.7 * total && (lo > 0 || hi < precios.length - 1)) {
+    const abajo = lo > 0 ? cubos.get(precios[lo - 1]) : -1, arriba = hi < precios.length - 1 ? cubos.get(precios[hi + 1]) : -1;
+    if (arriba >= abajo) { hi++; acum += arriba; } else { lo--; acum += abajo; }
+  }
+  return { poc: poc + 0.5, vah: precios[hi] + 1, val: precios[lo] };
+}
 function nivelesYPosiciones() {
   if (arrastre) return;   // no se redibuja mientras se arrastra una línea
   for (const l of lineasPrecio) { try { sV.removePriceLine(l); } catch {} }
   lineasPrecio = []; arrastrables = [];
   const enCurso = datos && datos.sesionEnCurso && datos.fecha === datos.sesionEnCurso.dia;
-  const base = datos.base;
+  const base = datos.base, deCierre = datos.baseFuente === 'cierre';
   if (enCurso && muros && muros.ok && base != null) {
     for (const [p, color, t] of [[muros.callWall, '#22c55e', 'call'], [muros.putWall, '#ef4444', 'put'], [muros.gammaFlip, '#eab308', 'flip'], [muros.mvs, '#a78bfa', 'MVS']])
-      if (p) lineasPrecio.push(sV.createPriceLine({ price: p + base, color, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `${t} ${p}` }));
+      if (p) lineasPrecio.push(sV.createPriceLine({ price: p + base, color, lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `${t} ${p}${deCierre ? ' (cierre)' : ''}` }));
+  }
+  // POC y zona de valor: de la sesión mostrada y de la anterior (solo en las vistas de 1m–15m)
+  if (corta()) {
+    const pf = perfil(datos.velas);
+    if (pf) for (const [p, color, t, w, st] of [[pf.poc, '#fbbf24', 'POC', 2, 0], [pf.vah, '#a3a3a3', 'VAH', 1, 2], [pf.val, '#a3a3a3', 'VAL', 1, 2]]) lineasPrecio.push(sV.createPriceLine({ price: p, color, lineWidth: w, lineStyle: st, axisLabelVisible: true, title: t }));
+    const ses = new Map(); for (const x of datos.previas) { const k = Math.round((x[0] - x[5] * 60000) / 3600000); if (!ses.has(k)) ses.set(k, []); ses.get(k).push(x); }
+    const ult = [...ses.keys()].sort((a, b) => a - b).pop(), pa = ult != null ? perfil(ses.get(ult)) : null;
+    if (pa) lineasPrecio.push(sV.createPriceLine({ price: pa.poc, color: '#b45309', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: 'POC ayer' }));
   }
   const c = fondeo && fondeo.cuentas && fondeo.cuentas.find((x) => x.id === 'C'), h = c && c.hoy;
   const abiertas = enCurso && h ? (h.abiertas || []) : [];
@@ -215,6 +244,7 @@ function nivelesYPosiciones() {
     const ls = sV.createPriceLine({ price: +a.stop, color: '#f23645', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `⇕ C${a.tt} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}` });
     lineasPrecio.push(ls); arrastrables.push({ linea: ls, a, campo: 'stop' });
     if (a.meta != null) { const lt = sV.createPriceLine({ price: +a.meta, color: '#22c55e', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `⇕ C${a.tt} take profit` }); lineasPrecio.push(lt); arrastrables.push({ linea: lt, a, campo: 'meta' }); }
+    else { const lt = sV.createPriceLine({ price: +a.entrada + (a.lado === 'C' ? 40 : -40), color: 'rgba(34,197,94,0.45)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: `⇕ C${a.tt} take profit: arrástrala para ponerlo` }); lineasPrecio.push(lt); arrastrables.push({ linea: lt, a, campo: 'meta' }); }   // sin TP: línea tenue para arrastrar
     if (!a.parcialHecho && a.mitad != null) lineasPrecio.push(sV.createPriceLine({ price: +a.mitad, color: '#089981', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `C${a.tt} mitad` }));
   }
   // panel de la cuenta C
@@ -320,7 +350,7 @@ async function cargar(ajustar) {
   datos = j;
   if (!fechaSel) $('fecha').value = j.fecha;
   $('contrato').textContent = `${j.contrato.nombre} · vence ${j.contrato.vencimiento} · cambio ${j.contrato.roll}`;
-  $('base').textContent = j.base != null ? `base MES−SPX ${j.base > 0 ? '+' : ''}${j.base}` : 'base — (sin SPX ahora)';
+  $('base').textContent = j.base != null ? `base MES−SPX ${j.base > 0 ? '+' : ''}${j.base}${j.baseFuente === 'cierre' ? ' (del cierre)' : ''}` : 'base — (sin SPX ahora)';
   const u = j.velas[j.velas.length - 1];
   if (corta()) $('estado').textContent = `${j.estado && j.estado.conectado ? '● en vivo' : '○ sin conexión'} · ${j.velas.length} velas · última ${u ? hmDe((u[5] + 1080) % 1440) + ' ' + f2(u[4]) : '—'} · ${j.senales.length} señales`;
   pintar(ajustar || primera);
