@@ -232,7 +232,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     avanzar(s.fin);
     if (res.quemada) break;
     // 1-dic (Guillermo: "la entrada se demoró mucho"): en C la hora es la del CLIC; la simulación vigila desde el minuto siguiente
-    const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), tt: s.tt || tt };
+    const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     if (pos.length && !multiples) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
@@ -473,8 +473,9 @@ class FondeoDemo {
     if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de la sesión en curso' };
     if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
     if (decision === 'excluir') return this.excluir({ fecha, tt, lado, fin, nota });
+    if (decision === 'manual') return this.entradaManual({ fecha, lado, contratos, nota });
     if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta, mitad: arguments[0].mitad });
-    if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };
+    if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };   // tt 0 = manual: solo por decision 'manual'
     const { precio, fuente } = this.ultimoPrecio(hoy), at = ahora;
     const pasaron = msDeReal(at) - msDeReal(+fin);
     if (decision === 'aprobar' && pasaron > VENCE_MIN) return { ok: false, error: `pasaron ${pasaron} min desde la señal (vence a los ${VENCE_MIN})` };
@@ -498,6 +499,24 @@ class FondeoDemo {
     const { precio, fuente } = this.ultimoPrecio(hoy);
     if (precio == null) return { ok: false, error: 'sin precio' };
     d.cierre = { at, precio, fuente, cuando: new Date().toISOString() };
+    this.guardar(); this.tick();
+    return { ok: true, decision: d };
+  }
+  // 1-dic (Guillermo: "posibilidad de que yo genere una entrada sin esperar la señal"): entrada MANUAL de la cuenta C, al precio del
+  // MES de este momento, con las mismas reglas (stop que sigue al precio, mitad a +20, runner, plano 3:55). tt 0 = sin señal.
+  entradaManual({ fecha, lado, contratos, nota }) {
+    const hoy = this.sesionAhora().dia, at = this.cal.minutosET();
+    if (fecha !== hoy) return { ok: false, error: 'solo en la sesión en curso' };
+    if (!['C', 'V'].includes(lado)) return { ok: false, error: 'lado inválido' };
+    if (msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
+    if (!this.cal.esDiaDeMercado(new Date(hoy + 'T17:00:00Z'))) return { ok: false, error: 'no hay sesión hoy' };
+    const ctr = Math.round(+contratos);
+    if (!(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
+    const { precio, fuente } = this.ultimoPrecio(hoy);
+    if (precio == null) return { ok: false, error: 'sin precio en este momento' };
+    if (this.estado.decisiones.some((x) => x.fecha === fecha && x.tt === 0 && x.lado === lado && x.fin === at)) return { ok: false, error: 'ya hay una entrada manual de ese lado en este minuto' };
+    const d = { fecha, tt: 0, lado, fin: at, decision: 'aprobar', manualEntrada: true, contratos: ctr, nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: precio, cuando: new Date().toISOString() };
+    this.estado.decisiones.push(d);
     this.guardar(); this.tick();
     return { ok: true, decision: d };
   }

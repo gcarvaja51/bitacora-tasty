@@ -449,7 +449,7 @@ $('bReset').onclick = () => { est = copia(DEFECTO); guardar('hiroCapas', est); a
 // 1-dic (Guillermo: "en alguna parte pongamos cuánto le falta a la vela para cerrarse"): contador como el de TradingView, debajo
 // de la etiqueta del último precio, para la temporalidad que se está viendo
 function faltaVela(tfMin, origen, minActual, seg) { const k = origen + Math.floor((minActual - origen) / tfMin) * tfMin; return (k + tfMin - minActual) * 60 - seg; }
-function textoFalta(s) { if (s >= 3600) return Math.floor(s / 3600) + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function textoFalta(s) { if (s >= 3600) return Math.floor(s / 3600) + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }   // 01:29, como TradingView
 const ahoraNY = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date()).map((x) => [x.type, x.value])); return { fecha: p.year + '-' + p.month + '-' + p.day, min: (+p.hour % 24) * 60 + +p.minute, seg: +p.second }; };
 setInterval(() => {
   const el = $('cuentaVela'), n = ahoraNY();
@@ -1829,13 +1829,13 @@ function pintarCuentaC(c) {
   const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
-    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
+    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt || 'manual'}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
       + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="beC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" data-p="${a.entrada}" title="Llevar el stop al precio de entrada">stop a empate</button><button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
     // 1-dic (Guillermo): stop, take profit y mitad se ARRASTRAN con el mouse (↕); sin take profit, una línea tenue a 40 pts para ponerlo
-    const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt} entrada`, 0, 1, null],
-      [a.stop - baseMes, '#f23645', `↕ C${a.tt} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}`, 2, 2, 'stop'],
-      a.meta != null ? [a.meta - baseMes, '#22c55e', `↕ C${a.tt} take profit`, 2, 2, 'meta'] : [a.entrada + (a.lado === 'C' ? 40 : -40) - baseMes, 'rgba(34,197,94,0.45)', `↕ C${a.tt} take profit: arrástrala para ponerlo`, 2, 1, 'meta'],
-      ...(!a.parcialHecho && a.mitad != null ? [[a.mitad - baseMes, '#089981', `↕ C${a.tt} mitad`, 1, 2, 'mitad']] : [])];
+    const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt || 'M'} entrada`, 0, 1, null],
+      [a.stop - baseMes, '#f23645', `↕ C${a.tt || 'M'} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}`, 2, 2, 'stop'],
+      a.meta != null ? [a.meta - baseMes, '#22c55e', `↕ C${a.tt || 'M'} take profit`, 2, 2, 'meta'] : [a.entrada + (a.lado === 'C' ? 40 : -40) - baseMes, 'rgba(34,197,94,0.45)', `↕ C${a.tt || 'M'} take profit: arrástrala para ponerlo`, 2, 1, 'meta'],
+      ...(!a.parcialHecho && a.mitad != null ? [[a.mitad - baseMes, '#089981', `↕ C${a.tt || 'M'} mitad`, 1, 2, 'mitad']] : [])];
     for (const sr of series) for (const [p, color, title, st, w, campo] of ls) {
       const l = sr.createPriceLine({ price: +p, color, lineWidth: w, lineStyle: st, axisLabelVisible: true, title });
       lineasC.push([sr, l]);
@@ -1843,7 +1843,9 @@ function pintarCuentaC(c) {
     }
   }
   if (cerr) html += `<div class="filaC tit">Cerradas hoy: ${cerr}</div>`;
-  panel.innerHTML = html;
+  // 1-dic: entrada manual (sin esperar la señal), con confirmación
+  html += `<div class="filaC" id="manualC"><span style="opacity:.75">Entrada manual:</span> <input id="mCtr" type="number" min="1" max="30" value="${leer('hiroCtrC', 2)}" style="width:48px"> MES <button class="mC" data-l="C" style="color:#22c55e">▲ Comprar ahora</button><button class="mC" data-l="V" style="color:#ef4444">▼ Vender ahora</button><span id="mMsg" style="opacity:.8"></span></div>`;
+  if (!(document.activeElement && document.activeElement.id === 'mCtr')) panel.innerHTML = html;
   el.className = 'ver ' + (abiertas.length ? (usdAb >= 0 ? 'gana' : 'pierde') : '');
 }
 // 1-dic: arrastrar las líneas de la cuenta C en el gráfico principal; al soltar se manda el precio del MES (precio de la línea + base)
@@ -1875,6 +1877,15 @@ $('cuentaC').addEventListener('click', () => { const pn = $('panelC'); pn.classL
 if (leer('hiroPanelC', true)) $('panelC').classList.add('abierto');
 $('panelC').addEventListener('click', async (ev) => {
   if (ev.target.closest('.ocC')) { $('panelC').classList.remove('abierto'); guardar('hiroPanelC', false); cargarDecisiones(); return; }
+  const mc = ev.target.closest('.mC'), si = ev.target.closest('.mSi'), no = ev.target.closest('.mNo');
+  if (mc) { const ctr = Math.max(1, Math.min(30, Math.round(+$('mCtr').value || 2))); $('mMsg').innerHTML = ` ¿${mc.dataset.l === 'C' ? 'Comprar' : 'Vender'} ${ctr} MES a mercado? <button class="mSi" data-l="${mc.dataset.l}" data-c="${ctr}">Sí</button><button class="mNo">No</button>`; return; }
+  if (no) { $('mMsg').textContent = ''; return; }
+  if (si) {
+    si.disabled = true; guardar('hiroCtrC', +si.dataset.c);
+    const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), lado: si.dataset.l, contratos: +si.dataset.c, decision: 'manual' }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+    $('mMsg').innerHTML = r.ok ? ` <b style="color:#22c55e">✓ ${r.decision.lado === 'C' ? 'compra' : 'venta'} de ${r.decision.contratos} MES en ${r.decision.precio}</b>` : ` <b style="color:#ef4444">${r.error || 'no se pudo'}</b>`;
+    setTimeout(cargarDecisiones, 800); return;
+  }
   const be = ev.target.closest('.beC');
   if (be) { be.disabled = true; be.textContent = '…'; const r = await ajustarC({ a: { tt: be.dataset.tt, lado: be.dataset.l }, fin: be.dataset.fin }, { stop: +be.dataset.p }); be.textContent = r.ok ? '✓ stop en la entrada' : 'stop a empate'; be.disabled = false; return; }
   const b = ev.target.closest('.xC'); if (!b) return;

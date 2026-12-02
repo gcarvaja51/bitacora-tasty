@@ -2705,6 +2705,11 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     const dm = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 600, decision: 'aprobar', at: 600, precio: 7000, ajustes: [{ at: 602, mitad: 7012 }] };
     r = simularDia(C, '2026-12-01', [], vm, est, { completo: true, cierreMin: 960, decisiones: [dm] });
     chequear('Mitad movida a mano a +12: cierra la mitad en 7.012 y el resto sigue', r.trades[0] && r.trades[0].motivo === 'mitad +12' && r.trades[0].salida === 7012 && r.trades[0].contratos === 1 && r.trades[1] && r.trades[1].contratos === 1, JSON.stringify(r.trades.map((t) => [t.motivo, t.contratos, t.salida]))); }
+  { const hh4 = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const vq = []; for (let m = 600; m <= 640; m++) { const p = 7000 + (m - 600); vq.push({ hora: hh4(m), o: p, h: p + 0.25, l: p - 0.25, c: p }); }
+    const dq = { fecha: '2026-12-01', tt: 0, lado: 'C', fin: 600, decision: 'aprobar', manualEntrada: true, at: 600, precio: 7000, contratos: 2 };
+    r = simularDia(C, '2026-12-01', [], vq, est, { completo: false, cierreMin: 960, decisiones: [dq] });
+    chequear('Entrada manual (sin señal, tt 0): conserva tt 0, cierra la mitad a +20 y sigue el runner', r.trades[0] && r.trades[0].tt === 0 && /mitad/.test(r.trades[0].motivo) && r.abiertas[0] && r.abiertas[0].tt === 0, JSON.stringify({ t: r.trades.map((t) => [t.tt, t.motivo]), a: r.abiertas.map((x) => x.tt) })); }
   r = simularDia(A, '2026-12-01', [], velas, est, op([]));
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
 }
