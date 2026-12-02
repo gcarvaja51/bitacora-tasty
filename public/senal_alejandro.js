@@ -134,4 +134,8 @@ function senalAlejandro(velas, opts = {}) {
   out.estado = estado;
   return out;
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { senalAlejandro };
+// ¿señal de tendencia madura? (la regla no la cuenta: se ve en gris, A y B no la toman, C puede aprobarla)
+// 15 min: desde la 4.ª señal de la fase o desde el 4.º impulso. 5 min (2-dic, Guillermo: "en 5 minutos hablemos de 5 entradas en la
+// misma dirección, la sexta la marcamos como madura; en 15 minutos mantenemos 3 impulsos"): desde la 6.ª señal de la fase.
+function esMaduraTT(s, tt) { return tt === 5 ? !!(s.reentrada && s.orden > 5) : !!(s.maduro || (s.reentrada && s.orden > 3)); }
+if (typeof module !== 'undefined' && module.exports) module.exports = { senalAlejandro, esMaduraTT };

@@ -260,7 +260,7 @@ const CAPAS = [
   // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
   // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
   // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
-  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (4.ª señal en adelante de una fase o desde el 4.º impulso de 15m)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Mostrar también las entradas de 5m / 2m (etiqueta 5, violeta; en sombra desde el 30-nov)']] },
+  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Mostrar también las entradas de 5m / 2m (etiqueta 5, violeta; en sombra desde el 30-nov)']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -910,7 +910,7 @@ function recuadros() {
       const vis = L.filter(senalVisible), u = vis[vis.length - 1];
       const ult = u ? `<br><span class="g">Última: ${u.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${u.reentrada ? ' +' + (u.orden - 1) : ''} ${hmDe(u.fin)} · ${u.pts}/100 · ${vis.length} en el día</span>` : '';
       let som = '';
-      if (est.senal.sombra !== false) { const t = temporalidadSombra(), n5 = senalesSombra().filter((s) => !s.maduro && (!s.reentrada || s.orden <= 3)).length; som = `<br><span style="color:#a78bfa">Entradas de 5m / 2m (etiqueta 5): <b>${n5}</b> hoy · ${t ? `regla de la apertura: rango 9:30–10:00 = ${t.r30.toFixed(0)} pts ${t.r30 >= SOMBRA_RANGO ? '≥' : '<'} ${SOMBRA_RANGO} → hoy vale la de <b>${t.tt}</b>` : 'la regla de la apertura elige a las 10:00'}</span>`; }
+      if (est.senal.sombra !== false) { const t = temporalidadSombra(), n5 = senalesSombra().filter((s) => !esMadura(s, 5)).length; som = `<br><span style="color:#a78bfa">Entradas de 5m / 2m (etiqueta 5): <b>${n5}</b> hoy · ${t ? `regla de la apertura: rango 9:30–10:00 = ${t.r30.toFixed(0)} pts ${t.r30 >= SOMBRA_RANGO ? '≥' : '<'} ${SOMBRA_RANGO} → hoy vale la de <b>${t.tt}</b>` : 'la regla de la apertura elige a las 10:00'}</span>`; }
       r.push(`<div class="rec"><b style="color:#089981">Señal 15m / 2m</b> · ${hmDe(es.fin)} · ${txt}${ult}${som}</div>`);
     }
   }
@@ -1480,7 +1480,7 @@ function puntoCambio(ctx, x, y, r, ventana) {
 }
 // Etiquetas de la señal 15m/2m, estilo label de TradingView: COMPRA (verde, bajo la vela, flecha hacia arriba) y VENTA
 // (roja, sobre la vela). Re-entradas = "+1", "+2" más chicas. Débil (≤ 80/100) = tenue. Una etiqueta por vela vista.
-const esMadura = (s) => !!s.maduro || (s.reentrada && s.orden > 3);   // 1-dic: la regla no la cuenta; se muestra en gris
+const esMadura = (s, tt = 15) => esMaduraTT(s, tt);   // 1-dic: la regla no la cuenta; se muestra en gris. 2-dic: 15m desde la 4.ª, 5m desde la 6.ª
 function senalVisible(s) { const e = est.senal; return (e.maduras || !esMadura(s)) && (s.fuerte ? e.fuertes : e.debiles) && (!s.reentrada || e.reentradas); }   // máx. 3 operaciones por tendencia
 // 29-nov (Guillermo: "marca la vela de 2 minutos con un color fucsia para saber en cuál entramos... en cualquier temporalidad"):
 // la vela de 2 min del gatillo se dibuja en FUCSIA en su sitio exacto. En 2 min tapa la vela; en 1 min abarca las dos velas
@@ -1513,7 +1513,7 @@ function velaEntrada(ctx, s, ancho, H) {
 function lienzoSombra(ctx, W, H) {
   const e = est.senal; if (!e || !e.on || e.sombra === false || !fecha) return;
   const t = { tt: 5 }, dia = temporalidadSombra();
-  const lista = senalesSombra().filter((s) => e.maduras || !esMadura(s));
+  const lista = senalesSombra().filter((s) => e.maduras || !esMadura(s, 5));
   const ancho = W - gM.priceScale('right').width(), VIO = '167,139,250';
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 10px Inter, system-ui';
   for (const s of lista) {
@@ -1522,7 +1522,7 @@ function lienzoSombra(ctx, W, H) {
     for (const v of velasDia) if (balde(String(v.hora).slice(0, 5)) === hb) { hi = Math.max(hi, v.h); lo = Math.min(lo, v.l); }
     if (!isFinite(hi)) { hi = lo = s.c; }
     const yv = sBase.priceToCoordinate(compra ? lo : hi); if (yv == null) continue;
-    const madura5 = esMadura(s), txt = (s.reentrada ? `5 +${s.orden - 1}` : `${compra ? 'COMPRA' : 'VENTA'} 5`) + (madura5 ? ' madura' : ''), w = ctx.measureText(txt).width + 10, h = 14;
+    const madura5 = esMadura(s, 5), txt = (s.reentrada ? `5 +${s.orden - 1}` : `${compra ? 'COMPRA' : 'VENTA'} 5`) + (madura5 ? ' madura' : ''), w = ctx.measureText(txt).width + 10, h = 14;
     const yTop = compra ? yv + 30 : yv - 30 - h;   // más lejos de la vela que la señal principal, para no taparla
     ctx.fillStyle = 'rgba(14,14,18,.9)'; ctx.fillRect(x - w / 2, yTop, w, h);
     ctx.setLineDash([3, 2]); ctx.strokeStyle = madura5 ? 'rgb(107,114,128)' : `rgb(${VIO})`; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 + .5, yTop + .5, w - 1, h - 1); ctx.setLineDash([]);
@@ -1635,7 +1635,7 @@ function lienzoNocheMes(ctx, W, H) {
     const sD = { ...s, c: s.c };   // fin real (hora de NY) y precio del MES: así lo espera el panel de aprobación
     const ay = caja(`${compra ? '▲ COMPRA' : '▼ VENTA'} de noche · ${s.tt}m / 2m${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}`, compra ? '#089981' : '#f23645',
       `Vela de 2 min de las <b>${s.hm}</b> · precio del MES <span class="v">${fP((+s.c).toFixed(2))}</span> · puntaje ${s.pts ?? '—'}/100<br>Regla de precio y EMAs calculada sobre el MES (de noche el SPX no cotiza) · ATR ${s.atr}<br>`
-      + (s.madura ? '<b>Tendencia madura</b>: ya van 3 señales en esta fase (o 4 impulsos de 15m). La regla no la cuenta y las cuentas automáticas no la toman; tú puedes aprobarla.' : pasa ? `<b style="color:#22c55e">La toma la cuenta ${s.tt === 15 ? 'A' : 'B'}</b>` : `No pasa el filtro de ${s.tt === 15 ? 'A (ATR 15m ≥ 12)' : 'B (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am)'}: la cuenta automática no la toma`),
+      + (s.madura ? (s.tt === 5 ? '<b>Tendencia madura</b>: ya van 5 señales de 5m en esta fase.' : '<b>Tendencia madura</b>: ya van 3 señales de 15m en esta fase (o 4 impulsos).') + ' La regla no la cuenta y las cuentas automáticas no la toman; tú puedes aprobarla.' : pasa ? `<b style="color:#22c55e">La toma la cuenta ${s.tt === 15 ? 'A' : 'B'}</b>` : `No pasa el filtro de ${s.tt === 15 ? 'A (ATR 15m ≥ 12)' : 'B (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am)'}: la cuenta automática no la toma`),
       'Fase 2/4 en 15 min (o 5 min), impulso y pullback a la EMA 10 de 2 min, gatillo saliendo de las EMAs.');
     zona(x - w / 2, compra ? yv + gap : yTop, w, h + fl, ay + AY_CLIC, { tt: s.tt, s: sD });
     marcaDecision(ctx, s.tt, sD, x, yTop, w, h);
@@ -2137,7 +2137,7 @@ function pintarDer() {
   });
   // entradas de 5m / 2m (las mismas de la sombra): flecha + "COMPRA 5" / "VENTA 5" / "5 +n"
   let ss = [];
-  try { ss = senalesSombra().filter((s) => !s.maduro && (!s.reentrada || s.orden <= 3)); } catch { ss = []; }
+  try { ss = senalesSombra().filter((s) => !esMadura(s, 5)); } catch { ss = []; }
   const marcas = ss.map((s) => { const compra = s.lado === 'C';
     return { time: ts(fecha, baldeD(hmDe(s.fin - 1))), position: compra ? 'belowBar' : 'aboveBar', shape: compra ? 'arrowUp' : 'arrowDown',
       color: s.fuerte ? (compra ? '#089981' : '#f23645') : '#a78bfa', text: s.reentrada ? `5 +${s.orden - 1}` : `${compra ? 'COMPRA' : 'VENTA'} 5`, size: s.reentrada ? 1 : 1.4 }; });

@@ -2652,6 +2652,8 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     const { pasaFiltroNoche } = require('../src/fondeo_demo');
     const sn = (fin, a15) => ({ fin, det: { a15 } });
     chequear('Noche A: 15m con ATR ≥ 12 pasa a cualquier hora de la noche; con ATR 11,9 no', pasaFiltroNoche('A', sn(300, 12)) && !pasaFiltroNoche('A', sn(300, 11.9)));
+    { const { esMaduraTT } = require('../public/senal_alejandro.js'), r = (o) => ({ reentrada: o > 1, orden: o });
+      chequear('Madura (2-dic): 15m desde la 4.ª señal de la fase o el 4.º impulso; 5m desde la 6.ª', !esMaduraTT(r(3), 15) && esMaduraTT(r(4), 15) && esMaduraTT({ maduro: true, orden: 1 }, 15) && !esMaduraTT(r(5), 5) && esMaduraTT(r(6), 5) && !esMaduraTT({ maduro: true, orden: 1 }, 5)); }
     chequear('Noche B: ATR ≥ 6 y fuera de 20:00–02:00 y 08:00–09:30', pasaFiltroNoche('B', sn(60, 6)) && !pasaFiltroNoche('B', sn(300, 9)) && pasaFiltroNoche('B', sn(600, 7)) && !pasaFiltroNoche('B', sn(900, 7)) && !pasaFiltroNoche('B', sn(600, 5.9)));
     chequear('Noche: fuera de 18:30–09:30 no hay señales de noche', !pasaFiltroNoche('A', sn(20, 20)) && !pasaFiltroNoche('A', sn(1000, 20)));
     chequear('MES: contrato vigente y cambio de CME (dic → mar el 10-dic)', contratoDe('2026-12-09').nombre === 'MESZ2026' && contratoDe('2026-12-10').nombre === 'MESH2027');

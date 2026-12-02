@@ -17345,7 +17345,7 @@ app.get('/api/fondeo-demo/simulacion', (req, res) => {
 app.get('/api/mes', async (req, res) => {
   try {
     const { senalAlejandro } = require('./public/senal_alejandro.js');
-    const visible = (x) => !x.maduro && (!x.reentrada || x.orden <= 3);
+    const { esMaduraTT } = require('./public/senal_alejandro.js');
     const ses = fondeoDemo.sesionAhora();
     const fecha = fechaValida(req.query.fecha) ? req.query.fecha : ses.dia;
     const contrato = contratoMes(fecha);
@@ -17358,7 +17358,7 @@ app.get('/api/mes', async (req, res) => {
     const noche = [];
     for (const TT of [15, 5]) {
       const lista = senalAlejandro(velN, { dia: fecha, TT, ini: 0, fin: 1380, desde: 30, hasta: 930, cerrada: enCurso ? (x) => x.fin <= ultMs : null });   // 1-dic: también las maduras (en gris)
-      for (const x of lista) { const real = realDeMs(x.fin), madura = !visible(x); noche.push({ tt: TT, lado: x.lado, fin: real, ms: x.fin, madura, atr: x.det && +x.det.a15.toFixed(2), pasaA: !madura && pasaFiltroNoche('A', x), pasaB: !madura && pasaFiltroNoche('B', x), hm: String(Math.floor(realDeMs(x.fin - 2) / 60)).padStart(2, '0') + ':' + String(realDeMs(x.fin - 2) % 60).padStart(2, '0'), c: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: true }); }
+      for (const x of lista) { const real = realDeMs(x.fin), madura = esMaduraTT(x, TT); noche.push({ tt: TT, lado: x.lado, fin: real, ms: x.fin, madura, atr: x.det && +x.det.a15.toFixed(2), pasaA: !madura && pasaFiltroNoche('A', x), pasaB: !madura && pasaFiltroNoche('B', x), hm: String(Math.floor(realDeMs(x.fin - 2) / 60)).padStart(2, '0') + ':' + String(realDeMs(x.fin - 2) % 60).padStart(2, '0'), c: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: true }); }
     }
     // día (9:30–4 pm): las señales de Discord data sobre el SPX, con el precio del MES de ese minuto
     const dia = [];

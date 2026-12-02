@@ -13,7 +13,7 @@
 // terminados se guardan en DATA_DIR/fondeo_demo.json; el día en curso se calcula en vivo para la página.
 const fs = require('fs');
 const path = require('path');
-const { senalAlejandro } = require('../public/senal_alejandro.js');
+const { senalAlejandro, esMaduraTT } = require('../public/senal_alejandro.js');
 const { sesionDe, msDeReal, realDeMs } = require('./mes');
 
 const CONFIG = {
@@ -71,7 +71,7 @@ function senalesNoche(id, fecha, mesPrev, mes, cerrada) {
   const reloj = (v) => ({ dia: v.dia, hora: hm(v.ms), o: v.o, h: v.h, l: v.l, c: v.c });
   const N = CONFIG.noche, desde = msDeReal(mm(N.desde)), hasta = msDeReal(mm(N.hasta));
   return senalAlejandro([...(mesPrev || []), ...mes].map(reloj), { dia: fecha, TT: f.TT, ini: 0, fin: 1380, desde, hasta, cerrada })
-    .filter(visible).filter((s) => pasaFiltroNoche(id, s))
+    .filter(visible(f.TT)).filter((s) => pasaFiltroNoche(id, s))
     .map((s) => ({ ...s, ses: true, noche: true, tt: f.TT, hm: hm(realDeMs(s.fin - 2)) }));
 }
 const mm = (h) => +String(h).slice(0, 2) * 60 + +String(h).slice(3, 5);
@@ -81,7 +81,7 @@ const hmS = (ms) => hm(realDeMs(ms));   // minuto de sesión (desde las 6 pm) �
 // minuto real de plano y de fin del día de MFFU, según la hora de cierre de la bolsa ese día (960 normal, 780 media jornada)
 const planoReal = (cierreMin) => (cierreMin >= 960 ? mm(CONFIG.planoNormal) : cierreMin - CONFIG.cierreAntesMin);
 const finDiaReal = (cierreMin) => (cierreMin >= 960 ? mm(CONFIG.finDiaMFFU) : cierreMin + 10);
-const visible = (s) => !s.maduro && (!s.reentrada || s.orden <= 3);
+const visible = (tt) => (s) => !esMaduraTT(s, tt);   // 15m: hasta 3 por fase; 5m: hasta 5 (2-dic)
 
 // Señales del día para una cuenta (mismo filtro de visibilidad que la hoja)
 function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
@@ -102,7 +102,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
     if (ap.length && ya) { r30 = Math.max(...ap.map((v) => v.h)) - Math.min(...ap.map((v) => v.l)); tt = r30 >= CONFIG.rangoSombra ? 15 : 5; }
     else return { lista: [], tt: null, r30: null };
   }
-  const lista = senalAlejandro(vel, { dia: fecha, cerrada, TT: tt }).filter(visible).sort((a, b) => a.fin - b.fin);
+  const lista = senalAlejandro(vel, { dia: fecha, cerrada, TT: tt }).filter(visible(tt)).sort((a, b) => a.fin - b.fin);
   return { lista, tt, r30 };
 }
 
