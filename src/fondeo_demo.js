@@ -88,7 +88,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
   if (modo === 'validada') {
     // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
-      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ses: true,
+      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ses: true,
         manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + 1, precio: d.cierre.precio } : null }))
       .sort((a, b) => a.fin - b.fin);
     return { lista, tt: null, r30: null };
@@ -180,6 +180,14 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       const vivas2 = pos.filter((p) => v.m >= p.desde); vivas.length = 0; vivas.push(...vivas2);
       if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre ' + hmS(flat)); continue; }
       if (enNoticia(v.m)) { for (const p of vivas) cerrar(p, v.o, v.m, 'noticia T1'); continue; }   // plano a T−2 min
+      // 1-dic (Guillermo: "dame la opción de mover la línea de stop loss y take profit"): ajustes manuales de la cuenta C, desde el
+      // minuto siguiente al cambio. Un stop movido a mano fija la nueva distancia del stop móvil; un TP cierra todo lo que quede.
+      for (const p of vivas) for (const aj of p.ajustes || []) {
+        if (aj.hecho || v.m < aj.fin) continue;
+        aj.hecho = true;
+        if (aj.stop != null) { p.stop = aj.stop; p.stopManual = true; p.trailDist = Math.max(0, dir(p) * (p.mejor - aj.stop)); }
+        if (aj.tieneMeta) p.meta = aj.meta;
+      }
       const d = dir(vivas[0]), extremo = d > 0 ? v.l : v.h;
       // stops en orden de cercanía (el más cercano al precio primero); antes de cada uno se mira si el piso llega antes
       const porStop = [...vivas].sort((a, b) => d * (b.stop - a.stop));
@@ -189,7 +197,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
         const pp = precioPiso(resto);
         const alcanzaPiso = d > 0 ? extremo <= pp : extremo >= pp;
         if (alcanzaPiso && (d > 0 ? pp >= p.stop : pp <= p.stop)) { tocarPiso(resto, pp, v.m); return; }
-        if (d > 0 ? v.l <= p.stop : v.h >= p.stop) { cerrar(p, p.stop, v.m, p.stop === p.stop0 ? 'stop' : 'stop móvil'); paradas.add(p); }   // el stop vigente al empezar la vela, antes que la meta o la mitad (conservador)
+        if (d > 0 ? v.l <= p.stop : v.h >= p.stop) { cerrar(p, p.stop, v.m, p.stopManual ? 'stop movido' : p.stop === p.stop0 ? 'stop' : 'stop móvil'); paradas.add(p); }   // el stop vigente al empezar la vela, antes que la meta o la mitad (conservador)
         else break;
       }
       const resto = vivas.filter((x) => !paradas.has(x));
@@ -198,7 +206,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
         if (d > 0 ? extremo <= pp : extremo >= pp) { tocarPiso(resto, pp, v.m); return; }
       }
       for (const p of resto) {
-        if (p.meta != null && (d > 0 ? v.h >= p.meta : v.l <= p.meta)) { cerrar(p, p.meta, v.m, 'meta'); continue; }
+        if (p.meta != null && (d > 0 ? v.h >= p.meta : v.l <= p.meta)) { cerrar(p, p.meta, v.m, p.ajustes && p.ajustes.some((a) => a.tieneMeta) ? 'take profit' : 'meta'); continue; }
         // a +20 pts ($100 por MES) se cierra la mitad; el resto sigue de runner
         const nivel = p.entrada + d * C.parcialPts;
         if (C.parcialPts && !p.parcialHecho && (d > 0 ? v.h >= nivel : v.l <= nivel)) {
@@ -211,7 +219,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       // la vela terminó: el stop de lo que sigue abierto sube con el mejor precio (vale desde la vela siguiente)
       if (C.trailingPts) for (const p of resto) if (pos.includes(p)) {
         p.mejor = d > 0 ? Math.max(p.mejor, v.h) : Math.min(p.mejor, v.l);
-        const nuevo = r2(p.mejor - d * C.trailingPts);
+        const nuevo = r2(p.mejor - d * (p.trailDist ?? C.trailingPts));
         if (d > 0 ? nuevo > p.stop : nuevo < p.stop) p.stop = nuevo;
       }
       if (v.m === ultMin && !completo) return;
@@ -234,7 +242,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
     const mt = metaDe(fecha);
-    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}) });
+    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}) });
   }
   avanzar(24 * 60);
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
@@ -441,6 +449,7 @@ class FondeoDemo {
     const hoy = this.sesionAhora().dia, ahora = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de la sesión en curso' };
     if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
+    if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta });
     if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };
     const { precio, fuente } = this.ultimoPrecio(hoy), at = ahora;
     const pasaron = msDeReal(at) - msDeReal(+fin);
@@ -467,6 +476,31 @@ class FondeoDemo {
     d.cierre = { at, precio, fuente, cuando: new Date().toISOString() };
     this.guardar(); this.tick();
     return { ok: true, decision: d };
+  }
+  // 1-dic: mover el stop y/o el take profit de una entrada abierta de la cuenta C. meta: número = TP, null/'' = quitar el TP.
+  ajustar({ fecha, tt, lado, fin, stop, meta }) {
+    const hoy = this.sesionAhora().dia, at = this.cal.minutosET();
+    if (fecha !== hoy) return { ok: false, error: 'solo se ajusta lo de la sesión en curso' };
+    const d = this.estado.decisiones.find((x) => x.fecha === fecha && x.tt === +tt && x.lado === lado && x.fin === +fin && x.decision === 'aprobar');
+    if (!d) return { ok: false, error: 'no hay una entrada aprobada con esos datos' };
+    if (d.cierre) return { ok: false, error: 'esa entrada ya se cerró a mano' };
+    const abierta = (this.vivo.C && (this.vivo.C.abiertas || []).find((a) => a.lado === lado && a.senal === hm(+fin)));
+    if (!abierta) return { ok: false, error: 'esa entrada ya no está abierta' };
+    const { precio } = this.ultimoPrecio(hoy); if (precio == null) return { ok: false, error: 'sin precio' };
+    const tick = (x) => Math.round(x * 4) / 4, dd = lado === 'C' ? 1 : -1, aj = { at, cuando: new Date().toISOString() };
+    if (stop != null && stop !== '') {
+      const s = tick(+stop);
+      if (!Number.isFinite(s) || dd * (precio - s) <= 0) return { ok: false, error: `el stop tiene que quedar ${lado === 'C' ? 'por debajo' : 'por encima'} del precio actual (${precio})` };
+      aj.stop = s;
+    }
+    if (meta !== undefined) {
+      if (meta === null || meta === '') aj.meta = null;
+      else { const m = tick(+meta); if (!Number.isFinite(m) || dd * (m - precio) <= 0) return { ok: false, error: `el take profit tiene que quedar ${lado === 'C' ? 'por encima' : 'por debajo'} del precio actual (${precio})` }; aj.meta = m; }
+    }
+    if (!('stop' in aj) && !('meta' in aj)) return { ok: false, error: 'nada que ajustar' };
+    (d.ajustes = d.ajustes || []).push(aj);
+    this.guardar(); this.tick();
+    return { ok: true, ajuste: aj, precio };
   }
   decisionesConResultado() {
     const hoy = this.cal.fechaET(), velas = this.hiro.serie(hoy).velas;

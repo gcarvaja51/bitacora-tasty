@@ -41,6 +41,7 @@
 <div id="barra">
   <span class="ley"><i style="background:#facc15"></i>EMA10 · <i style="background:#38bdf8"></i>EMA20 (temporalidad del gráfico) · <i style="background:#fb923c"></i>EMA10 15m · <i style="background:#c084fc"></i>EMA20 15m</span>
   <span class="dim">Línea violeta tenue = apertura de Asia (Tokio), Londres y NY · Fondo gris = horario de la bolsa de NY (9:30–4 pm): señales de <b>Discord data</b> (D15 / D5, calculadas sobre el SPX). Fuera de ese horario: señales de <b>precio y EMAs del MES</b>; las que toman las cuentas automáticas van marcadas <b>A15</b> (ATR 15m ≥ 12) y <b>B5</b> (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am); las grises no pasan el filtro. Clic sobre una señal para aprobarla en la cuenta C.</span>
+  <span class="dim">Las líneas <b>⇕</b> de stop y take profit de la cuenta C se pueden <b>arrastrar</b> con el mouse; también se ajustan en el panel de abajo.</span>
   <span class="dim">Muros de Sigma corridos por la base: <b style="color:#22c55e">call</b> · <b style="color:#ef4444">put</b> · <b style="color:#eab308">flip</b> · <b style="color:#a78bfa">MVS</b></span>
 </div>
 <div id="panelC"></div>
@@ -77,7 +78,7 @@ g.priceScale('ny').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: 
 const sV = g.addCandlestickSeries({ upColor: '#089981', downColor: '#f23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#f23645' });
 const linea = (color, w = 1, st = 0) => g.addLineSeries({ color, lineWidth: w, lineStyle: st, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 const sE10 = linea('#facc15'), sE20 = linea('#38bdf8'), sF10 = linea('#fb923c', 1, 2), sF20 = linea('#c084fc', 1, 2);
-let lineasPrecio = [];
+let lineasPrecio = [], arrastrables = [], arrastre = null;
 
 // 1-dic (Guillermo: "pon las temporalidades completas desde 1 m hasta 1 mes"). Hasta 15m se arman con las velas de 1 min (ahí
 // viven las señales y el panel para aprobar); 30m/1h/4h vienen del contrato vigente y 1D/1S/1M del MES continuo (/api/mes/historia).
@@ -165,8 +166,9 @@ function marcas() {
   sV.setMarkers(ms);
 }
 function nivelesYPosiciones() {
+  if (arrastre) return;   // no se redibuja mientras se arrastra una línea
   for (const l of lineasPrecio) { try { sV.removePriceLine(l); } catch {} }
-  lineasPrecio = [];
+  lineasPrecio = []; arrastrables = [];
   const enCurso = datos && datos.sesionEnCurso && datos.fecha === datos.sesionEnCurso.dia;
   const base = datos.base;
   if (enCurso && muros && muros.ok && base != null) {
@@ -175,17 +177,64 @@ function nivelesYPosiciones() {
   }
   const c = fondeo && fondeo.cuentas && fondeo.cuentas.find((x) => x.id === 'C'), h = c && c.hoy;
   const abiertas = enCurso && h ? (h.abiertas || []) : [];
-  for (const a of abiertas) for (const [p, color, t, st] of [[a.entrada, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop, '#f23645', `C${a.tt} stop${a.stop !== a.stop0 ? ' móvil' : ''}`, 2], ...(a.meta != null ? [[a.meta, '#089981', `C${a.tt} meta`, 2]] : !a.parcialHecho && a.mitad != null ? [[a.mitad, '#089981', `C${a.tt} mitad`, 2]] : [])])
-    lineasPrecio.push(sV.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title: t }));
+  for (const a of abiertas) {
+    lineasPrecio.push(sV.createPriceLine({ price: +a.entrada, color: '#a78bfa', lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: `C${a.tt} entrada` }));
+    // stop y take profit se pueden ARRASTRAR (1-dic); la mitad (+20) es informativa
+    const ls = sV.createPriceLine({ price: +a.stop, color: '#f23645', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `⇕ C${a.tt} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}` });
+    lineasPrecio.push(ls); arrastrables.push({ linea: ls, a, campo: 'stop' });
+    if (a.meta != null) { const lt = sV.createPriceLine({ price: +a.meta, color: '#22c55e', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `⇕ C${a.tt} take profit` }); lineasPrecio.push(lt); arrastrables.push({ linea: lt, a, campo: 'meta' }); }
+    if (!a.parcialHecho && a.mitad != null) lineasPrecio.push(sV.createPriceLine({ price: +a.mitad, color: '#089981', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `C${a.tt} mitad` }));
+  }
   // panel de la cuenta C
   const sg = (x) => `<b class="${x >= 0 ? 'pos' : 'neg'}">${x >= 0 ? '+' : '−'}$${Math.abs(Math.round(x))}</b>`;
   let html = `<b>Cuenta C</b> (validada por ti) · ${enCurso && h ? `día ${sg((h.pnl || 0) + abiertas.reduce((x, a) => x + a.usd, 0))} · ` : ''}${abiertas.length ? abiertas.length + ' abierta(s)' : 'sin abiertas'}`;
   for (const a of abiertas) html += `<div class="fila"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES · ${a.hora} en ${a.entrada} → ${a.actual} (${a.pts >= 0 ? '+' : ''}${a.pts} pts) ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
-    + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : ` <button data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}" title="Cerrar al precio de este minuto">✕ cerrar</button>`) + '</div>';
+    + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : ` <button data-tt="${a.tt}" data-l="${a.lado}" data-fin="${finDe(a)}" title="Cerrar al precio de este minuto">✕ cerrar</button>`) + '</div>'
+    + (a.manual ? '' : `<div class="fila" data-aj="${a.tt}|${a.lado}|${finDe(a)}"><span class="dim">Ajustar:</span> stop <input class="ajS" type="number" step="0.25" value="${a.stop}" style="width:90px"> take profit <input class="ajM" type="number" step="0.25" value="${a.meta ?? ''}" placeholder="sin TP" style="width:90px"> <button class="ajG">Guardar</button> <button class="ajBE" data-p="${a.entrada}">stop a empate</button> <span class="ajMsg dim"></span></div>`);
   if (enCurso && h && h.trades.length) html += `<div class="dim">Cerradas: ${h.trades.map((t) => `${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.motivo} ${t.pts >= 0 ? '+' : ''}${t.pts} pts`).join(' · ')}</div>`;
-  $('panelC').innerHTML = html;
+  if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#panelC'))) $('panelC').innerHTML = html;
 }
+const finDe = (a) => +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
+async function ajustar(tt, lado, fin, cambios, msgEl) {
+  if (msgEl) msgEl.textContent = 'guardando…';
+  const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: datos.fecha, tt: +tt, lado, fin: +fin, decision: 'ajustar', ...cambios }) }).then((x) => x.json()).catch((er) => ({ ok: false, error: er.message }));
+  if (msgEl) msgEl.innerHTML = r.ok ? '<b class="pos">✓ guardado</b> (rige desde el minuto siguiente)' : '<b class="neg">' + (r.error || 'no se pudo') + '</b>';
+  else if (!r.ok) $('estado').textContent = '⚠ ' + (r.error || 'no se pudo mover la línea');
+  setTimeout(cargarFondeo, 800);
+  return r;
+}
+// arrastrar las líneas de stop / take profit con el mouse (o el dedo)
+const yDe = (ev) => { const r = $('grafico').getBoundingClientRect(); const pt = ev.touches ? ev.touches[0] : ev; return pt.clientY - r.top; };
+function empezarArrastre(ev) {
+  if (!corta() || !arrastrables.length) return;
+  const y = yDe(ev);
+  const x = arrastrables.find((z) => { const yy = sV.priceToCoordinate(z.linea.options().price); return yy != null && Math.abs(yy - y) <= 7; });
+  if (!x) return;
+  arrastre = x; g.applyOptions({ handleScroll: false, handleScale: false }); ev.preventDefault(); ev.stopPropagation();
+}
+function moverArrastre(ev) {
+  if (!arrastre) { if (corta() && arrastrables.length) { const y = yDe(ev); $('grafico').style.cursor = arrastrables.some((z) => { const yy = sV.priceToCoordinate(z.linea.options().price); return yy != null && Math.abs(yy - y) <= 7; }) ? 'ns-resize' : ''; } return; }
+  const p = sV.coordinateToPrice(yDe(ev)); if (p == null) return;
+  arrastre.linea.applyOptions({ price: Math.round(p * 4) / 4 }); ev.preventDefault();
+}
+async function soltarArrastre() {
+  if (!arrastre) return;
+  const x = arrastre; arrastre = null; g.applyOptions({ handleScroll: true, handleScale: true }); $('grafico').style.cursor = '';
+  const precio = x.linea.options().price;
+  await ajustar(x.a.tt, x.a.lado, finDe(x.a), x.campo === 'stop' ? { stop: precio } : { meta: precio }, document.querySelector(`[data-aj="${x.a.tt}|${x.a.lado}|${finDe(x.a)}"] .ajMsg`));
+  nivelesYPosiciones();
+}
+$('grafico').addEventListener('mousedown', empezarArrastre, true); $('grafico').addEventListener('touchstart', empezarArrastre, { capture: true, passive: false });
+window.addEventListener('mousemove', moverArrastre); window.addEventListener('touchmove', moverArrastre, { passive: false });
+window.addEventListener('mouseup', soltarArrastre); window.addEventListener('touchend', soltarArrastre);
 $('panelC').onclick = async (e) => {
+  const fila = e.target.closest('[data-aj]');
+  if (fila && (e.target.classList.contains('ajG') || e.target.classList.contains('ajBE'))) {
+    const [tt, lado, fin] = fila.dataset.aj.split('|');
+    const cambios = e.target.classList.contains('ajBE') ? { stop: +e.target.dataset.p } : { stop: fila.querySelector('.ajS').value, meta: fila.querySelector('.ajM').value === '' ? null : fila.querySelector('.ajM').value };
+    await ajustar(tt, lado, fin, cambios, fila.querySelector('.ajMsg'));
+    return;
+  }
   const b = e.target.closest('button[data-fin]'); if (!b) return;
   b.disabled = true; b.textContent = '…';
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: datos.fecha, tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) }).then((x) => x.json()).catch((er) => ({ ok: false, error: er.message }));

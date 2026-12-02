@@ -2684,6 +2684,14 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
       const r3 = simularDia(C, '2026-12-01', [], velas, est, op([d3]));
       chequear('Runner con 3 contratos: cierra 2 a +20 y deja 1', r3.trades[0] && r3.trades[0].contratos === 2 && /mitad/.test(r3.trades[0].motivo) && r3.trades[1] && r3.trades[1].contratos === 1, JSON.stringify(r3.trades.map((t) => [t.motivo, t.contratos]))); }
     chequear('Runner con 1 contrato: no hay mitad, corre entero', r.trades.length === 1 && r.trades[0].contratos === 1 && !/mitad/.test(r.trades[0].motivo), JSON.stringify(r.trades.map((t) => [t.motivo, t.contratos]))); }
+  { // 1-dic: stop y take profit movidos a mano (cuenta C). Precio sube +10 hasta las 10:10 y se devuelve.
+    const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const va = []; for (let m = 600; m <= 660; m++) { const p = m <= 610 ? 7000 + (m - 600) : 7010 - (m - 610); va.push({ hora: hh(m), o: p, h: p + 0.25, l: p - 0.25, c: p }); }
+    const base = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 600, decision: 'aprobar', at: 600, precio: 7000 };
+    r = simularDia(C, '2026-12-01', [], va, est, { completo: true, cierreMin: 960, decisiones: [{ ...base, ajustes: [{ at: 610, stop: 7000 }] }] });
+    chequear('Stop movido a empate: al devolverse sale en la entrada, marcado "stop movido"', r.trades.length === 1 && r.trades[0].motivo === 'stop movido' && r.trades[0].salida === 7000 && r.trades[0].contratos === 2, JSON.stringify(r.trades.map((t) => [t.motivo, t.salida, t.contratos])));
+    r = simularDia(C, '2026-12-01', [], va, est, { completo: true, cierreMin: 960, decisiones: [{ ...base, ajustes: [{ at: 602, meta: 7008 }] }] });
+    chequear('Take profit a mano: cierra TODO lo que queda al tocarlo', r.trades.length === 1 && r.trades[0].motivo === 'take profit' && r.trades[0].salida === 7008 && r.trades[0].contratos === 2, JSON.stringify(r.trades.map((t) => [t.motivo, t.salida, t.contratos]))); }
   r = simularDia(A, '2026-12-01', [], velas, est, op([]));
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
 }
