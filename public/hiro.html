@@ -28,7 +28,7 @@
   .capas { display:flex; gap:6px; flex-wrap:wrap; }
   /* 1-dic (Guillermo: "acomoda la tabla de íconos en dos filas completas de lado a lado"): arriba los controles (fecha, temporalidad,
      mercado, pantallas, reproducir, capturas, cuenta C); abajo las capas en dos filas de 7 casillas del mismo ancho */
-  .barra > #capas { order:10; flex-basis:100%; display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:6px; }
+  .barra > #capas { order:10; flex-basis:100%; display:grid; grid-template-columns:repeat(8, minmax(0, 1fr)); gap:6px; }
   .barra > #bRepro, .barra > #bCap { order:5; } .barra > #boleta { order:6; margin-left:auto; }   /* 1-dic: la boleta va en la fila de controles, pegada a las capas */
   #capas .capa { display:flex; min-width:0; }
   #capas .capa > .nom { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; justify-content:flex-start; }
@@ -281,6 +281,8 @@ const CAPAS = [
   { id: 'conf', nom: 'Confluencia', color: '#a78bfa', opciones: [['fases', 'TTD de fases (EMA 10/20, 2m a W)'], ['ttd', 'TTD de plataformas'], ['rec', 'Lecturas A/B (en sombra)']] },
   // 1-dic: VWAP y perfil de volumen del MES (solo en modo MES 24h: el SPX no trae volumen)
   { id: 'vol', nom: 'Volumen (MES)', color: '#f472b6', opciones: [['vwap', 'VWAP de la sesión (desde las 6 pm)'], ['poc', 'POC y zona de valor (VAH / VAL)'], ['pocAyer', 'POC de la sesión anterior']] },
+  // 2-dic (Guillermo: "en Discord data no veo las marcas del inicio de la sesión de NY, Asia y Londres"): como en /mes.html
+  { id: 'ses', nom: 'Sesiones', color: '#8b7fd4', opciones: [['marcas', 'Apertura de Asia, Londres y NY (línea violeta tenue)']] },
   { id: 'flow', nom: 'Option flow', color: '#22c55e', opciones: [['tabla', 'Lista de órdenes (Quant Data)'], ['marcas', 'Marcas en el gráfico (▲ bullish · ▼ bearish)'], ['grandes', 'Solo órdenes ≥ $250K']] },
 ];
 const DEFECTO = {
@@ -303,6 +305,7 @@ const DEFECTO = {
   conf: { on: false, fases: true, ttd: true, rec: false },
   flow: { on: false, tabla: true, marcas: true, grandes: false },
   vol: { on: true, vwap: true, poc: true, pocAyer: true },
+  ses: { on: true, marcas: true },
   ver: 11,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
 };
 const copia = (o) => JSON.parse(JSON.stringify(o));
@@ -1379,6 +1382,7 @@ function lienzoNiveles() {
   }
   lienzoGammaPropia(ctx, W, H);
   lienzoSenal(ctx, W, H);
+  lienzoSesiones(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
   lienzoEntradasC(ctx, W, H);
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
@@ -1579,6 +1583,30 @@ function lienzoSenal(ctx, W, H) {
 }
 // 1-dic: señales de noche del MES (regla 15m/2m y 5m/2m sobre el propio MES). A15 / B5 = las que toman las cuentas automáticas;
 // en gris las que no pasan el filtro de volatilidad u horario. Clic para aprobarlas en la cuenta C, igual que las de día.
+// apertura de cada bolsa en su propia zona horaria (el horario de verano se ajusta solo): Tokio 9:00, Londres 8:00, NY 9:30
+const BOLSAS = [['Asia', 'Asia/Tokyo', '09:00', 'Abre Tokio (9:00 de Japón = 7 pm de NY). Suele traer el primer movimiento de la noche.'], ['Londres', 'Europe/London', '08:00', 'Abre Londres (8:00 de Londres = 3 am de NY). Entra mucho volumen: suele marcar la dirección de la madrugada.'], ['NY', 'America/New_York', '09:30', 'Abre la bolsa de Nueva York (9:30 am). Desde aquí hay datos de Discord (gamma, HIRO, flujo) y las señales se calculan sobre el SPX.']];
+const fmtBolsa = Object.fromEntries(BOLSAS.map(([, z]) => [z, new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false })]));
+function lienzoSesiones(ctx, W, H) {
+  if (!est.ses || !est.ses.on || !est.ses.marcas) return;
+  const ancho = W - gM.priceScale('right').width(), marcas = [];
+  if (esMes() && mesData) {
+    for (const v of [...(mesData.previas || []), ...(mesData.velas || [])]) for (const [nombre, zona, hora, txt] of BOLSAS) {
+      if (fmtBolsa[zona].format(new Date(v[0])).slice(0, 5) !== hora) continue;
+      const k = Math.floor(v[5] / tf) * tf; marcas.push({ nombre, txt, time: tNYh(v[0] - (v[5] - k) * 60000) });
+    }
+  } else if (velasDia.length) marcas.push({ nombre: 'NY', txt: BOLSAS[2][3], time: ts(fecha, balde('09:30')) });
+  ctx.save(); ctx.font = '10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (const m of marcas) {
+    const x = gM.timeScale().timeToCoordinate(m.time); if (x == null || x < 0 || x > ancho) continue;
+    ctx.strokeStyle = 'rgba(139,127,212,.45)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, 16); ctx.lineTo(Math.round(x) + 0.5, H); ctx.stroke(); ctx.setLineDash([]);
+    const w = ctx.measureText(m.nombre).width + 8;
+    ctx.fillStyle = 'rgba(14,14,18,.85)'; ctx.fillRect(x - w / 2, 2, w, 13);
+    ctx.fillStyle = '#a99ee6'; ctx.fillText(m.nombre, x, 3);
+    zona(x - w / 2, 2, w, 13, caja('Apertura de ' + m.nombre, '#8b7fd4', m.txt));
+  }
+  ctx.restore();
+}
 function lienzoNocheMes(ctx, W, H) {
   if (!esMes() || !est.senal || !est.senal.on) return;
   const lista = (mesData.senales || []).filter((s) => s.noche && (est.senal.reentradas || !s.reentrada));
