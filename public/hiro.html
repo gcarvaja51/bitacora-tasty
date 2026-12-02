@@ -121,7 +121,8 @@
   #recuadros { position:absolute; left:10px; top:24px; z-index:4; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
   #panelDec { position:fixed; right:18px; top:70px; z-index:60; width:320px; display:none; background:rgba(14,14,20,.98); border:1px solid #555; border-radius:9px; padding:12px 14px; font-size:12.5px; color:#ddd; box-shadow:0 8px 24px rgba(0,0,0,.6); }
   #panelDec.on { display:block; }
-  #panelDec .pdTit { font-weight:700; font-size:14px; margin-bottom:6px; }
+  #panelDec .pdTit { font-weight:700; font-size:14px; margin:-12px -14px 6px; padding:10px 14px 6px; cursor:move; user-select:none; border-radius:9px 9px 0 0; }
+  #panelDec .pdTit::after { content:"⠿ arrastrar"; float:right; font-size:10px; font-weight:400; color:#777; margin-top:3px; }
   #panelDec .pdFila { margin:4px 0; line-height:1.4; }
   #panelDec textarea { width:100%; box-sizing:border-box; margin-top:6px; background:#111; color:#ddd; border:1px solid #444; border-radius:5px; padding:5px; font:inherit; resize:vertical; }
   #panelDec .pdBotones { display:flex; gap:6px; margin-top:8px; }
@@ -2054,7 +2055,18 @@ function abrirDecision(a) {
   const ny = nyAhora(), ahora = +ny.slice(12, 14) * 60 + +ny.slice(15, 17);
   const pasaron = msDeRealH(ahora) - msDeRealH(s.fin), vencida = pasaron > venceMin, aprobada = d && d.decision === 'aprobar';   // de noche cruza la medianoche
   let p = $('panelDec');
-  if (!p) { p = document.createElement('div'); p.id = 'panelDec'; document.body.appendChild(p); }
+  if (!p) {
+    p = document.createElement('div'); p.id = 'panelDec'; document.body.appendChild(p);
+    // 2-dic (Guillermo: "que pueda mover esa ventana con el mouse"): se arrastra del título y recuerda dónde quedó
+    const pos = leer('hiroPanelPos', null); if (pos) { p.style.left = pos.x + 'px'; p.style.top = pos.y + 'px'; p.style.right = 'auto'; }
+    p.addEventListener('pointerdown', (ev) => {
+      if (!ev.target.closest('.pdTit')) return;
+      const r = p.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;
+      const mover = (e) => { const x = Math.max(0, Math.min(innerWidth - 60, e.clientX - dx)), y = Math.max(0, Math.min(innerHeight - 30, e.clientY - dy)); p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.right = 'auto'; };
+      const soltar = () => { removeEventListener('pointermove', mover); removeEventListener('pointerup', soltar); const r2 = p.getBoundingClientRect(); guardar('hiroPanelPos', { x: Math.round(r2.left), y: Math.round(r2.top) }); };
+      addEventListener('pointermove', mover); addEventListener('pointerup', soltar); ev.preventDefault();
+    });
+  }
   const ult = velasDia[velasDia.length - 1];
   const estadoDec = d ? `<div class="pdFila"><b style="color:${aprobada ? '#22c55e' : '#ef4444'}">${aprobada ? '✓ Aprobada' : '✕ Rechazada'}</b> a las ${hmDe(d.at)}${d.precio ? ' en ' + fP(d.precio.toFixed(2)) : ''}${d.nota ? ' · ' + d.nota.replace(/</g, '&lt;') : ''}</div>` : '';
   p.innerHTML = `<div class="pdTit" style="color:${compra ? '#089981' : '#f23645'}">${compra ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}m / 2m · ${hmDe(s.fin)}</div>
