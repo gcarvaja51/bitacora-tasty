@@ -17367,7 +17367,7 @@ app.get('/api/mes', async (req, res) => {
       const prevSpx = await hiro.velasPrevias(fecha) || [];
       const ultSpx = spx.length ? +String(spx[spx.length - 1].hora).slice(0, 2) * 60 + +String(spx[spx.length - 1].hora).slice(3, 5) : -1;
       const vel = [...prevSpx, ...spx.map((v) => ({ ...v, dia: fecha, hora: String(v.hora).slice(0, 5) }))];
-      for (const TT of [15, 5]) for (const x of senalAlejandro(vel, { dia: fecha, TT, cerrada: fecha === calendario.fechaET() ? (y) => y.fin <= ultSpx : null }).filter(visible)) {
+      for (const TT of [15, 5]) for (const x of senalAlejandro(vel, { dia: fecha, TT, cerrada: fecha === calendario.fechaET() ? (y) => y.fin <= ultSpx : null }).filter((y) => !esMaduraTT(y, TT))) {   // 2-dic: antes visible(), que ya no existe (500 desde las 9:30)
         const ms = x.fin + 360;
         dia.push({ tt: TT, lado: x.lado, fin: x.fin, ms, hm: x.hm, c: precioEn(ms) ?? null, cSpx: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: false });
       }
