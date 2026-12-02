@@ -67,8 +67,8 @@ function senalAlejandro(velas, opts = {}) {
     const ant5 = v2.slice(Math.max(0, i - 5), i), maxA = Math.max(...ant5.map((y) => y.h)), minA = Math.min(...ant5.map((y) => y.l));
     if (ant5.length >= 2 && x.c > Math.max(x.e10, x.e20) && x.h > maxA && (impC == null || x.h > impC)) { okC = true; impC = null; }
     if (ant5.length >= 2 && x.c < Math.min(x.e10, x.e20) && x.l < minA && (impV == null || x.l < impV)) { okV = true; impV = null; }
-    if (fase === 2 && okC) { if (retrocede && x.l <= x.e10 + zona) armC = armC || { desde: x.k, cruzo: false, min: x.l, kMin: x.k }; if (armC) { armC.cruzo = armC.cruzo || x.c < x.e10; if (x.l < armC.min) { armC.min = x.l; armC.kMin = x.k; } } }
-    if (fase === 4 && okV) { if (rebota && x.h >= x.e10 - zona) armV = armV || { desde: x.k, cruzo: false, max: x.h, kMax: x.k }; if (armV) { armV.cruzo = armV.cruzo || x.c > x.e10; if (x.h > armV.max) { armV.max = x.h; armV.kMax = x.k; } } }
+    if (fase === 2 && okC) { if (retrocede && x.l <= x.e10 + zona) armC = armC || { desde: x.k, cruzo: false, min: x.l, kMin: x.k }; if (armC) { armC.cruzo = armC.cruzo || x.c < x.e10; armC.t20 = armC.t20 || x.l <= x.e20; if (x.l < armC.min) { armC.min = x.l; armC.kMin = x.k; } } }
+    if (fase === 4 && okV) { if (rebota && x.h >= x.e10 - zona) armV = armV || { desde: x.k, cruzo: false, max: x.h, kMax: x.k }; if (armV) { armV.cruzo = armV.cruzo || x.c > x.e10; armV.t20 = armV.t20 || x.h >= x.e20; if (x.h > armV.max) { armV.max = x.h; armV.kMax = x.k; } } }
     // 2-dic (Guillermo, MES 8:00–8:12: "a las 8:15 hubo una entrada clarísima"): la caída de 8:00 cerró a más de 2 ATR bajo la EMA20 de
     // 2m pero rebotó justo en la EMA10 de 15 min (retroceso de libro) y la regla borró la entrada. Ahora el quiebre solo anula si el cierre
     // queda TAMBIÉN del otro lado de la EMA10 de la última vela cerrada de 15 min.
@@ -84,8 +84,10 @@ function senalAlejandro(velas, opts = {}) {
     if (x.dia === hoy) estado = { hm: hm(x.k), fin: x.fin, fase, c: x.c, e10: x.e10, e20: x.e20, atr, ph: x.h, pl: x.l,
       armC: armC && { ...armC }, armV: armV && { ...armV }, impC, impV, okC, okV, n15: m15, nC, nV };
     let lado = null, gat = null;
-    if (fase === 2 && armC && armC.desde < x.k && x.c > x.e10 && ((x.c > x.o && x.c > p.c) || (x.l <= x.e10 && x.c > Math.max(x.e10, x.e20))) && x.c - x.e10 <= 1 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
-    if (fase === 4 && armV && armV.desde < x.k && x.c < x.e10 && ((x.c < x.o && x.c < p.c) || (x.h >= x.e10 && x.c < Math.min(x.e10, x.e20))) && x.e10 - x.c <= 1 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
+    // 2-dic (Guillermo, venta 5m de las 10:38: "el precio no ha superado las dos EMAs"): el retroceso tiene que TOCAR la EMA20 de 2m
+    // (compra: mínimo ≤ EMA20; venta: máximo ≥ EMA20). Antes bastaba acercarse a la EMA10 y un rebote corto contaba como pullback.
+    if (fase === 2 && armC && armC.t20 && armC.desde < x.k && x.c > x.e10 && ((x.c > x.o && x.c > p.c) || (x.l <= x.e10 && x.c > Math.max(x.e10, x.e20))) && x.c - x.e10 <= 1 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
+    if (fase === 4 && armV && armV.t20 && armV.desde < x.k && x.c < x.e10 && ((x.c < x.o && x.c < p.c) || (x.h >= x.e10 && x.c < Math.min(x.e10, x.e20))) && x.e10 - x.c <= 1 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
     if (!lado) continue;
     // 29-nov (Guillermo: "en 15 minutos la salida debe ser también saliendo de la EMA para así evitar que se devuelva"):
     // 15m también tiene que venir de su EMA10: alguna de las últimas TOQUE15 velas cerradas de 15m, o la que se está formando,
