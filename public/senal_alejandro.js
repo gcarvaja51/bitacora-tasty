@@ -41,7 +41,7 @@ function senalAlejandro(velas, opts = {}) {
   const orden = (x) => dias.indexOf(x.dia) * 1440 + x.fin;   // minuto absoluto de cierre
   const b15 = (x) => dias.indexOf(x.dia) * 1440 + ini + Math.floor((x.k - ini) / TT) * TT;   // vela de 15m (absoluta) a la que pertenece una vela de 2m
   const out = [];
-  let estado = null, armC = null, armV = null, nC = 0, nV = 0, faseAnt = null, j = -1, inicioFase = null, impC = null, impV = null, okC = false, okV = false, ultC = null, ultV = null;
+  let estado = null, armC = null, armV = null, nC = 0, nV = 0, faseAnt = null, j = -1, jI = -1, inicioFase = null, impC = null, impV = null, okC = false, okV = false, ultC = null, ultV = null;
   for (let i = 1; i < v2.length; i++) {
     const x = v2[i], p = v2[i - 1];
     if (x.dia !== hoy) continue;
@@ -69,8 +69,13 @@ function senalAlejandro(velas, opts = {}) {
     if (ant5.length >= 2 && x.c < Math.min(x.e10, x.e20) && x.l < minA && (impV == null || x.l < impV)) { okV = true; impV = null; }
     if (fase === 2 && okC) { if (retrocede && x.l <= x.e10 + zona) armC = armC || { desde: x.k, cruzo: false, min: x.l, kMin: x.k }; if (armC) { armC.cruzo = armC.cruzo || x.c < x.e10; if (x.l < armC.min) { armC.min = x.l; armC.kMin = x.k; } } }
     if (fase === 4 && okV) { if (rebota && x.h >= x.e10 - zona) armV = armV || { desde: x.k, cruzo: false, max: x.h, kMax: x.k }; if (armV) { armV.cruzo = armV.cruzo || x.c > x.e10; if (x.h > armV.max) { armV.max = x.h; armV.kMax = x.k; } } }
-    if (x.c < x.e20 - ANULA * atr) { armC = null; okC = false; }
-    if (x.c > x.e20 + ANULA * atr) { armV = null; okV = false; }
+    // 2-dic (Guillermo, MES 8:00–8:12: "a las 8:15 hubo una entrada clarísima"): la caída de 8:00 cerró a más de 2 ATR bajo la EMA20 de
+    // 2m pero rebotó justo en la EMA10 de 15 min (retroceso de libro) y la regla borró la entrada. Ahora el quiebre solo anula si el cierre
+    // queda TAMBIÉN del otro lado de la EMA10 de la última vela cerrada de 15 min.
+    while (jI + 1 < vI.length && orden(vI[jI + 1]) <= t) jI++;
+    const e10I = vI[jI] ? vI[jI].e10 : null;
+    if (x.c < x.e20 - ANULA * atr && (e10I == null || x.c < e10I)) { armC = null; okC = false; }
+    if (x.c > x.e20 + ANULA * atr && (e10I == null || x.c > e10I)) { armV = null; okV = false; }
     // Paso 4: el gatillo, con la vela de 2m CERRADA saliendo de las EMAs hacia el lado de 15m
     // 29-nov (Guillermo, 16-nov 11:36: "ahí no ha hecho pullback"): la vela del gatillo cierra a no más de 1 ATR de la EMA10. Una vela
     // que cruza las EMAs y cierra más lejos (16-nov 11:36: 1,2 ATR, rango 1,9 ATR) es el IMPULSO, no el gatillo: se espera su pullback.
