@@ -38,6 +38,7 @@
   .menu label:hover { background:#262626; }
   .menu .t { padding:4px 12px; font-size:11px; color:#777; text-transform:uppercase; letter-spacing:.5px; }
   .menu select, .menu input[type=number] { background:#222; color:#ddd; border:1px solid #444; padding:2px 4px; }
+  #cuentaVela { position:fixed; z-index:40; pointer-events:none; display:none; background:#2a2a30; color:#e6e6ea; border-radius:3px; padding:1px 5px; font:11px Inter, system-ui, sans-serif; font-variant-numeric:tabular-nums; }
   #ayuda { position:fixed; z-index:50; pointer-events:none; display:none; max-width:360px; background:rgba(12,12,16,.96); border:1px solid #444; border-radius:7px; padding:7px 10px; font-size:12px; line-height:1.4; color:#ddd; box-shadow:0 4px 14px rgba(0,0,0,.5); }
   #ayuda b.t { display:block; font-size:12.5px; margin-bottom:2px; } #ayuda .v { color:#fff; font-weight:600; } #ayuda .g { color:#999; font-size:11px; }
   #ayuda .sep { border-top:1px solid #333; margin:6px 0; }
@@ -66,7 +67,7 @@
   <span class="dim"><b style="color:#f472b6">VWAP</b> de la sesión (desde las 6 pm) · <b style="color:#fbbf24">POC</b> y zona de valor (VAH/VAL, 70 % del volumen) de la sesión · <b style="color:#b45309">POC ayer</b></span>
   <span class="dim">Muros de Sigma corridos por la base (de noche, con la base del cierre): <b style="color:#22c55e">call</b> · <b style="color:#ef4444">put</b> · <b style="color:#eab308">flip</b> · <b style="color:#a78bfa">MVS</b></span>
 </div>
-<div id="ayuda"></div>
+<div id="ayuda"></div><div id="cuentaVela" title="Lo que le falta a la vela en curso para cerrar"></div>
 <div id="panelC"></div>
 <div id="dec"></div>
 <script>
@@ -422,6 +423,25 @@ const AY = {
       + (d ? `<br><b style="color:${d.decision === 'aprobar' ? '#22c55e' : '#ef4444'}">${d.decision === 'aprobar' ? '✓ Aprobada' : '✕ Rechazada'}</b> a las ${hmDe(d.at)}` : ''),
       'Fase 2/4 en 15 min, impulso y pullback a la EMA 10 de 2 min, gatillo saliendo de las EMAs. Clic para aprobar o rechazar (cuenta C).'); },
 };
+// 1-dic (Guillermo: "en alguna parte pongamos cuánto le falta a la vela para cerrarse"): contador como el de TradingView, debajo
+// de la etiqueta del último precio, para la temporalidad que se está viendo
+function faltaVela(tfMin, origen, minActual, seg) { const k = origen + Math.floor((minActual - origen) / tfMin) * tfMin; return (k + tfMin - minActual) * 60 - seg; }
+function textoFalta(s) { if (s >= 3600) return Math.floor(s / 3600) + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+const ahoraNY = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date()).map((x) => [x.type, x.value])); return { fecha: p.year + '-' + p.month + '-' + p.day, min: (+p.hour % 24) * 60 + +p.minute, seg: +p.second }; };
+setInterval(() => {
+  const el = $('cuentaVela'), n = ahoraNY();
+  const u = datos && datos.velas[datos.velas.length - 1];
+  const enCurso = datos && datos.sesionEnCurso && datos.fecha === datos.sesionEnCurso.dia;
+  const ms = msDeReal(n.min);
+  const mins = { '30m': 30, '1h': 60, '4h': 240 }[tf] || (typeof tf === 'number' ? tf : null);   // diario/semanal/mensual: sin contador
+  if (!enCurso || !u || Date.now() - u[0] > 5 * 60000 || ms >= 1380 || !mins) { el.style.display = 'none'; return; }
+  const seg = faltaVela(mins, 0, ms, n.seg);
+  const y = sV.priceToCoordinate(u[4]); if (y == null) { el.style.display = 'none'; return; }
+  const rc = $('grafico').getBoundingClientRect(), ancho = g.priceScale('right').width();
+  if (y < 0 || y > rc.height - 30) { el.style.display = 'none'; return; }
+  el.textContent = textoFalta(Math.max(0, seg)); el.style.display = 'block';
+  el.style.left = (rc.right - ancho + 4) + 'px'; el.style.top = (rc.top + y + 11) + 'px';
+}, 1000);
 function mostrarAyuda(html, x, y) { const a = $('ayuda'); if (!html) { a.style.display = 'none'; return; } a.innerHTML = html; a.style.display = 'block'; const W = window.innerWidth, H = window.innerHeight, r = a.getBoundingClientRect(); a.style.left = Math.min(x + 16, W - r.width - 8) + 'px'; a.style.top = Math.min(y + 16, H - r.height - 8) + 'px'; }
 g.subscribeCrosshairMove((param) => {
   if (!param || !param.point || param.time == null || arrastre) return mostrarAyuda(null);

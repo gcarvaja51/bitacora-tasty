@@ -120,6 +120,7 @@
   #panelDec #pdSi { background:#0f3d2b; border-color:#22c55e; color:#86efac; }
   #panelDec #pdNo { background:#3d1515; border-color:#ef4444; color:#fca5a5; }
   #panelDec button:disabled { opacity:.35; cursor:default; }
+  #cuentaVela { position:fixed; z-index:40; pointer-events:none; display:none; background:#2a2a30; color:#e6e6ea; border-radius:3px; padding:1px 5px; font:11px Inter, system-ui, sans-serif; font-variant-numeric:tabular-nums; }
   #ayuda { position:fixed; z-index:50; pointer-events:none; display:none; max-width:340px; background:rgba(12,12,16,.96); border:1px solid #444; border-radius:7px; padding:7px 10px; font-size:12px; line-height:1.4; color:#ddd; box-shadow:0 4px 14px rgba(0,0,0,.5); }
   #ayuda b.t { display:block; font-size:12.5px; margin-bottom:2px; }
   #ayuda .v { color:#fff; font-weight:600; }
@@ -213,7 +214,7 @@
     <div id="ttd"></div>
     <div id="gMain"></div>
     <canvas id="lienzo"></canvas>
-    <div id="ayuda"></div>
+    <div id="ayuda"></div><div id="cuentaVela" title="Lo que le falta a la vela en curso para cerrar"></div>
   </div>
   <div id="divV"></div>
   <div class="seccion" id="secDer"><span class="rotulo" id="rotDer">SPX</span><div id="gDer"></div></div>
@@ -445,6 +446,24 @@ $('bHiroNormal').onclick = () => modoHiro(false);
 $('bHiroInv').onclick = () => modoHiro(true);
 $('bReset').onclick = () => { est = copia(DEFECTO); guardar('hiroCapas', est); armarBarra(); redibujar(); };
 // el eje del precio muestra el precio real del MES en modo MES 24h (las velas van en escala SPX: se le suma la base)
+// 1-dic (Guillermo: "en alguna parte pongamos cuánto le falta a la vela para cerrarse"): contador como el de TradingView, debajo
+// de la etiqueta del último precio, para la temporalidad que se está viendo
+function faltaVela(tfMin, origen, minActual, seg) { const k = origen + Math.floor((minActual - origen) / tfMin) * tfMin; return (k + tfMin - minActual) * 60 - seg; }
+function textoFalta(s) { if (s >= 3600) return Math.floor(s / 3600) + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+const ahoraNY = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(new Date()).map((x) => [x.type, x.value])); return { fecha: p.year + '-' + p.month + '-' + p.day, min: (+p.hour % 24) * 60 + +p.minute, seg: +p.second }; };
+setInterval(() => {
+  const el = $('cuentaVela'), n = ahoraNY();
+  let seg = null;
+  if (esMes()) { const ms = msDeRealH(n.min); const ult = mesData.velas[mesData.velas.length - 1]; if (ms < 1380 && ult && Date.now() - ult[0] < 5 * 60000) seg = faltaVela(tf, 0, ms, n.seg); }
+  else if (fecha === n.fecha && n.min >= 570 && n.min < 960 && corte == null) seg = faltaVela(tf, 570, n.min, n.seg);
+  const d = sBase.data ? sBase.data() : [], u = [...d].reverse().find((x) => x.value != null);
+  const y = u ? sBase.priceToCoordinate(u.value) : null;
+  if (seg == null || y == null) { el.style.display = 'none'; return; }
+  const rc = $('gMain').getBoundingClientRect(), ancho = gM.priceScale('right').width();
+  if (y < 0 || y > rc.height - 30) { el.style.display = 'none'; return; }
+  el.textContent = textoFalta(Math.max(0, seg)); el.style.display = 'block';
+  el.style.left = (rc.right - ancho + 4) + 'px'; el.style.top = (rc.top + y + 11) + 'px';
+}, 1000);
 function aplicarFormatoEje() { gM.applyOptions({ localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : (p + baseVista()).toFixed(2)) } }); }
 function pintarMercado() { document.querySelectorAll('#segMercado button').forEach((b) => b.classList.toggle('on', b.dataset.m === mercado)); }
 $('segMercado').onclick = async (ev) => { const b = ev.target.closest('button'); if (!b || b.dataset.m === mercado) return; mercado = b.dataset.m; guardar('hiroMercado', mercado); if (mercado === 'SPX') mesData = null; pintarMercado(); primera = true; await cargar(); aplicarFormatoEje(); cargarDecisiones(); };
