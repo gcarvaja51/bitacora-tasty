@@ -270,10 +270,10 @@ function marcas() {
     const k = Math.floor((s.ms - 1) / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); if (!v) continue;
     const d = decisionDe(s), compra = s.lado === 'C';
     // de noche: las que pasan el filtro de A (15m) o B (5m) van marcadas A / B; las que no, apagadas
-    const pasa = s.noche && ((s.tt === 15 && s.pasaA) || (s.tt === 5 && s.pasaB));
+    const pasa = s.noche && !s.madura && ((s.tt === 15 && s.pasaA) || (s.tt === 5 && s.pasaB));
     const color = d ? (d.decision === 'aprobar' ? '#22c55e' : '#6b7280') : (s.noche ? (pasa ? (compra ? '#5eead4' : '#fda4af') : '#4b5563') : (compra ? '#089981' : '#f23645'));
     ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: compra ? 'belowBar' : 'aboveBar', shape: compra ? 'arrowUp' : 'arrowDown', color,
-      text: (s.noche ? (pasa ? (s.tt === 15 ? 'A' : 'B') : '') : 'D') + s.tt + (s.reentrada ? '+' + (s.orden - 1) : '') + (d ? (d.decision === 'aprobar' ? ' ✓' : ' ✕') : '') });
+      text: (s.noche ? (pasa ? (s.tt === 15 ? 'A' : 'B') : '') : 'D') + s.tt + (s.reentrada ? '+' + (s.orden - 1) : '') + (s.madura ? ' madura' : '') + (d ? (d.decision === 'aprobar' ? ' ✓' : ' ✕') : '') });
   }
   // 1-dic (Guillermo: "una marca fucsia en la vela en que entro"): las entradas de la cuenta C (aprobadas y manuales)
   { const c = fondeo && fondeo.cuentas && fondeo.cuentas.find((x) => x.id === 'C'), h = c && c.hoy, vistas = new Set();
