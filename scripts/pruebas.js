@@ -2645,7 +2645,7 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     const noche = []; for (let m = 1190; m <= 1260; m++) { const p = 7000 + Math.max(0, m - 1205); noche.push({ ms: m - 1080, hora: hh(m), o: p, h: p + 0.5, l: p - 0.5, c: p }); }
     const d3 = { fecha: '2026-12-02', tt: 15, lado: 'C', fin: 1198, decision: 'aprobar', at: 1200, precio: 7000 };
     r = simularDia(C, '2026-12-02', [], [], est, { completo: false, cierreMin: 960, decisiones: [d3], mes: noche });
-    chequear('MES de noche: la entrada aprobada a las 20:00 corre y cierra la mitad a +20', r.trades.length === 1 && r.trades[0].motivo === 'mitad +20' && r.trades[0].hora === '20:01', JSON.stringify(r.trades.map((t) => [t.hora, t.motivo, t.horaSalida])));
+    chequear('MES de noche: la entrada aprobada a las 20:00 corre y cierra la mitad a +20', r.trades.length === 1 && r.trades[0].motivo === 'mitad +20' && r.trades[0].hora === '20:00', JSON.stringify(r.trades.map((t) => [t.hora, t.motivo, t.horaSalida])));
     // la señal del SPX se ejecuta al precio del MES del mismo minuto (no al del SPX)
     const { sesionDe, contratoDe } = require('../src/mes');
     // 1-dic: filtro de noche de A y B (minutos de sesión: 30 = 18:30, 120 = 20:00, 480 = 02:00, 840 = 08:00, 930 = 09:30)

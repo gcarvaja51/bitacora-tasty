@@ -88,7 +88,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
   if (modo === 'validada') {
     // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
-      .map((d) => ({ fin: msDeReal(d.at) + 1, hm: hm(d.fin), c: d.precio, lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ses: true,
+      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ses: true,
         manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + 1, precio: d.cierre.precio } : null }))
       .sort((a, b) => a.fin - b.fin);
     return { lista, tt: null, r30: null };
@@ -221,7 +221,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.quemada) break;
     avanzar(s.fin);
     if (res.quemada) break;
-    const key = { hora: hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), tt: s.tt || tt };
+    // 1-dic (Guillermo: "la entrada se demoró mucho"): en C la hora es la del CLIC; la simulación vigila desde el minuto siguiente
+    const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), tt: s.tt || tt };
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     if (pos.length && !multiples) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
