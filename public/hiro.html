@@ -178,6 +178,23 @@
   .punto { display:inline-block; width:8px; height:8px; border-radius:50%; background:#666; margin-right:6px; vertical-align:middle; }
   .punto.vivo { background:var(--verde); box-shadow:0 0 6px var(--verde); }
   @media (max-width:700px) { .tick { margin-left:0; } #zona { min-height:72vh; } }
+  /* 2-dic (Guillermo: "en el celular no se ve muy bien el gráfico y todas las variables tapan toda la pantalla"): en pantallas
+     angostas las capas y los recuadros de lectura se esconden detrás de dos botones, y los controles se compactan */
+  #bMovCapas, #bMovInfo { display:none; }
+  @media (max-width: 720px) {
+    #bMovCapas, #bMovInfo { display:inline-block; order:4; }
+    .barra > #capas { display:none; }
+    body.movCapas .barra > #capas { display:grid; }
+    #recuadros, #gpEstado { display:none; }
+    body.movInfo #recuadros, body.movInfo #gpEstado { display:flex; }
+    body.movInfo #gpEstado { display:block; }
+    #recuadros { right:70px; } .rec { max-width:none; font-size:10.5px; padding:3px 6px; }
+    .fecha, #bDiv, header .logo span, .tick div:nth-child(n+2) { display:none; }
+    .barra { gap:5px; padding:3px 6px; }
+    .tf > button { padding:5px 4px; font-size:11.5px; } .seg > button { padding:5px 7px; font-size:11.5px; }
+    .bRepro, .navFecha button, .navFecha input { padding:4px 6px; font-size:11.5px; }
+    #zona { min-height:62vh; }
+  }
 </style>
 </head>
 <body>
@@ -206,6 +223,7 @@
   <div class="seg tf" id="tfsDer" title="Temporalidad de la pantalla derecha">
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
   </div>
+  <button class="bRepro" id="bMovCapas" title="Mostrar u ocultar las capas">☰ Capas</button><button class="bRepro" id="bMovInfo" title="Mostrar u ocultar los recuadros de lectura sobre el gráfico">ℹ Lecturas</button>
   <div class="capas" id="capas"></div>
   <button class="bRepro" id="bRepro" title="Reproducir el día como un video: todas las capas avanzan juntas minuto a minuto">⏯ Reproducir</button>
   <button class="bRepro" id="bCap" disabled title="Captura original de Discord a la hora que se está viendo (solo días subidos con subir_capturas.py)">📷 Capturas</button>
@@ -473,6 +491,12 @@ document.addEventListener('click', (ev) => { if (!ev.target.closest('.capa')) do
 const modoHiro = (inv) => { est.hiro.invertir = inv; guardar('hiroCapas', est); armarBarra(); redibujar(); };
 $('bHiroNormal').onclick = () => modoHiro(false);
 $('bHiroInv').onclick = () => modoHiro(true);
+// 2-dic: botones del celular (capas y recuadros escondidos por defecto); el estado queda guardado
+for (const [b, cl] of [['bMovCapas', 'movCapas'], ['bMovInfo', 'movInfo']]) {
+  if (localStorage.getItem('hiro_' + cl) === '1') document.body.classList.add(cl);
+  $(b).classList.toggle('on', document.body.classList.contains(cl));
+  $(b).onclick = () => { const on = document.body.classList.toggle(cl); localStorage.setItem('hiro_' + cl, on ? '1' : '0'); $(b).classList.toggle('on', on); };
+}
 $('bReset').onclick = () => { est = copia(DEFECTO); guardar('hiroCapas', est); armarBarra(); redibujar(); };
 // el eje del precio muestra el precio real del MES en modo MES 24h (las velas van en escala SPX: se le suma la base)
 // 1-dic (Guillermo: "en alguna parte pongamos cuánto le falta a la vela para cerrarse"): contador como el de TradingView, debajo
