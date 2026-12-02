@@ -178,9 +178,14 @@ class Mes {
     const P = { '30m': ['30m', 90], '1h': ['h', 200], '4h': ['4h', 400], '1D': ['d', 365 * 4], '1W': ['w', 365 * 12], '1M': ['mo', 365 * 12] }[tf];
     if (!P) throw new Error('temporalidad no válida');
     const continuo = ['1D', '1W', '1M'].includes(tf), sim = continuo ? '/MES:XCME' : contratoDe(cal.fechaET()).simbolo;
+    return this.velasPeriodo(sim, P[0], P[1], continuo ? 900000 : 60000);
+  }
+  // velas de un período de dxLink ('2m', '15m', 'h', '2h', '4h', 'd', 'w', 'mo'...) desde hace 'dias' días; caché de 'ttl' ms
+  async velasPeriodo(sim, periodo, dias, ttl = 60000) {
     this._hist = this._hist || new Map();
-    const k = sim + '|' + tf, c = this._hist.get(k);
-    if (c && Date.now() - c.t < (continuo ? 900000 : 60000)) return c.r;
+    const P = [periodo, dias], continuo = sim === '/MES:XCME';
+    const k = sim + '|' + periodo + '|' + dias, c = this._hist.get(k);
+    if (c && Date.now() - c.t < ttl) return c.r;
     const q = (await this.tt._req('/api-quote-tokens')).data;
     const velas = new Map();
     await new Promise((ok) => {

@@ -1061,10 +1061,10 @@ const epochNY = (f, hm) => {   // AAAA-MM-DD + hh:mm en hora de Nueva York -> ep
 function pedirFases() {
   if (!(est.conf.on && est.conf.fases && fecha) || ttdFasesPidiendo) return;
   const hasta = corte != null ? epochNY(fecha, hmDe(corte)) : null;
-  const clave = hasta ? 'h' + hasta : 'vivo' + Math.floor(Date.now() / 60000);   // en vivo: a lo sumo una vez por minuto
+  const clave = (esMes() ? 'MES' : 'SPX') + (hasta ? 'h' + hasta : 'vivo' + Math.floor(Date.now() / 60000));   // en vivo: a lo sumo una vez por minuto (y otra vez al cambiar de mercado)
   if (clave === ttdFasesClave) return;
   ttdFasesPidiendo = true;
-  fetch('/api/ttd-fases' + (hasta ? '?hasta=' + hasta : '')).then((r) => r.json()).then((j) => {
+  fetch('/api/ttd-fases?mercado=' + (esMes() ? 'MES' : 'SPX') + (hasta ? '&hasta=' + hasta : '')).then((r) => r.json()).then((j) => {
     if (j && j.ok) { ttdFases = j.filas; ttdFasesClave = clave; pintarTTD(); }
   }).catch(() => {}).finally(() => { ttdFasesPidiendo = false; });
 }
@@ -1837,7 +1837,7 @@ const SEP_AY = '<hr style="border:0;border-top:1px solid #333;margin:5px 0">';
 const enSerie = (serie, time) => { let v; for (const x of serie.data()) { if (x.time > time) break; if (x.value != null) v = x.value; } return v; };
 function lineasEnCursor(p) {
   const out = [], y = p.point.y;
-  const cerca = (v) => { if (v == null) return false; const yy = sBase.priceToCoordinate(v); return yy != null && Math.abs(yy - y) <= 5; };
+  const cerca = (v) => { if (v == null) return false; const yy = sBase.priceToCoordinate(v); return yy != null && Math.abs(yy - y) <= 8; };   // 1-dic: 8 px (con 5 costaba acertarle a la línea)
   for (const [clave, serie] of Object.entries(L)) {
     if (!serie.options().visible) continue;
     const v = enSerie(serie, p.time);
@@ -1847,12 +1847,12 @@ function lineasEnCursor(p) {
     if (!cerca(v)) continue;
     const m = AY_TITULO.find(([re]) => re.test(tit)); if (!m) continue;
     const def = typeof m[1] === 'string' ? AY_LINEA[m[1]] : m[1];
-    out.push(caja(def[0], def[1], `Nivel <span class="v">${fP(v)}</span><br>${def[2]}`));
+    out.push(caja(def[0], def[1], `Nivel <span class="v">${fP(/ MES /.test(tit) ? v + baseVista() : v)}</span>${/ MES /.test(tit) ? ' (precio del MES)' : ''}<br>${def[2]}`));   // los niveles del MES se muestran en precio del MES
   }
   { const v = enSerie(sVwapH, p.time); if (cerca(v)) out.push(caja('VWAP de la sesión (MES)', '#f472b6', `Nivel <span class="v">${fP(v + baseVista())}</span> en el MES<br>Precio <b>promedio</b> de la sesión (desde las 6 pm), ponderado por volumen. <b>Por encima</b>, mandan los compradores; <b>por debajo</b>, los vendedores. Es la referencia que miran los institucionales: un pullback a la VWAP a favor de la tendencia suele ser buena zona de entrada.<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>`)); }
   est.kgs.medias.forEach((x, i) => {
     if (!(est.kgs.on && x.on)) return; const v = enSerie(sMA[i], p.time);
-    if (cerca(v)) out.push(caja(`${x.tipo} ${x.p} (Medias KGS)`, x.color, `Valor <span class="v">${fP(v)}</span><br>Media ${x.tipo === 'EMA' ? 'exponencial' : 'simple'} de ${x.p} velas de ${tf === 60 ? '1 hora' : tf + ' min'}. Precio encima = tendencia a favor; los cruces entre medias marcan cambios de fase.`));
+    if (cerca(v)) out.push(caja(`${x.tipo} ${x.p} (Medias KGS)`, x.color, `Valor <span class="v">${fP(esMes() ? Math.round((v + baseVista()) * 100) / 100 : v)}</span><br>Media ${x.tipo === 'EMA' ? 'exponencial' : 'simple'} de ${x.p} velas de ${tf === 60 ? '1 hora' : tf + ' min'}. Precio encima = tendencia a favor; los cruces entre medias marcan cambios de fase.`));
   });
   return out;
 }

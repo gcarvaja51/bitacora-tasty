@@ -17190,9 +17190,24 @@ function ttdFase(closes) {
   const fase = e10 > e20 ? (arriba ? 2 : 3) : e10 < e20 ? (abajo ? 4 : 1) : 1;
   return { fase, close: +c.toFixed(2), ema10: +e10.toFixed(2), ema20: +e20.toFixed(2) };
 }
+// 1-dic (Guillermo: "la Confluencia TTD, revisa para que funcione con SPX y también con MES"): ?mercado=MES calcula las mismas fases
+// con las velas del MES (dxLink): 2m a 4h del contrato vigente, diario y semanal del continuo (el SPX sale de Yahoo, como antes)
+const TTD_MES = [['2m', '2m', 3, 120], ['5m', '5m', 5, 300], ['15m', '15m', 10, 900], ['30m', '30m', 20, 1800], ['1h', 'h', 40, 3600], ['2h', '2h', 70, 7200], ['4h', '4h', 140, 14400], ['D', 'd', 400, 86400], ['W', 'w', 365 * 5, 604800]];
 app.get('/api/ttd-fases', async (req, res) => {
   try {
     const hasta = Number(req.query.hasta) > 0 ? Number(req.query.hasta) : null;
+    if (String(req.query.mercado || '').toUpperCase() === 'MES') {
+      const filas = [], contrato = contratoMes(calendario.fechaET()).simbolo;
+      for (const [tf, periodo, dias, seg] of TTD_MES) {
+        const sim = tf === 'D' || tf === 'W' ? '/MES:XCME' : contrato;
+        let velas = [];
+        try { velas = (await mes.velasPeriodo(sim, periodo, dias, tf === 'D' || tf === 'W' ? 900000 : 60000)).velas.map(([t, , , , c]) => ({ t: Math.round(t / 1000), c })); } catch { velas = []; }
+        if (hasta) velas = velas.filter((v) => v.t + seg <= hasta);
+        const f = ttdFase(velas.map((v) => v.c));
+        filas.push({ tf, ...(f || { fase: null }), vela: velas.length ? velas[velas.length - 1].t : null });
+      }
+      return res.json({ ok: true, mercado: 'MES', criterio: 'EMA10/EMA20 + cierre sobre/bajo ambas (velas del MES)', hasta, filas });
+    }
     const filas = [];
     for (const [tf, intervalo, rango, seg] of TTD_TF) {
       let velas = await ttdVelas(intervalo, rango);
