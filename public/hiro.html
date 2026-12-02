@@ -1333,6 +1333,7 @@ function lienzoNiveles() {
   lienzoGammaPropia(ctx, W, H);
   lienzoSenal(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
+  lienzoEntradasC(ctx, W, H);
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
   // 76 % si está el de GexBot Classic, que va del 45 % hacia la derecha) y van más finas; la etiqueta sigue en el eje.
@@ -1562,6 +1563,34 @@ function lienzoNocheMes(ctx, W, H) {
       'Fase 2/4 en 15 min (o 5 min), impulso y pullback a la EMA 10 de 2 min, gatillo saliendo de las EMAs.');
     zona(x - w / 2, compra ? yv + gap : yTop, w, h + fl, ay + AY_CLIC, { tt: s.tt, s: sD });
     marcaDecision(ctx, s.tt, sD, x, yTop, w, h);
+  }
+  ctx.restore();
+}
+// la vela de cada entrada de la cuenta C, pintada en fucsia con una etiqueta "C" (o "C M" si fue manual)
+function lienzoEntradasC(ctx, W, H) {
+  if (!entradasC.length) return;
+  const ancho = W - gM.priceScale('right').width();
+  const vm = esMes() ? velasMesTf(mesData.velas) : null;
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const e of entradasC) {
+    const m = +e.hora.slice(0, 2) * 60 + +e.hora.slice(3, 5);
+    let vela = null;
+    if (vm) { const k = Math.floor(msDeRealH(m) / tf) * tf; vela = vm.find((x) => x.k === k); }
+    else { const hb = balde(e.hora); let o = null, h = -Infinity, l = Infinity, cc = null; for (const v of velasDia) { if (balde(String(v.hora).slice(0, 5)) !== hb) continue; if (o == null) o = v.o; h = Math.max(h, v.h); l = Math.min(l, v.l); cc = v.c; } if (o != null) vela = { time: ts(fecha, hb), o, h, l, c: cc }; }
+    if (!vela) continue;
+    const x = gM.timeScale().timeToCoordinate(vela.time); if (x == null || x < 0 || x > ancho) continue;
+    let bs = 6; try { bs = gM.timeScale().options().barSpacing || 6; } catch { bs = 6; }
+    const Y = (p) => sBase.priceToCoordinate(p), yh = Y(vela.h), yl = Y(vela.l), yo = Y(vela.o), yc = Y(vela.c); if ([yh, yl, yo, yc].some((y) => y == null)) continue;
+    const w = Math.max(3, bs * 0.7);
+    ctx.globalAlpha = 1; ctx.strokeStyle = FUCSIA; ctx.fillStyle = FUCSIA; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, yh); ctx.lineTo(x, yl); ctx.stroke();
+    ctx.fillRect(x - w / 2, Math.min(yo, yc), w, Math.max(1.5, Math.abs(yo - yc)));
+    const compra = e.lado === 'C', txt = 'C' + (e.tt === 0 ? ' M' : '');
+    ctx.font = 'bold 10px Inter, system-ui'; const tw = ctx.measureText(txt).width + 8, th = 13;
+    const yt = compra ? yl + 6 : yh - 6 - th;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - tw / 2, yt, tw, th, 3); else ctx.rect(x - tw / 2, yt, tw, th); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(txt, x, yt + th / 2 + 0.5);
+    zona(x - tw / 2, yt, tw, th, caja(`Tu entrada · cuenta C${e.tt === 0 ? ' (manual, sin señal)' : ''}`, FUCSIA, `${compra ? '▲ COMPRA' : '▼ VENTA'} de ${e.contratos} MES a las <b>${e.hora}</b> en <span class="v">${e.entrada}</span> (precio del MES)`));
   }
   ctx.restore();
 }
@@ -1809,9 +1838,11 @@ async function cargarDecisiones() {
   pedirLienzo();
 }
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
-let lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null;
+let lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC = [];
 function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;
+  // 1-dic (Guillermo: "que haya una marca fucsia en la vela en que entro para saber cuál es"): entradas de C de la sesión
+  { const vistas = new Map(); for (const t of [...((c && c.hoy && c.hoy.trades) || []), ...((c && c.hoy && c.hoy.abiertas) || [])]) { const k = t.hora + t.lado + t.entrada; if (!vistas.has(k)) vistas.set(k, { hora: t.hora, lado: t.lado, entrada: t.entrada, tt: t.tt, contratos: t.contratos }); } entradasC = [...vistas.values()]; }
   if (arrastreC) return;   // no se redibuja mientras se arrastra una línea
   for (const [sr, l] of lineasC) { try { sr.removePriceLine(l); } catch {} }
   lineasC = []; arrastrablesC = [];

@@ -275,6 +275,13 @@ function marcas() {
     ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: compra ? 'belowBar' : 'aboveBar', shape: compra ? 'arrowUp' : 'arrowDown', color,
       text: (s.noche ? (pasa ? (s.tt === 15 ? 'A' : 'B') : '') : 'D') + s.tt + (s.reentrada ? '+' + (s.orden - 1) : '') + (d ? (d.decision === 'aprobar' ? ' ✓' : ' ✕') : '') });
   }
+  // 1-dic (Guillermo: "una marca fucsia en la vela en que entro"): las entradas de la cuenta C (aprobadas y manuales)
+  { const c = fondeo && fondeo.cuentas && fondeo.cuentas.find((x) => x.id === 'C'), h = c && c.hoy, vistas = new Set();
+    if (h && datos.fecha === datos.sesionEnCurso.dia) for (const t of [...(h.trades || []), ...(h.abiertas || [])]) {
+      const clave = t.hora + t.lado + t.entrada; if (vistas.has(clave)) continue; vistas.add(clave);
+      const m = +t.hora.slice(0, 2) * 60 + +t.hora.slice(3, 5), k = Math.floor(msDeReal(m) / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); if (!v) continue;
+      ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: t.lado === 'C' ? 'belowBar' : 'aboveBar', shape: 'circle', color: '#e040fb', text: 'C' + (t.tt === 0 ? ' M' : '') });
+    } }
   if (ver('ses', 'marcas')) for (const a of aperturas(true)) {   // etiqueta discreta arriba de la vela de apertura (también en los días previos)
     const k = Math.floor(a.ms / tf) * tf;
     ms.push({ time: tNY(a.t - (a.ms - k) * 60000), position: 'aboveBar', shape: 'square', size: 0, color: '#8b7fd4', text: a.nombre });
