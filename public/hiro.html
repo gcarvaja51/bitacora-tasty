@@ -1835,9 +1835,9 @@ const AY_TITULO = [
 ];
 const SEP_AY = '<hr style="border:0;border-top:1px solid #333;margin:5px 0">';
 const enSerie = (serie, time) => { let v; for (const x of serie.data()) { if (x.time > time) break; if (x.value != null) v = x.value; } return v; };
-function lineasEnCursor(p) {
+function lineasEnCursor(p, margen = 8) {
   const out = [], y = p.point.y;
-  const cerca = (v) => { if (v == null) return false; const yy = sBase.priceToCoordinate(v); return yy != null && Math.abs(yy - y) <= 8; };   // 1-dic: 8 px (con 5 costaba acertarle a la línea)
+  const cerca = (v) => { if (v == null) return false; const yy = sBase.priceToCoordinate(v); return yy != null && Math.abs(yy - y) <= margen; };   // 1-dic: 8 px (con 5 costaba acertarle a la línea)
   for (const [clave, serie] of Object.entries(L)) {
     if (!serie.options().visible) continue;
     const v = enSerie(serie, p.time);
@@ -1867,6 +1867,15 @@ function mostrarAyuda(html, p, cont) {
   if (y + h > window.innerHeight - 8) y = r.top + p.point.y - h - 14;
   d.style.left = Math.max(4, x) + 'px'; d.style.top = Math.max(4, y) + 'px';
 }
+// 1-dic (Guillermo: "paso el mouse por VAL, VAH... y no me dice nada; que vea el comentario sobre la línea y mejor sobre el ícono"):
+// sobre el eje de precios de la derecha el gráfico no avisa nada; este manejador muestra la ayuda del nivel cuya etiqueta está bajo el mouse
+$('gMain').addEventListener('mousemove', (ev) => {
+  const rc = $('gMain').getBoundingClientRect(), x = ev.clientX - rc.left, y = ev.clientY - rc.top, ancho = rc.width - gM.priceScale('right').width();
+  if (x < ancho || y > rc.height - gM.timeScale().height()) return;   // solo sobre el eje de precios
+  const d = sBase.data ? sBase.data() : [], u = [...d].reverse().find((q) => q.value != null);
+  const ls = u ? lineasEnCursor({ point: { x, y }, time: u.time }, 9) : [];
+  if (ls.length) mostrarAyuda(ls.slice(0, 2).join(SEP_AY), { point: { x: Math.max(0, ancho - 360), y } }, 'gMain'); else mostrarAyuda(null);
+});
 gM.subscribeCrosshairMove((p) => {
   if (typeof cruzEspejo !== 'undefined' && cruzEspejo) return mostrarAyuda(null);   // cruz puesta desde la pantalla derecha: sin ayudas
   if (!p || !p.point) return mostrarAyuda(null);

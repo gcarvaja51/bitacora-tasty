@@ -279,7 +279,7 @@ if (!MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1') hiro.start();
 // virtuales de MES sobre el precio del SPX, con las entradas de la señal 15m/2m de Discord data. No manda órdenes a ningún bróker.
 // ── MES minuto a minuto (2026-12-01) — ver src/mes.js. Velas de 1 min del futuro MES (contrato vigente), de día y de noche, por la
 // conexión de datos de TastyTrade. La prueba de fondeo se mide con este precio (es lo que se opera en MFFU). Apagar con MES_APAGADO=1.
-const { Mes, contratoDe: contratoMes, realDeMs } = require('./src/mes');
+const { Mes, contratoDe: contratoMes, realDeMs, sesionDe: sesionMesDe } = require('./src/mes');
 const mes = new Mes({ tt, dataDir: DATA_DIR, log: (m) => console.log(m) });
 if (!MODO_PRUEBAS && process.env.MES_APAGADO !== '1') mes.start();
 const { FondeoDemo, pasaFiltroNoche } = require('./src/fondeo_demo');
@@ -17197,11 +17197,17 @@ app.get('/api/ttd-fases', async (req, res) => {
   try {
     const hasta = Number(req.query.hasta) > 0 ? Number(req.query.hasta) : null;
     if (String(req.query.mercado || '').toUpperCase() === 'MES') {
-      const filas = [], contrato = contratoMes(calendario.fechaET()).simbolo;
-      for (const [tf, periodo, dias, seg] of TTD_MES) {
-        const sim = tf === 'D' || tf === 'W' ? '/MES:XCME' : contrato;
-        let velas = [];
-        try { velas = (await mes.velasPeriodo(sim, periodo, dias, tf === 'D' || tf === 'W' ? 900000 : 60000)).velas.map(([t, , , , c]) => ({ t: Math.round(t / 1000), c })); } catch { velas = []; }
+      // 2m a 4h: se arman con las velas de 1 min del MES ya guardadas (instantáneo), alineadas a las 6 pm como la sesión de MFFU.
+      // Diario y semanal: del continuo por dxLink (en paralelo, caché de 15 min). Antes se pedían las 9 una tras otra y tardaba.
+      const contrato = contratoMes(calendario.fechaET()).simbolo;
+      const desdeT = Date.now() - 9 * 86400000;   // 4h necesita ~21 velas: con 9 días sobra
+      const uno = [...mes.mapa(contrato).values()].filter((v) => v[0] >= desdeT).sort((a, b) => a[0] - b[0]);
+      const sesDe = (t) => { let x = mes.ses.get(t); if (x === undefined) { x = sesionMesDe(t); mes.ses.set(t, x); } return x; };   // caché del colector: el cálculo de fecha es lo caro
+      const agrupar = (min) => { const out = []; for (const [t, , , , c] of uno) { const s0 = sesDe(t); if (!s0) continue; const k = Math.floor(s0.ms / min) * min, clave = s0.dia + '|' + k, u = out[out.length - 1]; if (u && u.clave === clave) { u.c = c; } else out.push({ clave, t: Math.round((t - (s0.ms - k) * 60000) / 1000), c }); } return out; };
+      const largas = await Promise.all(['d', 'w'].map((p) => mes.velasPeriodo('/MES:XCME', p, p === 'd' ? 400 : 365 * 5, 900000).then((r) => r.velas.map(([t, , , , c]) => ({ t: Math.round(t / 1000), c }))).catch(() => [])));
+      const filas = [];
+      for (const [tf, , , seg] of TTD_MES) {
+        let velas = tf === 'D' ? largas[0] : tf === 'W' ? largas[1] : agrupar({ '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 }[tf]);
         if (hasta) velas = velas.filter((v) => v.t + seg <= hasta);
         const f = ttdFase(velas.map((v) => v.c));
         filas.push({ tf, ...(f || { fase: null }), vela: velas.length ? velas[velas.length - 1].t : null });
