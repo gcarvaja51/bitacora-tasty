@@ -17355,6 +17355,12 @@ app.get('/api/mes', async (req, res) => {
       velas: velas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms]), previas: previas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms]), senales: [...noche, ...dia].sort((a, b) => a.ms - b.ms) });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// 1-dic: temporalidades largas del gráfico MES 24h (30m, 1h, 4h del contrato vigente; 1D, 1W, 1M del continuo). Solo lectura.
+app.get('/api/mes/historia', async (req, res) => {
+  if (!['30m', '1h', '4h', '1D', '1W', '1M'].includes(String(req.query.tf))) return res.status(400).json({ ok: false, error: 'tf: 30m, 1h, 4h, 1D, 1W o 1M' });
+  try { const r = await mes.historia(String(req.query.tf || '')); res.json({ ok: true, tf: req.query.tf, ...r }); }
+  catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 // 1-dic: velas del MES que manda el respaldo del PC (scripts/mes_respaldo.js) cuando dxLink rechaza la conexión desde Railway
 // ("502"). Firma HMAC-SHA256 con TT_CLIENT_SECRET sobre "ts|simbolo|n|último t"; vence a los 5 minutos.
 app.post('/api/mes/velas', (req, res) => {

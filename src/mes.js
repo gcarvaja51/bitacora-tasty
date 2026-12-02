@@ -171,6 +171,50 @@ class Mes {
     const t = Math.max(...m.keys()), [, o, h, l, c] = m.get(t);
     return { t, o, h, l, c, simbolo: sim };
   }
+  // 1-dic (Guillermo: "pon las temporalidades completas desde 1 m hasta 1 mes"): velas de 30m / 1h / 4h del contrato vigente y
+  // diarias / semanales / mensuales del MES continuo (el contrato trimestral solo existe unos meses). Pedido puntual a dxLink
+  // (máx. 8.000 velas por pedido) con caché: 1 min para las intradía, 15 min para las largas.
+  async historia(tf) {
+    const P = { '30m': ['30m', 90], '1h': ['h', 200], '4h': ['4h', 400], '1D': ['d', 365 * 4], '1W': ['w', 365 * 12], '1M': ['mo', 365 * 12] }[tf];
+    if (!P) throw new Error('temporalidad no válida');
+    const continuo = ['1D', '1W', '1M'].includes(tf), sim = continuo ? '/MES:XCME' : contratoDe(cal.fechaET()).simbolo;
+    this._hist = this._hist || new Map();
+    const k = sim + '|' + tf, c = this._hist.get(k);
+    if (c && Date.now() - c.t < (continuo ? 900000 : 60000)) return c.r;
+    const q = (await this.tt._req('/api-quote-tokens')).data;
+    const velas = new Map();
+    await new Promise((ok) => {
+      const ws = new WebSocket(q['dxlink-url']); const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+      let quieto = null; const fin = () => { clearTimeout(quieto); clearTimeout(tope); try { ws.close(); } catch {} ok(); };
+      const tope = setTimeout(fin, 20000);
+      ws.on('open', () => send({ type: 'SETUP', channel: 0, keepaliveTimeout: 60, acceptKeepaliveTimeout: 60, version: '0.1-bitacora-mes-hist' }));
+      ws.on('message', (raw) => {
+        try {
+          const d = JSON.parse(raw.toString());
+          if (d.type === 'AUTH_STATE' && d.state === 'UNAUTHORIZED') send({ type: 'AUTH', channel: 0, token: q.token });
+          else if (d.type === 'AUTH_STATE' && d.state === 'AUTHORIZED') send({ type: 'CHANNEL_REQUEST', channel: 11, service: 'FEED', parameters: { contract: 'AUTO' } });
+          else if (d.type === 'CHANNEL_OPENED') {
+            send({ type: 'FEED_SETUP', channel: 11, acceptAggregationPeriod: 1, acceptDataFormat: 'COMPACT', acceptEventFields: { Candle: CAMPOS } });
+            send({ type: 'FEED_SUBSCRIPTION', channel: 11, reset: true, add: [{ type: 'Candle', symbol: `${sim}{=${P[0]}}`, fromTime: Date.now() - P[1] * 86400000 }] });
+          } else if (d.type === 'FEED_DATA') {
+            for (let i = 0; i < d.data.length; i += 2) {
+              if (d.data[i] !== 'Candle') continue;
+              const v = d.data[i + 1], n = CAMPOS.length;
+              for (let j = 0; j + n <= v.length; j += n) {
+                const t = +v[j + 2], o = num(v[j + 3]), cc = num(v[j + 6]); if (!t || !o || !cc) continue;
+                velas.set(t, [t, o, num(v[j + 4]) ?? Math.max(o, cc), num(v[j + 5]) ?? Math.min(o, cc), cc]);
+              }
+            }
+            clearTimeout(quieto); quieto = setTimeout(fin, 3000);
+          }
+        } catch { /* un mensaje raro no corta el pedido */ }
+      });
+      ws.on('error', fin); ws.on('close', fin);
+    });
+    const r = { simbolo: sim, continuo, velas: [...velas.values()].sort((a, b) => a[0] - b[0]) };
+    if (r.velas.length) this._hist.set(k, { t: Date.now(), r });
+    return r;
+  }
   estado() { return { conectado: !!(this.ws && this.ws.readyState === 1), vivo: this.vivo, contratos: this.subs, ultimaVela: this.ultimaVela ? new Date(this.ultimaVela).toISOString() : null, ...this.diag }; }
 }
 
