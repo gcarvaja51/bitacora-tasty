@@ -89,7 +89,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
     // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
     // 1-dic (Guillermo: "era más para saber que todo estuviera bien, esa no cuenta"): una entrada excluida no se simula ni cuenta
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && !d.excluida && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
-      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ses: true,
+      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ses: true,
         manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + 1, precio: d.cierre.precio } : null }))
       .sort((a, b) => a.fin - b.fin);
     return { lista, tt: null, r30: null };
@@ -188,6 +188,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
         aj.hecho = true;
         if (aj.stop != null) { p.stop = aj.stop; p.stopManual = true; p.trailDist = Math.max(0, dir(p) * (p.mejor - aj.stop)); }
         if (aj.tieneMeta) p.meta = aj.meta;
+        if (aj.mitad != null && !p.parcialHecho) p.mitad = aj.mitad;   // 1-dic: la línea de la mitad también se mueve
       }
       const d = dir(vivas[0]), extremo = d > 0 ? v.l : v.h;
       // stops en orden de cercanía (el más cercano al precio primero); antes de cada uno se mira si el piso llega antes
@@ -209,11 +210,11 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       for (const p of resto) {
         if (p.meta != null && (d > 0 ? v.h >= p.meta : v.l <= p.meta)) { cerrar(p, p.meta, v.m, p.ajustes && p.ajustes.some((a) => a.tieneMeta) ? 'take profit' : 'meta'); continue; }
         // a +20 pts ($100 por MES) se cierra la mitad; el resto sigue de runner
-        const nivel = p.entrada + d * C.parcialPts;
+        const nivel = p.mitad != null ? p.mitad : p.entrada + d * C.parcialPts;
         if (C.parcialPts && !p.parcialHecho && (d > 0 ? v.h >= nivel : v.l <= nivel)) {
           // 1-dic (Guillermo: "con 3 contratos cierra 2 y deja 1 runner"): la mitad redondea hacia ARRIBA; con 1 contrato no hay mitad
           const n = p.contratos > 1 ? Math.ceil(p.contratos * C.parcialFrac) : 0;
-          if (n >= 1) cerrar(p, r2(nivel), v.m, `mitad +${C.parcialPts}`, n);
+          if (n >= 1) cerrar(p, r2(nivel), v.m, `mitad +${r2(d * (nivel - p.entrada))}`, n);
           p.parcialHecho = true;
         }
       }
@@ -254,6 +255,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (aj.hecho) continue;
     if (aj.stop != null) { p.stop = aj.stop; p.stopManual = true; p.trailDist = Math.max(0, dir(p) * (p.mejor - aj.stop)); p.ajustePendiente = true; }
     if (aj.tieneMeta) { p.meta = aj.meta; p.ajustePendiente = true; }
+    if (aj.mitad != null && !p.parcialHecho) { p.mitad = aj.mitad; p.ajustePendiente = true; }
   }
   if (pos.length) {   // en vivo: posiciones abiertas con su resultado flotante
     const u = velas[velas.length - 1];
@@ -471,7 +473,7 @@ class FondeoDemo {
     if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de la sesión en curso' };
     if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
     if (decision === 'excluir') return this.excluir({ fecha, tt, lado, fin, nota });
-    if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta });
+    if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta, mitad: arguments[0].mitad });
     if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };
     const { precio, fuente } = this.ultimoPrecio(hoy), at = ahora;
     const pasaron = msDeReal(at) - msDeReal(+fin);
@@ -510,7 +512,7 @@ class FondeoDemo {
     return { ok: true, decision: d };
   }
   // 1-dic: mover el stop y/o el take profit de una entrada abierta de la cuenta C. meta: número = TP, null/'' = quitar el TP.
-  ajustar({ fecha, tt, lado, fin, stop, meta }) {
+  ajustar({ fecha, tt, lado, fin, stop, meta, mitad }) {
     const hoy = this.sesionAhora().dia, at = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se ajusta lo de la sesión en curso' };
     const d = this.estado.decisiones.find((x) => x.fecha === fecha && x.tt === +tt && x.lado === lado && x.fin === +fin && x.decision === 'aprobar');
@@ -529,7 +531,13 @@ class FondeoDemo {
       if (meta === null || meta === '') aj.meta = null;
       else { const m = tick(+meta); if (!Number.isFinite(m) || dd * (m - precio) <= 0) return { ok: false, error: `el take profit tiene que quedar ${lado === 'C' ? 'por encima' : 'por debajo'} del precio actual (${precio})` }; aj.meta = m; }
     }
-    if (!('stop' in aj) && !('meta' in aj)) return { ok: false, error: 'nada que ajustar' };
+    if (mitad != null && mitad !== '') {
+      if (abierta.parcialHecho) return { ok: false, error: 'la mitad ya se cerró' };
+      const mi = tick(+mitad);
+      if (!Number.isFinite(mi) || dd * (mi - precio) <= 0) return { ok: false, error: `la mitad tiene que quedar ${lado === 'C' ? 'por encima' : 'por debajo'} del precio actual (${precio})` };
+      aj.mitad = mi;
+    }
+    if (!('stop' in aj) && !('meta' in aj) && !('mitad' in aj)) return { ok: false, error: 'nada que ajustar' };
     (d.ajustes = d.ajustes || []).push(aj);
     this.guardar(); this.tick();   // la página vuelve a pedir el estado al instante; el ajuste ya se ve como pendiente
     return { ok: true, ajuste: aj, precio };

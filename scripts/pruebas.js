@@ -2700,6 +2700,11 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     const dp = { fecha: '2026-12-01', tt: 15, lado: 'V', fin: 600, decision: 'aprobar', at: 600, precio: 7000, ajustes: [{ at: 610, stop: 7010 }] };
     r = simularDia(C, '2026-12-01', [], vp, est, { completo: false, cierreMin: 960, decisiones: [dp] });
     chequear('Stop movido en el último minuto: la posición en vivo ya lo muestra (pendiente)', r.abiertas[0] && r.abiertas[0].stop === 7010 && r.abiertas[0].ajustePendiente === true, JSON.stringify(r.abiertas.map((x) => [x.stop, x.ajustePendiente]))); }
+  { const hh3 = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const vm = []; for (let m = 600; m <= 640; m++) { const p = 7000 + (m - 600); vm.push({ hora: hh3(m), o: p, h: p + 0.25, l: p - 0.25, c: p }); }
+    const dm = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 600, decision: 'aprobar', at: 600, precio: 7000, ajustes: [{ at: 602, mitad: 7012 }] };
+    r = simularDia(C, '2026-12-01', [], vm, est, { completo: true, cierreMin: 960, decisiones: [dm] });
+    chequear('Mitad movida a mano a +12: cierra la mitad en 7.012 y el resto sigue', r.trades[0] && r.trades[0].motivo === 'mitad +12' && r.trades[0].salida === 7012 && r.trades[0].contratos === 1 && r.trades[1] && r.trades[1].contratos === 1, JSON.stringify(r.trades.map((t) => [t.motivo, t.contratos, t.salida]))); }
   r = simularDia(A, '2026-12-01', [], velas, est, op([]));
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
 }

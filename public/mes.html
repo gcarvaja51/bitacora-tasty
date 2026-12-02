@@ -330,7 +330,7 @@ function nivelesYPosiciones() {
     lineasPrecio.push(ls); arrastrables.push({ linea: ls, a, campo: 'stop' });
     if (a.meta != null) { const lt = sV.createPriceLine({ price: +a.meta, color: '#22c55e', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `⇕ C${a.tt} take profit` }); lineasPrecio.push(lt); arrastrables.push({ linea: lt, a, campo: 'meta' }); }
     else { const lt = sV.createPriceLine({ price: +a.entrada + (a.lado === 'C' ? 40 : -40), color: 'rgba(34,197,94,0.45)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: `⇕ C${a.tt} take profit: arrástrala para ponerlo` }); lineasPrecio.push(lt); arrastrables.push({ linea: lt, a, campo: 'meta' }); }   // sin TP: línea tenue para arrastrar
-    if (!a.parcialHecho && a.mitad != null) lineasPrecio.push(sV.createPriceLine({ price: +a.mitad, color: '#089981', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `C${a.tt} mitad` }));
+    if (!a.parcialHecho && a.mitad != null) { const lm = sV.createPriceLine({ price: +a.mitad, color: '#089981', lineWidth: 2, lineStyle: 1, axisLabelVisible: true, title: `⇕ C${a.tt} mitad` }); lineasPrecio.push(lm); arrastrables.push({ linea: lm, a, campo: 'mitad' }); }
   }
   // panel de la cuenta C
   const sg = (x) => `<b class="${x >= 0 ? 'pos' : 'neg'}">${x >= 0 ? '+' : '−'}$${Math.abs(Math.round(x))}</b>`;
@@ -409,7 +409,7 @@ const AY = {
   cta: (tipo, a) => caja({ entrada: 'Entrada de la cuenta C', stop: '⇕ Stop de la cuenta C', tp: '⇕ Take profit de la cuenta C', mitad: 'Mitad de la cuenta C (+20 pts)' }[tipo], tipo === 'stop' ? '#f23645' : tipo === 'entrada' ? '#a78bfa' : '#22c55e',
     `${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.contratos} MES desde las ${a.hora} en <span class="v">${a.entrada}</span> · ahora ${a.actual} (${a.pts >= 0 ? '+' : ''}${a.pts} pts, ${a.usd >= 0 ? '+' : '−'}${Math.abs(Math.round(a.usd))})<br>`
     + ({ entrada: 'El precio al que entraste.', stop: `Stop en <span class="v">${a.stop}</span>${a.stopManual ? ' (lo moviste a mano)' : a.stop !== a.stop0 ? ' (ya subió con el precio)' : ''}. Sube solo con el precio, siempre a la misma distancia del mejor precio. <b>Arrástralo</b> para moverlo.`,
-      tp: `Take profit en <span class="v">${a.meta}</span>: al tocarlo se cierra todo lo que quede. <b>Arrástralo</b> para moverlo.`, mitad: `A +20 pts (${a.mitad}) se cierra la mitad de los contratos y el resto sigue de runner con el stop en la entrada.` })[tipo]),
+      tp: `Take profit en <span class="v">${a.meta}</span>: al tocarlo se cierra todo lo que quede. <b>Arrástralo</b> para moverlo.`, mitad: `En <span class="v">${a.mitad}</span> se cierra la mitad de los contratos y el resto sigue de runner. <b>Arrástrala</b> para moverla.` })[tipo]),
   media: (cfg, val, precio) => caja(`${cfg.tipo} ${cfg.p}`, cfg.color, `Valor <span class="v">${fP(val.toFixed(2))}</span> · el precio está <b>${precio >= val ? 'por encima' : 'por debajo'}</b> (${fP(Math.abs(precio - val).toFixed(2))} pts)<br>`
     + (cfg.p <= 20 ? 'Media corta: con la EMA 10 y la EMA 20 se lee la fase (Weinstein). EMA 10 sobre EMA 20 y subiendo = fase 2 (alcista); al revés = fase 4 (bajista). El pullback a la EMA 10 es la zona de entrada.'
       : cfg.p >= 200 ? 'Media larga: la tendencia de fondo. Por encima, el sesgo es alcista; por debajo, bajista.' : 'Media intermedia: soporte o resistencia dinámica en tendencias.'), 'Medias (KGS) en la temporalidad del gráfico.'),
@@ -468,7 +468,7 @@ async function soltarArrastre() {
   if (!arrastre) return;
   const x = arrastre; arrastre = null; g.applyOptions({ handleScroll: true, handleScale: true }); $('grafico').style.cursor = '';
   const precio = x.linea.options().price;
-  await ajustar(x.a.tt, x.a.lado, finDe(x.a), x.campo === 'stop' ? { stop: precio } : { meta: precio }, document.querySelector(`[data-aj="${x.a.tt}|${x.a.lado}|${finDe(x.a)}"] .ajMsg`));
+  await ajustar(x.a.tt, x.a.lado, finDe(x.a), x.campo === 'stop' ? { stop: precio } : x.campo === 'mitad' ? { mitad: precio } : { meta: precio }, document.querySelector(`[data-aj="${x.a.tt}|${x.a.lado}|${finDe(x.a)}"] .ajMsg`));
   nivelesYPosiciones();
 }
 $('grafico').addEventListener('mousedown', empezarArrastre, true); $('grafico').addEventListener('touchstart', empezarArrastre, { capture: true, passive: false });
