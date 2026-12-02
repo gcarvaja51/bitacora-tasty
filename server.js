@@ -17111,7 +17111,9 @@ app.post('/api/capas/discord', (req, res) => {
     const linea = JSON.stringify(reg);
     if (linea.length > 400000) return res.status(413).json({ ok: false, error: 'registro demasiado grande' });
     const lista = capasDelDia(fecha);   // se carga ANTES de escribir: así el registro nuevo no queda dos veces
-    if (lista.length >= 800) return res.status(429).json({ ok: false, error: 'tope de registros del día' });
+    // 2-dic: el tope era 800 y ese día se llenó a las 15:30 (una lectura cada ~30 s + rellenos): desde ahí el servidor
+    // rechazaba TODAS las capas con 429 y la Bola 8 se quedaba pegada. 800 lecturas pesan ~2,2 MB: 3000 sobra y no pesa.
+    if (lista.length >= 3000) return res.status(429).json({ ok: false, error: 'tope de registros del día' });
     fs.mkdirSync(CAPAS_DIR, { recursive: true });
     fs.appendFileSync(path.join(CAPAS_DIR, fecha + '.jsonl'), linea + '\n');
     if (fecha === calendario.fechaET()) lista.push(reg);
