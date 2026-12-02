@@ -63,10 +63,10 @@ const cacheNY = new Map();
 const BOLSAS = [['Asia', 'Asia/Tokyo', '09:00'], ['Londres', 'Europe/London', '08:00'], ['NY', 'America/New_York', '09:30']];
 const fmtZona = Object.fromEntries(BOLSAS.map(([, z]) => [z, new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false })]));
 // minuto de sesión (ms) en que abre cada bolsa, buscado sobre las velas de 1 min del día
-function aperturas() {
+function aperturas(todas = false) {
   if (!datos || !datos.velas.length) return [];
-  const out = [];
-  for (const [nombre, zona, hora] of BOLSAS) { const v = datos.velas.find((x) => fmtZona[zona].format(new Date(x[0])).slice(0, 5) === hora); if (v) out.push({ nombre, ms: v[5] }); }
+  const out = [], fuente = todas ? [...datos.previas, ...datos.velas] : datos.velas;
+  for (const [nombre, zona, hora] of BOLSAS) for (const v of fuente) if (fmtZona[zona].format(new Date(v[0])).slice(0, 5) === hora) out.push({ nombre, ms: v[5], t: v[0] });
   return out;
 }
 const tNY = (t) => { let v = cacheNY.get(t); if (v == null) { const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value])); v = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) / 1000; cacheNY.set(t, v); } return v; };
@@ -128,7 +128,9 @@ function pintar(ajustar) {
   const v = agrupar(todas, tf), v15 = agrupar(todas, 15);
   const desde = datos.velas.length ? datos.velas[0][0] : Infinity;
   const e10 = ema(v, 10), e20 = ema(v, 20), f10 = ema(v15, 10), f20 = ema(v15, 20);
-  const vis = (x) => x.t >= desde;
+  // 1-dic (Guillermo: "conecta la información de las velas de días atrás, solo veo de las 6 pm en adelante"): se dibujan también
+  // los días previos (llegan para calentar las EMA); al abrir, la vista se centra en la sesión elegida
+  const vis = () => true;
   const velas = v.filter(vis).map((x) => ({ time: tNY(x.t), open: x.o, high: x.h, low: x.l, close: x.c }));
   sV.setData(velas);
   sE10.setData(v.map((x, i) => ({ time: tNY(x.t), value: e10[i] })).filter((_, i) => vis(v[i])));
@@ -142,7 +144,7 @@ function pintar(ajustar) {
   sNY.setData(v.filter(vis).map((x) => { const ms = x.k; return { time: tNY(x.t), value: 1, color: ab.has(ms) ? 'rgba(167,139,250,0.35)' : ms >= 930 && ms < 1320 ? 'rgba(120,120,140,0.10)' : 'rgba(0,0,0,0)' }; }));
   marcas();
   nivelesYPosiciones();
-  if (ajustar) g.timeScale().fitContent();
+  if (ajustar) { const i0 = velas.findIndex((x) => x.time >= tNY(desde)); g.timeScale().setVisibleLogicalRange({ from: Math.max(0, (i0 < 0 ? velas.length - 200 : i0) - 20), to: velas.length + 8 }); }
 }
 function decisionDe(s) { const ds = (fondeo && fondeo.decisiones) || []; return ds.find((d) => d.fecha === datos.fecha && d.tt === s.tt && d.lado === s.lado && d.fin === s.fin); }
 function marcas() {
@@ -158,9 +160,9 @@ function marcas() {
     ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: compra ? 'belowBar' : 'aboveBar', shape: compra ? 'arrowUp' : 'arrowDown', color,
       text: (s.noche ? (pasa ? (s.tt === 15 ? 'A' : 'B') : '') : 'D') + s.tt + (s.reentrada ? '+' + (s.orden - 1) : '') + (d ? (d.decision === 'aprobar' ? ' ✓' : ' ✕') : '') });
   }
-  for (const a of aperturas()) {   // etiqueta discreta arriba de la vela de apertura
-    const k = Math.floor(a.ms / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); if (!v) continue;
-    ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: 'aboveBar', shape: 'square', size: 0, color: '#8b7fd4', text: a.nombre });
+  for (const a of aperturas(true)) {   // etiqueta discreta arriba de la vela de apertura (también en los días previos)
+    const k = Math.floor(a.ms / tf) * tf;
+    ms.push({ time: tNY(a.t - (a.ms - k) * 60000), position: 'aboveBar', shape: 'square', size: 0, color: '#8b7fd4', text: a.nombre });
   }
   ms.sort((a, b) => a.time - b.time);
   sV.setMarkers(ms);

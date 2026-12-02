@@ -17328,7 +17328,7 @@ app.get('/api/mes', async (req, res) => {
     const ses = fondeoDemo.sesionAhora();
     const fecha = fechaValida(req.query.fecha) ? req.query.fecha : ses.dia;
     const contrato = contratoMes(fecha);
-    const velas = mes.sesion(fecha), previas = mes.previas(fecha, 3);
+    const velas = mes.sesion(fecha), previas = mes.previas(fecha, 5);   // 5 días previos: calientan las EMA y se ven en el gráfico
     const enCurso = fecha === ses.dia;
     const precioEn = (ms) => { let u = null; for (const v of velas) { if (v.ms >= ms) break; u = v; } return u ? u.c : null; };
     // noche: reloj de sesión (hora = minutos desde las 6 pm) para que la noche y el día queden en una sola sesión continua
