@@ -1811,7 +1811,7 @@ function pintarCuentaC(c) {
       + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="beC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" data-p="${a.entrada}" title="Llevar el stop al precio de entrada">stop a empate</button><button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
     // 1-dic (Guillermo): stop, take profit y mitad se ARRASTRAN con el mouse (↕); sin take profit, una línea tenue a 40 pts para ponerlo
     const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt} entrada`, 0, 1, null],
-      [a.stop - baseMes, '#f23645', `↕ C${a.tt} stop${a.ajustePendiente ? ' (rige en el próximo minuto)' : a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}`, 2, 2, 'stop'],
+      [a.stop - baseMes, '#f23645', `↕ C${a.tt} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}`, 2, 2, 'stop'],
       a.meta != null ? [a.meta - baseMes, '#22c55e', `↕ C${a.tt} take profit`, 2, 2, 'meta'] : [a.entrada + (a.lado === 'C' ? 40 : -40) - baseMes, 'rgba(34,197,94,0.45)', `↕ C${a.tt} take profit: arrástrala para ponerlo`, 2, 1, 'meta'],
       ...(!a.parcialHecho && a.mitad != null ? [[a.mitad - baseMes, '#089981', `↕ C${a.tt} mitad`, 1, 2, 'mitad']] : [])];
     for (const sr of series) for (const [p, color, title, st, w, campo] of ls) {
