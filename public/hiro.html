@@ -120,6 +120,16 @@
   #panelDec #pdSi { background:#0f3d2b; border-color:#22c55e; color:#86efac; }
   #panelDec #pdNo { background:#3d1515; border-color:#ef4444; color:#fca5a5; }
   #panelDec button:disabled { opacity:.35; cursor:default; }
+  /* 1-dic (Guillermo: "el esquema de entrada manual, hazlo similar a lo que muestra TradingView de manera gráfica"): boleta de compra/venta */
+  #boleta { position:fixed; z-index:35; display:none; align-items:stretch; gap:0; font:12px Inter, system-ui, sans-serif; box-shadow:0 2px 10px rgba(0,0,0,.45); border-radius:5px; overflow:hidden; user-select:none; }
+  #boleta button { border:0; cursor:pointer; padding:3px 10px; min-width:78px; line-height:1.15; color:#fff; font:inherit; border-radius:0; }
+  #boleta .bV { background:#f23645; } #boleta .bC { background:#2962ff; }
+  #boleta button b { display:block; font-size:13px; font-variant-numeric:tabular-nums; } #boleta button span { font-size:10px; opacity:.9; letter-spacing:.4px; }
+  #boleta .ctr { display:flex; align-items:center; background:#1e1e24; color:#ddd; padding:0 4px; gap:2px; }
+  #boleta .ctr input { width:34px; background:transparent; color:#fff; border:0; text-align:center; font:inherit; padding:0; }
+  #boleta .ctr i { font-style:normal; cursor:pointer; padding:0 3px; opacity:.8; }
+  #boleta button.confirmar { background:#f5a623 !important; color:#111; }
+  #boletaMsg { position:fixed; z-index:35; display:none; font:11.5px Inter, system-ui, sans-serif; background:rgba(12,12,16,.95); border:1px solid #444; border-radius:5px; padding:3px 8px; }
   #cuentaVela { position:fixed; z-index:40; pointer-events:none; display:none; background:#2a2a30; color:#e6e6ea; border-radius:3px; padding:1px 5px; font:11px Inter, system-ui, sans-serif; font-variant-numeric:tabular-nums; }
   #ayuda { position:fixed; z-index:50; pointer-events:none; display:none; max-width:340px; background:rgba(12,12,16,.96); border:1px solid #444; border-radius:7px; padding:7px 10px; font-size:12px; line-height:1.4; color:#ddd; box-shadow:0 4px 14px rgba(0,0,0,.5); }
   #ayuda b.t { display:block; font-size:12.5px; margin-bottom:2px; }
@@ -214,7 +224,7 @@
     <div id="ttd"></div>
     <div id="gMain"></div>
     <canvas id="lienzo"></canvas>
-    <div id="ayuda"></div><div id="cuentaVela" title="Lo que le falta a la vela en curso para cerrar"></div>
+    <div id="ayuda"></div><div id="boleta" title="Entrada manual de la cuenta C, al precio del MES de este momento (primer clic: confirmar; segundo clic: ejecutar)"><button class="bV" data-l="V"><span>VENDER</span><b id="bolV">—</b></button><div class="ctr"><i data-d="-1">−</i><input id="bolCtr" type="number" min="1" max="30"><i data-d="1">+</i></div><button class="bC" data-l="C"><span>COMPRAR</span><b id="bolC">—</b></button></div><div id="boletaMsg"></div><div id="cuentaVela" title="Lo que le falta a la vela en curso para cerrar"></div>
   </div>
   <div id="divV"></div>
   <div class="seccion" id="secDer"><span class="rotulo" id="rotDer">SPX</span><div id="gDer"></div></div>
@@ -465,6 +475,31 @@ setInterval(() => {
   el.textContent = textoFalta(Math.max(0, seg)); el.style.display = 'block';
   el.style.left = (rc.right - ancho + 4) + 'px'; el.style.top = (rc.top + y + 11) + 'px';
 }, 1000);
+// ── Boleta de compra / venta como la de TradingView (entrada manual de la cuenta C) ──
+{
+  const bol = $('boleta'), msg = $('boletaMsg'), inp = $('bolCtr');
+  inp.value = leer('hiroCtrC', 2);
+  let armado = null, tArm = null;
+  const desarmar = () => { armado = null; clearTimeout(tArm); bol.querySelectorAll('button').forEach((b) => { b.classList.remove('confirmar'); b.querySelector('span').textContent = b.dataset.l === 'C' ? 'COMPRAR' : 'VENDER'; }); };
+  bol.querySelectorAll('.ctr i').forEach((i) => (i.onclick = () => { inp.value = Math.max(1, Math.min(30, (+inp.value || 2) + +i.dataset.d)); guardar('hiroCtrC', +inp.value); }));
+  inp.onchange = () => { inp.value = Math.max(1, Math.min(30, Math.round(+inp.value || 2))); guardar('hiroCtrC', +inp.value); };
+  const aviso = (html) => { const r = bol.getBoundingClientRect(); msg.innerHTML = html; msg.style.display = 'block'; msg.style.left = r.left + 'px'; msg.style.top = (r.bottom + 4) + 'px'; clearTimeout(msg._t); msg._t = setTimeout(() => (msg.style.display = 'none'), 6000); };
+  bol.querySelectorAll('button').forEach((b) => (b.onclick = async () => {
+    const lado = b.dataset.l, ctr = Math.max(1, Math.min(30, Math.round(+inp.value || 2)));
+    if (armado !== lado) { desarmar(); armado = lado; b.classList.add('confirmar'); b.querySelector('span').textContent = '¿' + (lado === 'C' ? 'COMPRAR' : 'VENDER') + ' ' + ctr + '?'; tArm = setTimeout(desarmar, 3500); return; }
+    desarmar(); guardar('hiroCtrC', ctr);
+    const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), lado, contratos: ctr, decision: 'manual' }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+    aviso(r.ok ? `<b style="color:#22c55e">✓ ${lado === 'C' ? 'Compra' : 'Venta'} de ${r.decision.contratos} MES en ${r.decision.precio}</b> · cuenta C` : `<b style="color:#ef4444">${r.error || 'no se pudo'}</b>`);
+    setTimeout(cargarDecisiones, 700);
+  }));
+  setInterval(() => {
+    const p = (() => { if (esMes()) { const u = mesData.velas[mesData.velas.length - 1]; return u && Date.now() - u[0] < 5 * 60000 ? u[4] : null; } const u = velasDia[velasDia.length - 1]; return u && baseMes ? u.c + baseMes : null; })();
+    if (!(esHoyVivo() && (esMes() ? msDeRealH(ahoraNY().min) < msDeRealH(955) : ahoraNY().min >= 570 && ahoraNY().min < 955)) || p == null) { bol.style.display = 'none'; desarmar(); return; }
+    const a = $('gMain').getBoundingClientRect();
+    bol.style.display = 'flex'; bol.style.left = (a.left + 8) + 'px'; bol.style.top = (a.top + 8) + 'px';
+    $('bolV').textContent = p.toFixed(2); $('bolC').textContent = p.toFixed(2);
+  }, 1000);
+}
 function aplicarFormatoEje() { gM.applyOptions({ localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : (p + baseVista()).toFixed(2)) } }); }
 function pintarMercado() { document.querySelectorAll('#segMercado button').forEach((b) => b.classList.toggle('on', b.dataset.m === mercado)); }
 $('segMercado').onclick = async (ev) => { const b = ev.target.closest('button'); if (!b || b.dataset.m === mercado) return; mercado = b.dataset.m; guardar('hiroMercado', mercado); if (mercado === 'SPX') mesData = null; pintarMercado(); primera = true; await cargar(); aplicarFormatoEje(); cargarDecisiones(); };
@@ -1877,7 +1912,7 @@ function pintarCuentaC(c) {
   }
   if (cerr) html += `<div class="filaC tit">Cerradas hoy: ${cerr}</div>`;
   // 1-dic: entrada manual (sin esperar la señal), con confirmación
-  html += `<div class="filaC" id="manualC"><span style="opacity:.75">Entrada manual:</span> <input id="mCtr" type="number" min="1" max="30" value="${leer('hiroCtrC', 2)}" style="width:48px"> MES <button class="mC" data-l="C" style="color:#22c55e">▲ Comprar ahora</button><button class="mC" data-l="V" style="color:#ef4444">▼ Vender ahora</button><span id="mMsg" style="opacity:.8"></span></div>`;
+  // la entrada manual va en la boleta de compra/venta del gráfico (arriba a la izquierda), como en TradingView
   if (!(document.activeElement && document.activeElement.id === 'mCtr')) panel.innerHTML = html;
   el.className = 'ver ' + (abiertas.length ? (usdAb >= 0 ? 'gana' : 'pierde') : '');
 }
