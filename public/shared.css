@@ -879,6 +879,8 @@ input[type="date"]:focus, select:focus { border-color: var(--blue); }
   .panel { padding-top: calc(80px + env(safe-area-inset-top)) !important; }
   /* Forzar todo al ancho de pantalla — sin shorthand "padding" para no resetear el padding-top de arriba */
   .panel { padding-left: 10px !important; padding-right: 10px !important; padding-bottom: 12px !important; overflow-x: hidden !important; }
+  /* 2-dic: en el celular Discord data y la prueba de fondeo caben justo en la pantalla (antes se pasaban y el eje de horas quedaba fuera) */
+  #hiro-frame, #fondeo-frame { height: calc(100dvh - 96px - env(safe-area-inset-top)) !important; min-height: 380px !important; }
   .content { overflow-x: hidden !important; }
   
   /* KPI rows — 2 columnas en mobile */

@@ -193,7 +193,10 @@
     .barra { gap:5px; padding:3px 6px; }
     .tf > button { padding:5px 4px; font-size:11.5px; } .seg > button { padding:5px 7px; font-size:11.5px; }
     .bRepro, .navFecha button, .navFecha input { padding:4px 6px; font-size:11.5px; }
-    #zona { min-height:62vh; }
+    /* 2-dic (Guillermo: "no se ve el eje de tiempo y no es fácil ajustarlo con un solo dedo"): la página entra entera en la
+       pantalla (antes el gráfico pedía 62 % del alto y el eje de horas quedaba abajo, fuera de la vista). El eje de horas se hace
+       más alto (ver timeScale.minimumHeight) para arrastrarlo con un dedo: a los lados = ampliar o achicar el tiempo */
+    #zona { min-height:240px; flex:1 1 auto; } footer { display:none; }
   }
 </style>
 </head>
@@ -355,7 +358,7 @@ const fmtB = (v) => { const a = Math.abs(v); return (v < 0 ? '-' : '') + (a >= 1
 const base = {
   layout: { background: { color: '#141414' }, textColor: '#9a9a9a', fontSize: 11 },
   grid: { vertLines: { color: '#202020' }, horzLines: { color: '#202020' } },
-  timeScale: { borderColor: '#2a2a2a', timeVisible: true, secondsVisible: false },
+  timeScale: { borderColor: '#2a2a2a', timeVisible: true, secondsVisible: false, minimumHeight: matchMedia('(max-width: 720px)').matches ? 36 : 0 },   // 2-dic: en el celular el eje de horas más alto, para arrastrarlo con un dedo
   crosshair: { mode: 0 },
   handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true }, mouseWheel: true, pinch: true },
   handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
