@@ -1992,7 +1992,7 @@ function pintarCuentaC(c) {
   const usdAb = abiertas.reduce((x, a) => x + a.usd, 0);
   const panel = $('panelC');
   el.innerHTML = `<b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)} · ${abiertas.length ? `${abiertas.length} abierta${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : 'sin abiertas'} <span class="tgC">${panel.classList.contains('abierto') ? '▴ ocultar entradas' : '▾ ver entradas'}</span>`;
-  let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}${baseMes ? ` <span style="opacity:.7">· precios del MES (base +${baseMes})</span>` : ''}<span style="margin-left:auto"><a href="/fondeo.html" target="_blank">detalle ↗</a> <button class="ocC" title="Ocultar el panel (se vuelve a abrir desde «Cuenta C» en la barra)">▴ ocultar</button></span></div>`;
+  let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}${baseMes ? ` <span style="opacity:.7">· precios del MES (base +${baseMes})</span>` : ''}<span style="margin-left:auto"><a href="/fondeo.html" class="aDet">detalle ↗</a> <button class="ocC" title="Ocultar el panel (se vuelve a abrir desde «Cuenta C» en la barra)">▴ ocultar</button></span></div>`;
   // 2-dic (Guillermo: "cuando paso el precio de velas a líneas se borra el stop loss y el take profit"): las líneas van sobre sBase
   // (la serie base, siempre activa), no sobre las velas: al ocultar las velas se ocultaban con ellas
   const series = [sBase]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
@@ -2041,6 +2041,14 @@ const soltarC = async () => {
 };
 $('gMain').addEventListener('mousemove', moverC); window.addEventListener('mousemove', (ev) => { if (arrastreC) moverC(ev); });
 window.addEventListener('touchmove', moverC, { passive: false }); window.addEventListener('mouseup', soltarC); window.addEventListener('touchend', soltarC);
+// 2-dic: «detalle» dentro de la bitácora cambia a la hoja Prueba de fondeo (antes abría una página suelta y en el celular no había cómo volver)
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest('a.aDet'); if (!a) return;
+  try {
+    const p = window.parent; const el = p !== window && p.document.querySelector(`.nav-item[onclick*="nav('fondeo'"]`);
+    if (el && p.nav) { ev.preventDefault(); p.nav('fondeo', el); }
+  } catch {}
+});
 // X de cada fila: cierre manual de esa entrada (mismo endpoint que el botón de fondeo.html)
 $('cuentaC').addEventListener('click', () => { const pn = $('panelC'); pn.classList.toggle('abierto'); guardar('hiroPanelC', pn.classList.contains('abierto')); cargarDecisiones(); });
 if (leer('hiroPanelC', true)) $('panelC').classList.add('abierto');

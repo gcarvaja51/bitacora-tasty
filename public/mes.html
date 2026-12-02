@@ -52,9 +52,14 @@
   #ayuda { position:fixed; z-index:50; pointer-events:none; display:none; max-width:360px; background:rgba(12,12,16,.96); border:1px solid #444; border-radius:7px; padding:7px 10px; font-size:12px; line-height:1.4; color:#ddd; box-shadow:0 4px 14px rgba(0,0,0,.5); }
   #ayuda b.t { display:block; font-size:12.5px; margin-bottom:2px; } #ayuda .v { color:#fff; font-weight:600; } #ayuda .g { color:#999; font-size:11px; }
   #ayuda .sep { border-top:1px solid #333; margin:6px 0; }
+  /* 2-dic: fuera de la bitácora (abierta suelta, p. ej. en el celular) aparece arriba un botón para volver */
+  #volver { display:none; gap:8px; margin:0 0 10px; } #volver.ver { display:flex; } #volver a { background:#1c1c1f; border:1px solid #3a3a3e; color:#ddd; border-radius:8px; padding:6px 12px; text-decoration:none; font-size:13px; }
+  #volver { margin:6px 10px; }
 </style>
 </head>
 <body>
+<div id="volver"><a href="/#hiro">← Discord data</a><a href="/">Bitácora</a></div>
+<script>if (window.top === window) document.getElementById('volver').classList.add('ver');</script>
 <header>
   <h1>MES 24h</h1>
   <span class="chip" id="contrato">—</span>

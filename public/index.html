@@ -7450,6 +7450,9 @@ async function aleLoadHistory(id) {
 
 // ══ INIT ══
 loadDashboard();
+// 2-dic (Guillermo: "no sé cómo volver a la hoja de trabajo de la bitácora"): /#fondeo, /#hiro… abren esa hoja directo;
+// lo usan los botones «volver» de fondeo.html y mes.html cuando se abren fuera de la bitácora (celular)
+(() => { const t = (location.hash || '').slice(1); const el = t && document.querySelector(`.nav-item[onclick*="nav('${t}'"]`); if (el) nav(t, el); })();
 loadJournalNotes();
 
 // ══════════════════════════════════════════

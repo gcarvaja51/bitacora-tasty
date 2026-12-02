@@ -17,6 +17,21 @@
 <script src="/puerta.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <link rel="stylesheet" href="/shared.css">
+<style>
+/* 30-nov (Guillermo): la columna BITÁCORA se recoge / extiende (más vista para las dos pantallas de Discord data) */
+.sb-toggle { float:right; margin-top:-2px; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:6px; cursor:pointer; font-size:12px; line-height:1; padding:4px 7px; }
+.sb-toggle:hover { color:var(--bright); }
+.sidebar { transition: width .2s; }
+@media (min-width:769px) {
+  body.sb-recogida .sidebar { width:52px; }
+  body.sb-recogida .logo-mark, body.sb-recogida .logo-account, body.sb-recogida .nav-section-label, body.sb-recogida .sidebar-footer { display:none; }
+  body.sb-recogida .sidebar-logo { padding:14px 6px; text-align:center; }
+  body.sb-recogida .sb-toggle { float:none; margin:0; }
+  body.sb-recogida .nav-item { font-size:0; justify-content:center; padding-left:0; padding-right:0; gap:0; }
+  body.sb-recogida .nav-item .icon { font-size:16px; width:auto; }
+}
+@media (max-width:768px) { .sb-toggle { display:none; } }
+</style>
   <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -33,6 +48,7 @@
 <!-- ════════ SIDEBAR ════════ -->
 <aside class="sidebar">
   <div class="sidebar-logo">
+    <button class="sb-toggle" id="sb-toggle" onclick="recogerSidebar()" title="Recoger / extender la columna">«</button>
     <div class="logo-mark">BITÁCORA<span>.</span></div>
     <div class="logo-account" id="sb-account">cargando...</div>
   </div>
@@ -60,27 +76,20 @@
     <div class="nav-item" onclick="nav('playbooks',this)">
       <span class="icon">📋</span> Playbooks
     </div>
-    <div class="nav-item" onclick="nav('spx',this)">
-      <span class="nav-icon">⚡</span>
-      <span class="nav-label">SPX Señales</span>
-    </div>
     <div class="nav-item" onclick="nav('hiro',this)">
       <span class="icon">〰</span> Discord data
     </div>
     <div class="nav-item" onclick="nav('demo',this)">
       <span class="icon">🧪</span> Cuenta demo SPX
     </div>
-    <div class="nav-item" onclick="nav('backtester',this)">
-      <span class="icon">🔬</span> Backtester SPX
+    <div class="nav-item" onclick="nav('fondeo',this)">
+      <span class="icon">🏁</span> Prueba de fondeo (demo)
     </div>
     <div class="nav-item" onclick="nav('wheel',this)">
       <span class="icon">🔄</span> La Rueda
     </div>
     <div class="nav-item" onclick="nav('bp',this)">
       <span class="icon">⚖</span> Buying Power
-    </div>
-    <div class="nav-item" onclick="nav('alejandro',this)">
-      <span class="icon">🎯</span> Playbook Alejandro
     </div>
     <div class="nav-item" onclick="nav('ai',this)">
       <span class="icon">🤖</span> IA Análisis
@@ -548,51 +557,7 @@
       <div style="font-size:10px;color:var(--muted);margin-top:6px;">Enter para enviar · Shift+Enter para nueva línea · Los datos se filtran según el período seleccionado</div>
     </div>
 
-    <!-- ══ PLAYBOOK ALEJANDRO ════════════════ -->
-    <div id="panel-alejandro" class="panel">
-      <div id="alejandro-content"><div class="loader"><div class="spinner"></div></div></div>
-    </div>
-
     <!-- ══ LA RUEDA ═══════════════════════ -->
-    <!-- ══ SPX SIGNAL CENTER ══════════════ -->
-    <div id="panel-spx" class="panel">
-      <div style="padding:20px;max-width:1200px;margin:0 auto;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-          <div style="font-size:18px;font-weight:700;color:var(--bright);">⚡ SPX Signal Center</div>
-          <button onclick="loadSPX()" class="btn btn-primary" style="padding:8px 18px;font-size:12px;">🔄 Actualizar</button>
-        </div>
-        <!-- Contexto de mercado -->
-        <div id="spx-context" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:24px;"></div>
-        <!-- Señales pendientes -->
-        <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em;margin-bottom:12px;">SEÑALES PENDIENTES</div>
-        <div id="spx-pending" style="margin-bottom:24px;"></div>
-        <!-- Historial -->
-        <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em;margin-bottom:12px;">HISTORIAL DE HOY</div>
-        <div id="spx-history" style="margin-bottom:24px;"></div>
-        <!-- Score e Indicadores -->
-        <div id="spx-score-panel" style="margin-bottom:24px;"></div>
-
-        <!-- Configuración de pesos -->
-        <div style="margin-bottom:24px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em;">CONFIGURACIÓN DE PESOS</div>
-            <button onclick="toggleSPXConfig()" id="spx-config-toggle" style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 12px;color:var(--muted);font-size:11px;cursor:pointer;">⚙️ Ajustar</button>
-          </div>
-          <div id="spx-config-panel" style="display:none;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px;"></div>
-        </div>
-
-        <!-- Test manual -->
-        <div style="padding-top:20px;border-top:1px solid var(--border);">
-          <div style="font-size:11px;color:var(--muted);margin-bottom:12px;">GENERAR SEÑAL MANUAL (TEST)</div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <button onclick="testSPXSignal('BULLISH')" class="btn" style="background:rgba(0,200,100,.15);border:1px solid rgba(0,200,100,.3);color:#00c864;padding:8px 18px;font-size:12px;">▲ Señal ALCISTA</button>
-            <button onclick="testSPXSignal('BEARISH')" class="btn" style="background:rgba(255,60,60,.15);border:1px solid rgba(255,60,60,.3);color:#ff3c3c;padding:8px 18px;font-size:12px;">▼ Señal BAJISTA</button>
-            <button onclick="testSPXSignal('NEUTRAL')" class="btn" style="background:rgba(255,200,0,.1);border:1px solid rgba(255,200,0,.2);color:var(--gold);padding:8px 18px;font-size:12px;">◆ Señal NEUTRAL</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <div id="panel-wheel" class="panel">
       <div id="wheel-content"><div class="loader"><div class="spinner"></div></div></div>
     </div>
@@ -601,6 +566,15 @@
     <!-- ══ CUENTA DEMO SPX (clic de TradingView -> TastyTrade en dry-run, 2026-10-19) ══ -->
     <div id="panel-demo" class="panel">
       <div class="kpi-row cols-6" id="demo-kpis" style="margin-bottom:16px;"></div>
+      <!-- Configuración de pesos y parámetros del robot (29-nov: movida desde "SPX Señales", hoja borrada) -->
+      <div class="card" style="margin-bottom:16px;padding:12px 16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em;">CONFIGURACIÓN DE PESOS</div>
+          <button onclick="toggleSPXConfig()" id="spx-config-toggle" style="background:none;border:1px solid var(--border);border-radius:6px;padding:4px 12px;color:var(--muted);font-size:11px;cursor:pointer;">⚙️ Ajustar</button>
+        </div>
+        <div id="spx-config-panel" style="display:none;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px;"></div>
+      </div>
+
       <div class="card" style="margin-bottom:16px;">
         <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <span>Posición abierta</span><span id="demo-modo" style="font-size:11px;color:var(--muted);"></span>
@@ -669,6 +643,10 @@
 
     <!-- ══ HOY ════════════════════════════ -->
     <!-- HIRO propio (2026-11-20): la página /hiro.html dentro de la bitácora; el iframe se carga al abrir la hoja -->
+    <!-- Prueba de fondeo DEMO (2026-11-29): evaluación MyFundedFutures simulada con la señal de Discord data; /fondeo.html -->
+    <div id="panel-fondeo" class="panel">
+      <iframe id="fondeo-frame" title="Prueba de fondeo demo" style="width:100%;height:calc(100vh - 120px);min-height:520px;border:0;border-radius:10px;background:#141414;display:block;"></iframe>
+    </div>
     <div id="panel-hiro" class="panel">
       <iframe id="hiro-frame" title="HIRO propio" style="width:100%;height:calc(100vh - 120px);min-height:520px;border:0;border-radius:10px;background:#141414;display:block;"></iframe>
     </div>
@@ -866,113 +844,6 @@
     </div>
 
 
-<div id="panel-backtester" class="panel">
-  <div style="padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;">
-    <span style="font-size:18px">🔬</span>
-    <span style="font-size:16px;font-weight:600;">Backtester SPX</span>
-    <span style="background:#1a2744;color:#60a5fa;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;">Playbook Alejandro</span>
-  </div>
-  <!-- Fila 1: Fechas y temporalidad -->
-  <div style="padding:8px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--border);background:var(--card);">
-    <div style="display:flex;align-items:center;gap:5px;"><label style="font-size:11px;color:var(--muted);">Desde</label><input type="date" id="bt-from" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 7px;border-radius:5px;font-size:11px;"></div>
-    <div style="display:flex;align-items:center;gap:5px;"><label style="font-size:11px;color:var(--muted);">Hasta</label><input type="date" id="bt-to" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 7px;border-radius:5px;font-size:11px;"></div>
-    <div style="display:flex;align-items:center;gap:5px;"><label style="font-size:11px;color:var(--muted);">Score mín.</label><input type="number" id="bt-minscore" value="75" min="50" max="100" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 7px;border-radius:5px;font-size:11px;width:55px;"></div>
-    <div style="display:flex;align-items:center;gap:5px;" title="Camino A (retroceso clasico) resulto perdedor neto en el backtest historico — desactivado por defecto"><label style="font-size:11px;color:var(--muted);">Camino A</label><input type="checkbox" id="bt-camino-a"></div>
-    <div style="height:20px;width:1px;background:var(--border);"></div>
-    <!-- Parámetros de posición -->
-    <div style="display:flex;align-items:center;gap:5px;"><label style="font-size:11px;color:var(--muted);">Capital $</label><input type="number" id="bt-capital" value="10000" step="1000" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 7px;border-radius:5px;font-size:11px;width:80px;"></div>
-    <div style="display:flex;align-items:center;gap:5px;"><label style="font-size:11px;color:var(--muted);">Experiencia</label>
-      <select id="bt-exp" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 7px;border-radius:5px;font-size:11px;">
-        <option value="principiante">Principiante</option>
-        <option value="intermedio" selected>Intermedio</option>
-        <option value="avanzado">Avanzado</option>
-      </select>
-    </div>
-    <div style="display:flex;align-items:center;gap:5px;"><label style="font-size:11px;color:var(--muted);">Riesgo %</label><input type="number" id="bt-riesgo" value="2" min="0.5" max="10" step="0.5" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 7px;border-radius:5px;font-size:11px;width:50px;"></div>
-    <div style="display:flex;align-items:center;gap:5px;"><label style="font-size:11px;color:var(--muted);">TP %</label><input type="number" id="bt-tp" value="30" min="10" max="90" step="5" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 7px;border-radius:5px;font-size:11px;width:50px;"></div>
-    <div style="display:flex;align-items:center;gap:5px;"><label style="font-size:11px;color:var(--muted);">SL x</label><input type="number" id="bt-sl" value="1.5" min="1" max="3" step="0.5" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 7px;border-radius:5px;font-size:11px;width:50px;"></div>
-    <div style="display:flex;align-items:center;gap:5px;"><label style="font-size:11px;color:var(--muted);">Delta</label><input type="number" id="bt-delta" value="0.30" min="0.05" max="0.50" step="0.01" style="background:var(--bg);border:1px solid var(--border);color:var(--text);padding:4px 7px;border-radius:5px;font-size:11px;width:55px;"></div>
-    <div style="height:20px;width:1px;background:var(--border);"></div>
-    <button onclick="runBT()" style="background:#3b82f6;color:#fff;border:none;padding:6px 16px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">▶ Ejecutar</button>
-    <button onclick="loadRealBacktest54()" title="Temporal — 54 trades reales de 0DTESPX.com (delta 0.40, spread 5, SL correcto)" style="background:#f5c842;color:#1a1a1a;border:none;padding:6px 16px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">📊 Datos reales (54)</button>
-    <span style="background:var(--bg);border-radius:5px;padding:4px 10px;font-size:11px;color:var(--muted);">Señales: <span id="bt-total" style="color:var(--text);font-weight:600;">—</span></span>
-    <span style="background:var(--bg);border-radius:5px;padding:4px 10px;font-size:11px;">🐻 <span id="bt-bear" style="color:#f87171;font-weight:600;">—</span></span>
-    <span style="background:var(--bg);border-radius:5px;padding:4px 10px;font-size:11px;">🐂 <span id="bt-bull" style="color:#34d399;font-weight:600;">—</span></span>
-    <span style="background:var(--bg);border-radius:5px;padding:4px 10px;font-size:11px;">Spread: <span id="bt-spread-display" style="color:#fbbf24;font-weight:600;">—</span>pts</span>
-    <span style="background:var(--bg);border-radius:5px;padding:4px 10px;font-size:11px;">P&L: <span id="bt-pnl-total" style="font-weight:600;">—</span></span>
-  </div>
-  <!-- REPORTE ECONÓMICO -->
-  <div id="bt-report" style="display:none;border-bottom:1px solid var(--border);padding:12px 16px;background:var(--card);">
-    <!-- Stats row -->
-    <div style="display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin-bottom:10px;">
-      <div style="background:var(--bg);border-radius:6px;padding:8px;text-align:center;">
-        <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">Capital Final</div>
-        <div id="btr-final" style="font-size:16px;font-weight:700;color:#34d399;">—</div>
-      </div>
-      <div style="background:var(--bg);border-radius:6px;padding:8px;text-align:center;">
-        <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">P&L Total</div>
-        <div id="btr-pnl" style="font-size:16px;font-weight:700;">—</div>
-      </div>
-      <div style="background:var(--bg);border-radius:6px;padding:8px;text-align:center;">
-        <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">Retorno</div>
-        <div id="btr-ret" style="font-size:16px;font-weight:700;">—</div>
-      </div>
-      <div style="background:var(--bg);border-radius:6px;padding:8px;text-align:center;">
-        <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">Win Rate</div>
-        <div id="btr-wr" style="font-size:16px;font-weight:700;color:#fbbf24;">—</div>
-      </div>
-      <div style="background:var(--bg);border-radius:6px;padding:8px;text-align:center;">
-        <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">TP ✅</div>
-        <div id="btr-tp" style="font-size:16px;font-weight:700;color:#34d399;">—</div>
-      </div>
-      <div style="background:var(--bg);border-radius:6px;padding:8px;text-align:center;">
-        <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">CIERRE 🕐</div>
-        <div id="btr-exp" style="font-size:16px;font-weight:700;color:#94a3b8;">—</div>
-      </div>
-      <div style="background:var(--bg);border-radius:6px;padding:8px;text-align:center;">
-        <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">SL Fract ⚠️</div>
-        <div id="btr-slf" style="font-size:16px;font-weight:700;color:#fbbf24;">—</div>
-      </div>
-      <div style="background:var(--bg);border-radius:6px;padding:8px;text-align:center;">
-        <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;">SL Econ ❌</div>
-        <div id="btr-sle" style="font-size:16px;font-weight:700;color:#f87171;">—</div>
-      </div>
-    </div>
-    <!-- Bloques estadísticos -->
-    <div id="bt-stats-blocks" style="margin-bottom:10px;"></div>
-    <!-- Curva de capital + tabla días -->
-    <div>
-      <div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;">Curva de Capital</div>
-      <div id="bt-equity-chart" style="height:420px;margin-bottom:14px;"></div>
-    </div>
-    <div>
-      <div style="font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;">P&L por Día</div>
-      <div id="bt-daily-bars" style="display:flex;gap:3px;align-items:flex-end;height:140px;overflow-x:auto;"></div>
-    </div>
-  </div>
-
-  <!-- Fila superior: gráfico + detalle señal -->
-  <div style="display:grid;grid-template-columns:1fr 300px;height:calc(100vh - 420px);min-height:300px;">
-    <div id="bt-chart-container" style="border-right:1px solid var(--border);position:relative;width:100%;height:100%;"></div>
-    <div style="overflow-y:auto;">
-      <div style="padding:10px 14px;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid var(--border);">Detalle señal</div>
-      <div id="bt-detail" style="padding:14px;">
-        <div id="bt-detail-hint" style="padding:10px;text-align:center;color:var(--muted);font-size:11px;">↑ Haz click en un trade</div>
-        <h4 id="bt-detail-title" style="font-size:12px;font-weight:700;margin-bottom:10px;display:none;"></h4>
-        <div id="bt-dgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;"></div>
-        <div id="bt-pb-bars"></div>
-      </div>
-    </div>
-  </div>
-  <!-- Fila inferior: tabla de trades -->
-  <div style="border-top:2px solid var(--border);overflow-y:auto;max-height:260px;">
-    <div style="padding:6px 14px;font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid var(--border);background:var(--card);position:sticky;top:0;z-index:2;">
-      📋 Todos los trades
-    </div>
-    <div id="bt-signal-list"><div style="padding:20px;text-align:center;color:var(--muted);font-size:12px;">Ejecuta el backtester</div></div>
-  </div>
-</div>
-
   </div><!-- /content -->
 </div><!-- /main -->
 </div><!-- /app -->
@@ -1098,16 +969,14 @@ function nav(tab, el) {
   else if (tab==='watchlist') loadWatchlist();
   else if (tab==='playbooks') loadPlaybooks();
   else if (tab==='ai')      loadAI();
-  else if (tab==='spx')     loadSPX();
   else if (tab==='wheel')   { wheelView='tabla'; loadWheel(); }
   else if (tab==='bp')      loadBP();
   else if (tab==='demo')    loadDemo();
   else if (tab==='chain')   initChainPanel();
-  else if (tab==='alejandro') loadAlejandro();
   else if (tab==='today') loadToday();
-  else if (tab==='backtester') loadBacktester();
   else if (tab==='impuestos') initImpuestos();
   else if (tab==='hiro') { const f = $('hiro-frame'); if (!f.src) f.src = '/hiro.html'; }
+  else if (tab==='fondeo') { const f = $('fondeo-frame'); if (!f.src) f.src = '/fondeo.html'; }
 }
 
 // ══════════════════════════════════════════
@@ -1916,11 +1785,6 @@ function calShowTradeDetail(tkey) {
         </div>`:''}
       </div>
 
-      <!-- Botón Playbook -->
-      <button onclick="document.getElementById('cal-trade-modal').remove();wlOpenPlaybook('${s.underlying}')"
-        style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--green);background:rgba(19,214,143,.1);color:var(--green);font-size:13px;font-weight:700;cursor:pointer;">
-        📋 Abrir en Playbook Alejandro
-      </button>
     </div>
   `;
   document.body.appendChild(modal);
@@ -3196,7 +3060,6 @@ function renderWatchlistTable() {
       const sym = btn.dataset.wlSym;
       const action = btn.dataset.wlAction;
       if (action === 'detail')   openWatchlistDetail(sym);
-      else if (action === 'pb')  wlOpenPlaybook(sym);
       else if (action === 'del') wlDeleteStock(sym);
     });
   }, 50);
@@ -3258,7 +3121,6 @@ function renderWatchlistTable() {
       <td>${scoreStr}</td>
       <td style="font-size:11px;color:var(--muted);white-space:nowrap;">${pb?.date||'—'}</td>
       <td style="text-align:center;white-space:nowrap;">
-        <button data-wl-action="pb"     data-wl-sym="${s.symbol}" title="Playbook" style="background:rgba(19,214,143,.1);border:1px solid rgba(19,214,143,.3);color:#13d68f;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:11px;">📋</button>
         <button data-wl-action="detail" data-wl-sym="${s.symbol}" title="Detalle"  style="background:rgba(91,130,230,.1);border:1px solid rgba(91,130,230,.3);color:#5b82e6;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:11px;margin-left:3px;">🔍</button>
         <button data-wl-action="del"    data-wl-sym="${s.symbol}" title="Eliminar" style="background:rgba(240,79,90,.1);border:1px solid rgba(240,79,90,.3);color:#f04f5a;border-radius:6px;padding:3px 8px;cursor:pointer;font-size:11px;margin-left:3px;">🗑</button>
       </td>
@@ -3522,23 +3384,6 @@ function wlSortBy(col) {
   if (wlSort.col === col) wlSort.asc = !wlSort.asc;
   else { wlSort.col = col; wlSort.asc = true; }
   renderWatchlistTable();
-}
-
-function wlOpenPlaybook(sym) {
-  aleState.ticker = sym;
-  aleState.checks = {};
-  aleState.tesis  = '';
-  aleState.comentarios = '';
-  aleState.imagen = '';
-  aleState.audio  = '';
-  aleState.autoData = null;
-  // Navegar al panel Playbook Alejandro (panel-alejandro)
-  const navEl = document.querySelector('.nav-item[onclick*="alejandro"]');
-  if (navEl) nav('alejandro', navEl);
-  setTimeout(() => {
-    const input = $('ale-ticker-input');
-    if (input) { input.value = sym; aleCargarTicker(); }
-  }, 400);
 }
 
 // ── Screeners Paradigma ────────────────────────────────────────
@@ -5926,14 +5771,6 @@ function updateTradingConfig(key, value) {
   if (!spxConfig) return;
   if (!spxConfig.trading) spxConfig.trading = {};
   spxConfig.trading[key] = value;
-  // Sincronizar con backtester si está abierto
-  const fieldMap = {
-    capital: 'bt-capital', targetDelta: 'bt-delta',
-    tpPct: 'bt-tp', slMult: 'bt-sl', riesgoPct: 'bt-riesgo',
-    experiencia: 'bt-exp'
-  };
-  const btField = document.getElementById(fieldMap[key]);
-  if (btField) btField.value = value;
 }
 
 async function saveSPXConfig() {
@@ -7613,6 +7450,9 @@ async function aleLoadHistory(id) {
 
 // ══ INIT ══
 loadDashboard();
+// 2-dic (Guillermo: "no sé cómo volver a la hoja de trabajo de la bitácora"): /#fondeo, /#hiro… abren esa hoja directo;
+// lo usan los botones «volver» de fondeo.html y mes.html cuando se abren fuera de la bitácora (celular)
+(() => { const t = (location.hash || '').slice(1); const el = t && document.querySelector(`.nav-item[onclick*="nav('${t}'"]`); if (el) nav(t, el); })();
 loadJournalNotes();
 
 // ══════════════════════════════════════════
@@ -7858,6 +7698,15 @@ if ('serviceWorker' in navigator) {
 }
 
 
+// 30-nov: recoger / extender la columna en escritorio (se recuerda); la hoja Discord data se reacomoda sola
+function recogerSidebar(forzar) {
+  const on = forzar != null ? forzar : !document.body.classList.contains('sb-recogida');
+  document.body.classList.toggle('sb-recogida', on);
+  const b = document.getElementById('sb-toggle'); if (b) { b.textContent = on ? '»' : '«'; b.title = on ? 'Extender la columna' : 'Recoger la columna'; }
+  document.querySelectorAll('.sidebar .nav-item').forEach((n) => { n.title = on ? n.textContent.trim() : ''; });
+  try { localStorage.setItem('sbRecogida', on ? '1' : '0'); } catch {}
+}
+document.addEventListener('DOMContentLoaded', () => { try { if (localStorage.getItem('sbRecogida') === '1') recogerSidebar(true); } catch {} });
 function toggleSidebar() {
   const sb = document.querySelector('.sidebar');
   if (sb) sb.classList.toggle('open');
@@ -8015,1028 +7864,6 @@ function setChTipo(t) {
   _chRedraw();
 }
 
-
-// ══════════════════════════════════════════
-//  BACKTESTER SPX
-// ══════════════════════════════════════════
-const BT_WEIGHTS = {
-  precio_ema200:         { label:'Precio > EMA200',    w:5  },
-  emas_alineadas_diario: { label:'EMAs diarias',       w:5  },
-  emas_alineadas_15m:    { label:'EMAs 15m',           w:32 },
-  macd_alineado_15m:     { label:'MACD 15m',           w:8  },
-  precio_cerca_ema:      { label:'Precio cerca EMA',   w:30 },
-  volumen_spy:           { label:'Volumen SPY',        w:12 },
-  gex_compatible:        { label:'GEX compatible',     w:8  },
-};
-
-let btChartData = [];
-let btSignals   = [];
-let btActiveIdx = null;
-
-async function loadBacktester() {
-  // Rango por defecto: la mayor cantidad de historia disponible (58 dias,
-  // limite real de Yahoo Finance para velas de 2m) — solo si el usuario no
-  // ya ajusto las fechas manualmente.
-  const fromEl = document.getElementById('bt-from'), toEl = document.getElementById('bt-to');
-  if (fromEl && !fromEl.value) {
-    const today = new Date();
-    const from = new Date(today.getTime() - 58*86400000);
-    toEl.value = today.toISOString().slice(0,10);
-    fromEl.value = from.toISOString().slice(0,10);
-  }
-  if (!btChartData.length) await fetchBTData();
-  setTimeout(() => {
-    resizeBTCanvas();
-    runBT();
-  }, 200);
-}
-
-
-async function fetchBTData() {
-  try {
-    // CIARG_V1 necesita 2m (entrada) y 15m (marco maestro) simultaneamente —
-    // siempre traemos 2m (60 dias, limite real de Yahoo) y derivamos el 15m
-    // remuestreando del lado del cliente. El dropdown de "Temporalidad" ya no
-    // cambia la granularidad de evaluacion (CIARG_V1 siempre corre en 2m+15m).
-    const r = await fetch(`/api/price-history/SPX?interval=2m&range=60d`);
-    const raw = await r.json();
-    // Calcular EMAs, MACD, CCI/ATR (Trend Magic)
-    const closes = raw.map(c => c.close);
-    const e10 = btEMA(closes, 10);
-    const e20 = btEMA(closes, 20);
-    const [ml, ms, mh] = btMACD(closes);
-    const cciArr = btCCI(raw, 20);
-    const atrArr = btATR(raw, 5);
-    const magicTrend = new Array(raw.length).fill(null);
-    for (let i = 0; i < raw.length; i++) {
-      if (cciArr[i] == null || atrArr[i] == null) continue;
-      const upT = raw[i].low - atrArr[i];
-      const downT = raw[i].high + atrArr[i];
-      const prev = magicTrend[i - 1];
-      if (cciArr[i] >= 0) magicTrend[i] = (prev != null && upT < prev) ? prev : upT;
-      else magicTrend[i] = (prev != null && downT > prev) ? prev : downT;
-    }
-    btChartData = raw.map((c,i) => ({
-      ...c,
-      ema10: e10[i], ema20: e20[i],
-      macdL: ml[i], macdS: ms[i], macdH: mh[i],
-      magicTrend: magicTrend[i],
-      dt_col: (() => { const d = new Date((c.time - 18000) * 1000); return d.toISOString().slice(0,16).replace('T',' '); })(),
-      timeCol: c.time - 18000
-    }));
-
-    // Marco maestro 15m — remuestreo de las mismas velas de 2m, alineado a
-    // bloques de reloj ET (9:30, 9:45, 10:00...), para el gate Weinstein.
-    const btMaster15 = btResample15m(btChartData);
-    const master15Closes = btMaster15.map(b => b.close);
-    const master15Phases = new Array(btMaster15.length).fill(null);
-    for (let j = 29; j < btMaster15.length; j++) master15Phases[j] = btWeinsteinPhase(master15Closes.slice(0, j + 1));
-
-    // Fase Weinstein del propio 2m (incremental sobre EMAs ya calculadas —
-    // equivalente matematicamente a recalcular desde cero por vela, pero O(n))
-    const fase2mArr = btFasePorBar(closes, e10, e20);
-
-    // Mapear cada vela de 2m a la fase del bucket de 15m vigente (una sola pasada)
-    let masterIdx = -1;
-    btChartData.forEach((c, i) => {
-      while (masterIdx + 1 < btMaster15.length && btMaster15[masterIdx + 1].time <= c.time) masterIdx++;
-      c.faseMaster15 = masterIdx >= 29 ? master15Phases[masterIdx] : null;
-      c.fase2m = fase2mArr[i];
-    });
-
-    // Cargar EMAs diarias — via nuestro propio endpoint (no directo a Yahoo,
-    // que bloquea el fetch desde el navegador por CORS y dejaba estos criterios
-    // del playbook siempre en falso, aplanando el score a ~90% para toda señal)
-    try {
-      const rd = await fetch('/api/price-history/SPX?interval=1d&range=2y');
-      const dailyRaw = await rd.json();
-      const closesD = dailyRaw.map(d => d.close);
-      if (closesD.length >= 200) {
-        const calcEMA = (prices, p) => {
-          const k=2/(p+1); let e=prices.slice(0,p).reduce((a,b)=>a+b,0)/p;
-          const r=Array(p-1).fill(null); r.push(+e.toFixed(2));
-          for(let i=p;i<prices.length;i++){e=prices[i]*k+e*(1-k);r.push(+e.toFixed(2));}
-          return r;
-        };
-        const e10d=calcEMA(closesD,10), e20d=calcEMA(closesD,20), e200d=calcEMA(closesD,200);
-        const dailyMap={};
-        dailyRaw.forEach((d,i)=>{
-          const dateStr=new Date((d.time-18000)*1000).toISOString().slice(0,10);
-          dailyMap[dateStr]={ema10:e10d[i],ema20:e20d[i],ema200:e200d[i]};
-        });
-        // Asignar EMAs diarias a cada vela
-        btChartData.forEach(c=>{
-          const d=(c.dt_col||'').slice(0,10);
-          c.dailyEmas = dailyMap[d] || {};
-        });
-        console.log('[BT] EMAs diarias cargadas:', Object.keys(dailyMap).length, 'días');
-      }
-    } catch(e) { console.warn('[BT] No se pudieron cargar EMAs diarias:', e.message); }
-
-    console.log('[BT] Datos cargados:', btChartData.length, 'velas');
-  } catch(e) { console.error('[BT] Error:', e); }
-}
-
-function btEMA(values, period) {
-  const k = 2/(period+1);
-  const result = Array(period-1).fill(null);
-  let e = values.slice(0,period).reduce((a,b)=>a+b,0)/period;
-  result.push(+e.toFixed(2));
-  for (let i=period; i<values.length; i++) {
-    e = values[i]*k + e*(1-k);
-    result.push(+e.toFixed(2));
-  }
-  return result;
-}
-
-function btMACD(closes, fast=12, slow=26, signal=9) {
-  const ef = btEMA(closes, fast);
-  const es = btEMA(closes, slow);
-  const ml = ef.map((f,i) => f&&es[i] ? +(f-es[i]).toFixed(4) : null);
-  const valid = ml.filter(Boolean);
-  const sr = btEMA(valid, signal);
-  const off = ml.length - sr.length;
-  const sf = Array(off).fill(null).concat(sr);
-  const mh = ml.map((m,i) => m&&sf[i] ? +(m-sf[i]).toFixed(4) : null);
-  return [ml, sf, mh];
-}
-
-// ── CIARG_V1: Trend Magic (CCI+ATR), remuestreo 15m, fases Weinstein ──
-function btCCI(bars, period) {
-  const tp = bars.map(b => (b.high + b.low + b.close) / 3);
-  const out = new Array(bars.length).fill(null);
-  for (let i = 0; i < bars.length; i++) {
-    if (i < period - 1) continue;
-    const slice = tp.slice(i - period + 1, i + 1);
-    const sma = slice.reduce((a,b)=>a+b,0) / period;
-    const meanDev = slice.reduce((a,b)=>a+Math.abs(b-sma),0) / period;
-    out[i] = meanDev === 0 ? 0 : (tp[i]-sma) / (0.015*meanDev);
-  }
-  return out;
-}
-
-function btATR(bars, period) {
-  const tr = bars.map((b,i) => {
-    if (i===0) return b.high-b.low;
-    const pc = bars[i-1].close;
-    return Math.max(b.high-b.low, Math.abs(b.high-pc), Math.abs(b.low-pc));
-  });
-  const out = new Array(bars.length).fill(null);
-  for (let i=0;i<bars.length;i++){
-    if (i<period-1) continue;
-    let sum=0; for(let j=i-period+1;j<=i;j++) sum+=tr[j];
-    out[i]=sum/period;
-  }
-  return out;
-}
-
-function btEtParts(unixSec) {
-  const d = new Date(unixSec * 1000);
-  const etStr = d.toLocaleString('en-US', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit' });
-  let [hh, mm] = etStr.split(':').map(Number);
-  if (hh === 24) hh = 0;
-  const dateStr = d.toLocaleString('en-CA', { timeZone: 'America/New_York' }).slice(0, 10);
-  return { hour: hh, min: mm, mins: hh * 60 + mm, date: dateStr };
-}
-
-// Bloques de 15 min alineados al reloj ET (9:30, 9:45, 10:00...) — no una
-// agrupacion por conteo fijo de velas (2m no divide exacto en 15m).
-function btResample15m(bars2m) {
-  const buckets = [];
-  let cur = null, curKey = null;
-  for (const b of bars2m) {
-    const et = btEtParts(b.time);
-    const key = et.date + '_' + Math.floor(et.mins / 15);
-    if (key !== curKey) {
-      if (cur) buckets.push(cur);
-      cur = { time: b.time, close: b.close, high: b.high, low: b.low };
-      curKey = key;
-    } else {
-      cur.close = b.close;
-      cur.high = Math.max(cur.high, b.high);
-      cur.low = Math.min(cur.low, b.low);
-    }
-  }
-  if (cur) buckets.push(cur);
-  return buckets;
-}
-
-function btWeinsteinPhase(closesUpTo) {
-  if (closesUpTo.length < 30) return null;
-  const price = closesUpTo[closesUpTo.length-1];
-  const e10arr = btEMA(closesUpTo, 10);
-  const e20arr = btEMA(closesUpTo, 20);
-  const e10 = e10arr[e10arr.length-1];
-  const e20 = e20arr[e20arr.length-1];
-  const e20prevArr = btEMA(closesUpTo.slice(0,-1), 20);
-  const e20prev = e20prevArr[e20prevArr.length-1];
-  const rising = e20 > e20prev;
-  if (price > e20 && e10 > e20 && rising) return 2;
-  if (price < e20 && e10 < e20 && !rising) return 4;
-  if (price >= e20*0.99 && price <= e20*1.01) return 1;
-  return 3;
-}
-
-// Version O(n) de btWeinsteinPhase para el propio 2m — usa los arrays de EMA
-// ya calculados sobre toda la serie (equivalente matematicamente, ya que EMA
-// es un filtro causal: no cambia si se "mira" desde un indice posterior).
-function btFasePorBar(closes, e10arr, e20arr) {
-  const out = new Array(closes.length).fill(null);
-  for (let i = 29; i < closes.length; i++) {
-    const price = closes[i], e10 = e10arr[i], e20 = e20arr[i], e20prev = e20arr[i-1];
-    if (e10==null || e20==null || e20prev==null) continue;
-    const rising = e20 > e20prev;
-    if (price > e20 && e10 > e20 && rising) out[i] = 2;
-    else if (price < e20 && e10 < e20 && !rising) out[i] = 4;
-    else if (price >= e20*0.99 && price <= e20*1.01) out[i] = 1;
-    else out[i] = 3;
-  }
-  return out;
-}
-
-// ── BS helpers ─────────────────────────────────────────────
-function btN(x){return 0.5*(1+btErf(x/Math.sqrt(2)));}
-function btErf(x){const t=1/(1+0.3275911*Math.abs(x));const y=1-t*(0.254829592+t*(-0.284496736+t*(1.421413741+t*(-1.453152027+t*1.061405429))))*Math.exp(-x*x);return x>=0?y:-y;}
-function btBS(S,K,T,opt='call',iv=0.175,r=0.045){
-  S=+S;K=+K;T=+T;
-  if(T<=0)return opt==='call'?Math.max(S-K,0):Math.max(K-S,0);
-  const d1=(Math.log(S/K)+(r+.5*iv*iv)*T)/(iv*Math.sqrt(T)),d2=d1-iv*Math.sqrt(T);
-  return opt==='call'?S*btN(d1)-K*Math.exp(-r*T)*btN(d2):K*Math.exp(-r*T)*btN(-d2)-S*btN(-d1);
-}
-function btDelta(S,K,T,opt='call',iv=0.175,r=0.045){
-  S=+S;K=+K;T=+T;
-  if(T<=0)return opt==='call'?(S>K?1:0):(S>K?0:-1);
-  const d1=(Math.log(S/K)+(r+.5*iv*iv)*T)/(iv*Math.sqrt(T));
-  return opt==='call'?btN(d1):btN(d1)-1;
-}
-function findOTMStrike(S,targetDelta,opt,T){
-  let K=S,step=opt==='call'?5:-5;
-  for(let i=0;i<200;i++){K+=step;if(Math.abs(btDelta(S,K,T,opt))<=targetDelta+0.015)return Math.round(K/5)*5;}
-  return Math.round((S+(opt==='call'?50:-50))/5)*5;
-}
-function calcSpreadWidth(capital,exp,riesgoPct){
-  const m={principiante:[[5000,5],[10000,5],[15000,5],[20000,10],[Infinity,10]],
-            intermedio:  [[5000,5],[10000,5],[15000,10],[20000,15],[Infinity,15]],
-            avanzado:    [[5000,5],[10000,10],[15000,15],[20000,15],[Infinity,20]]};
-  const tiers=m[exp]||m.intermedio;
-  let spM=5; for(const[lim,sp]of tiers){if(capital<=lim){spM=sp;break;}}
-  const spR=Math.max(5,Math.floor(capital*(riesgoPct/100)/100)*5);
-  return Math.min(spM,spR,20);
-}
-
-// TEMPORAL — carga los 54 trades direccionales validados con datos reales de
-// 0DTESPX.com (delta 0.40, spread 5, SL corregido: costo de cerrar vs credito)
-// dentro del mismo panel del Backtester, reusando su tabla/metricas. Borrar
-// este boton + funcion (y bt_real_data_54.json) cuando termine el analisis.
-async function loadRealBacktest54() {
-  const r = await fetch('/bt_real_data_54.json');
-  btSignals = await r.json();
-  document.getElementById('bt-total').textContent = btSignals.length;
-  document.getElementById('bt-bear').textContent  = btSignals.filter(s=>s.direction==='BEARISH').length;
-  document.getElementById('bt-bull').textContent  = btSignals.filter(s=>s.direction==='BULLISH').length;
-  if(document.getElementById('bt-spread-display')) document.getElementById('bt-spread-display').textContent = 5;
-  const totalPnl = btSignals.reduce((a,s)=>a+s.pnl,0);
-  const pnlEl = document.getElementById('bt-pnl-total');
-  if(pnlEl){ pnlEl.textContent=`$${totalPnl>=0?'+':''}${totalPnl.toFixed(2)}`; pnlEl.style.color=totalPnl>=0?'#34d399':'#f87171'; }
-  renderBTReport();
-
-  const list = document.getElementById('bt-signal-list');
-  list.innerHTML = `
-    <table style="width:100%;border-collapse:collapse;font-size:10px;">
-      <thead>
-        <tr style="background:var(--card);position:sticky;top:0;z-index:1;">
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">#</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Fecha</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Hora COL</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Dir</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Estrategia</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Créd</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Resultado</th>
-          <th style="padding:5px 8px;text-align:right;color:var(--muted);border-bottom:1px solid var(--border);">P&L</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${btSignals.map((s,i)=>{
-          const isBear=s.direction==='BEARISH';
-          const isWin=s.pnl>=0;
-          const resColor=s.resultado?.includes('✅')?'#34d399':s.resultado?.includes('⚠️')?'#fbbf24':'#f87171';
-          return `<tr id="bt-card-${i}" onclick="showBTDetail(${i})" style="cursor:pointer;border-bottom:1px solid #1a1f2e;"
-            onmouseover="this.style.background='rgba(255,255,255,0.04)'"
-            onmouseout="this.style.background=''">
-            <td style="padding:4px 8px;color:var(--muted);">${i+1}</td>
-            <td style="padding:4px 8px;font-weight:600;">${s.fecha.slice(5)}</td>
-            <td style="padding:4px 8px;color:var(--muted);">${s.hora_col}</td>
-            <td style="padding:4px 8px;">
-              <span style="padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700;
-                background:${isBear?'#7f1d1d44':'#14532d44'};color:${isBear?'#f87171':'#34d399'}">
-                ${isBear?'🐻 B':'🐂 B'}
-              </span>
-            </td>
-            <td style="padding:4px 8px;color:#60a5fa;font-size:9px;">${s.estrategia}</td>
-            <td style="padding:4px 8px;font-family:monospace;font-size:10px;">$${s.credito}</td>
-            <td style="padding:4px 8px;font-size:9px;"><span style="color:${resColor}">${s.resultado||'—'}</span></td>
-            <td style="padding:4px 8px;text-align:right;font-weight:700;font-size:11px;
-              color:${isWin?'#34d399':'#f87171'};">${isWin?'+':''}$${s.pnl?.toFixed(0)}</td>
-          </tr>`;
-        }).join('')}
-      </tbody>
-    </table>`;
-}
-
-async function runBT() {
-  if (!btChartData.length) await fetchBTData();
-  const from   = document.getElementById('bt-from').value;
-  const to     = document.getElementById('bt-to').value;
-  const minS   = parseInt(document.getElementById('bt-minscore').value)||75;
-  const capital     = parseFloat(document.getElementById('bt-capital')?.value)||10000;
-  const exp         = document.getElementById('bt-exp')?.value||'intermedio';
-  const riesgoPct   = parseFloat(document.getElementById('bt-riesgo')?.value)||2;
-  const tpPct       = parseFloat(document.getElementById('bt-tp')?.value)||30;
-  const slMult      = parseFloat(document.getElementById('bt-sl')?.value)||1.5;
-  const targetDelta = parseFloat(document.getElementById('bt-delta')?.value)||0.12;
-  const caminoAOn   = document.getElementById('bt-camino-a')?.checked || false;
-  const spreadWidth = calcSpreadWidth(capital,exp,riesgoPct);
-  if(document.getElementById('bt-spread-display')) document.getElementById('bt-spread-display').textContent=spreadWidth;
-
-  const filtered = btChartData.filter(c => {
-    const d = (c.dt_col||'').slice(0,10);
-    return d >= from && d <= to;
-  });
-
-  btSignals = [];
-  let lastFireBull = -999, lastFireBear = -999;
-  // 30 barras (60 min) entre disparos del Camino B — el backtest de 58 dias mostro
-  // que 20 min (10 barras) permitia demasiadas entradas tardias en una misma tendencia
-  // ya extendida (peor R:R): 64.6% WR -> 76.8% WR al ampliar el gap a 60 min.
-  const GAP_BARS_B = 30;
-
-  filtered.forEach((c,i) => {
-    if (i < 30 || !c.ema10 || !c.ema20 || c.macdL==null || c.macdS==null || c.magicTrend==null) return;
-
-    // Ventana horaria real de produccion: 9:45am-3pm ET (DST-aware, no COL fijo)
-    const et = btEtParts(c.time);
-    const inTimeWindow = (et.hour > 9 || (et.hour === 9 && et.min >= 45)) && et.hour < 15;
-    if (!inTimeWindow) return;
-
-    const prevC = filtered[i-1];
-    if (!prevC || prevC.ema10==null || prevC.macdL==null) return;
-
-    // Camino A — retroceso clasico (Trend Magic + SlingShot + MACD), igual que Pine
-    const entryUp = c.ema10 > c.ema20 && prevC.close < prevC.ema10 && c.close > c.ema10;
-    const entryDn = c.ema10 < c.ema20 && prevC.close > prevC.ema10 && c.close < c.ema10;
-    const emaSlope  = c.ema10 - prevC.ema10;
-    const macdSlope = c.macdL - prevC.macdL;
-    // Camino A resulto perdedor neto en el backtest (48.8% WR, -$130 sobre 41
-    // señales, vs 67.8% WR / +$975 del Camino B) — desactivado por defecto,
-    // el checkbox permite reactivarlo para comparar.
-    const longConditionA  = caminoAOn && emaSlope>0 && c.close>c.magicTrend && entryUp && macdSlope>0 && c.macdL>c.macdS;
-    const shortConditionA = caminoAOn && emaSlope<0 && c.close<c.magicTrend && entryDn && macdSlope<0 && c.macdL<c.macdS;
-
-    // Camino B — confluencia fresca sostenida, gateada por el marco maestro 15m,
-    // con gap minimo de 20 min entre disparos (evita re-disparar cada vela)
-    const coreAlignBull = c.close>c.magicTrend && c.ema10>c.ema20 && c.macdL>c.macdS && c.faseMaster15===2;
-    const coreAlignBear = c.close<c.magicTrend && c.ema10<c.ema20 && c.macdL<c.macdS && c.faseMaster15===4;
-    const freshBull = coreAlignBull && (i - lastFireBull) >= GAP_BARS_B;
-    const freshBear = coreAlignBear && (i - lastFireBear) >= GAP_BARS_B;
-    if (freshBull) lastFireBull = i;
-    if (freshBear) lastFireBear = i;
-
-    const bullFires = longConditionA || freshBull;
-    const bearFires = shortConditionA || freshBear;
-    if (!bullFires && !bearFires) return;
-
-    const dirCandidate = bullFires ? 'BULLISH' : 'BEARISH';
-    const camino = dirCandidate==='BULLISH' ? (longConditionA?'A':'B') : (shortConditionA?'A':'B');
-
-    // Gate Weinstein — confluencia 2m+15m, mismo re-chequeo independiente que hace
-    // el servidor en /api/spx/webhook antes de aceptar la señal de Pine
-    const gateOK = c.fase2m!=null && c.faseMaster15!=null && c.fase2m===c.faseMaster15 && (c.fase2m===2||c.fase2m===4);
-    const passWeinstein = gateOK && ((dirCandidate==='BULLISH' && c.fase2m===2) || (dirCandidate==='BEARISH' && c.fase2m===4));
-    if (!passWeinstein) return;
-
-    // Gate adicional: score del playbook (pesos corregidos), igual que produccion
-    const evalDir = (dir) => {
-      const isBear = dir==='BEARISH';
-
-      // EMAs diarias del día (calculadas al cargar los datos)
-      const de = c.dailyEmas || {};
-      const ema10d  = de.ema10  || 0;
-      const ema20d  = de.ema20  || 0;
-      const ema200d = de.ema200 || 0;
-
-      const cr = {
-        precio_ema200:        ema200d>0 ? (isBear ? c.close<ema200d : c.close>ema200d) : false,
-        emas_alineadas_diario:ema10d>0&&ema20d>0 ? (isBear ? ema10d<ema20d : ema10d>ema20d) : false,
-        emas_alineadas_15m:   isBear ? c.ema10 < c.ema20 : c.ema10 > c.ema20,
-        macd_alineado_15m:    isBear ? (c.macdL<0||c.macdH<0) : (c.macdL>0||c.macdH>0),
-        precio_cerca_ema:     Math.abs(c.close-c.ema10)/c.close*100 < 0.5,
-        volumen_spy:          true,
-        gex_compatible:       true,
-      };
-      const score = Object.keys(cr).reduce((a,k)=>a+(cr[k]?BT_WEIGHTS[k].w:0),0);
-      return {score,cr};
-    };
-
-    const evald = evalDir(dirCandidate);
-    if (evald.score < minS) return;
-
-    const dir = dirCandidate, score = evald.score, criterios = evald.cr;
-
-    const isBear = dir==='BEARISH';
-    const S = c.close;
-    const opt = isBear?'call':'put';
-
-    // Calcular tiempo real restante hasta cierre
-    // c.time ya está en COL (UTC-5), cierre = 15:00 COL = 54000 segs desde medianoche
-    const secsOfDay = (c.timeCol||c.time-18000) % 86400; // segundos desde medianoche COL
-    const closeSecsCol = 54000;       // 15:00 COL = 54000 segs
-    const secsUntilClose = Math.max(120, closeSecsCol - secsOfDay);
-    const minsUntilClose = secsUntilClose / 60;
-    const T_REAL = minsUntilClose / (252 * 6.5 * 60); // fracción del año
-
-    const shortS = findOTMStrike(S, targetDelta, opt, T_REAL);
-    const longS  = isBear ? shortS+spreadWidth : shortS-spreadWidth;
-    const credito = Math.max(0,+(isBear?
-      btBS(S,shortS,T_REAL,'call')-btBS(S,longS,T_REAL,'call'):
-      btBS(S,shortS,T_REAL,'put') -btBS(S,longS,T_REAL,'put')
-    ).toFixed(2));
-    const dist = Math.abs(S-shortS);
-    const tpVal  = +(credito*(tpPct/100)).toFixed(3);
-    const slVal  = +(credito*slMult).toFixed(3);
-
-    // Simular TP/SL — sin límite de tiempo
-    // La posición se mantiene hasta TP, SL o cierre del mercado (15:00 COL)
-    const prev5 = filtered.slice(Math.max(0,i-5),i);
-    const fractal = isBear
-      ? Math.max(...prev5.map(x=>x.high||0))
-      : Math.min(...prev5.map(x=>x.low||9999));
-    let resultado='CIERRE ✅', pnl=0, exitTime='15:00';
-    let lastGanancia = 0;
-
-    for(let j=i+1; j<filtered.length; j++){
-      const fc=filtered[j];
-      const secsFC = (fc.timeCol||fc.time-18000)%86400;
-      const minsLeft=Math.max(2,(54000-secsFC)/60); // COL
-      const Tnow=minsLeft/(252*6.5*60);
-      const sv=btBS(fc.close,shortS,Tnow,opt);
-      const lv=btBS(fc.close,longS,Tnow,opt);
-      const ganancia=credito-Math.max(0,sv-lv);
-      lastGanancia = ganancia;
-      exitTime = (fc.dt_col||'').slice(11,16);
-      if(ganancia>=tpVal)           {resultado='TP ✅';      pnl=+(tpVal*100).toFixed(2);   break;}
-      if(ganancia<=-slVal)          {resultado='SL econ ❌'; pnl=+(-slVal*100).toFixed(2);  break;}
-      if(!isBear&&fc.low<fractal)   {resultado='SL fract ⚠️';pnl=+(ganancia*100).toFixed(2); break;}
-      if(isBear&&fc.high>fractal)   {resultado='SL fract ⚠️';pnl=+(ganancia*100).toFixed(2); break;}
-      // Cierre al final del día al valor real del spread
-      if(secsFC >= 54000) {
-        pnl = +(ganancia*100).toFixed(2);
-        resultado = pnl >= 0 ? 'CIERRE ✅' : 'CIERRE ❌';
-        break;
-      }
-    }
-    // Si no encontró ninguna vela de cierre (última señal del día)
-    if(resultado==='CIERRE ✅' && pnl===0 && lastGanancia!==0) {
-      pnl = +(lastGanancia*100).toFixed(2);
-      resultado = pnl >= 0 ? 'CIERRE ✅' : 'CIERRE ❌';
-    }
-
-    btSignals.push({
-      fecha:(c.dt_col||'').slice(0,10), hora_col:(c.dt_col||'').slice(11,16),
-      direction:dir, camino, price:c.close, ema10:c.ema10, ema20:c.ema20,
-      macd_hist:c.macdH, score, criterios,
-      estrategia:`${isBear?'Bear Call':'Bull Put'} ${shortS}/${longS}`,
-      shortStrike:shortS, longStrike:longS, credito, dist:+dist.toFixed(0),
-      minsLeft:+minsUntilClose.toFixed(0),
-      breakeven:isBear?shortS+credito:shortS-credito,
-      tpVal, slVal, resultado, pnl, exitTime, fractal:+fractal.toFixed(2), spreadWidth,
-    });
-  });
-
-  document.getElementById('bt-total').textContent = btSignals.length;
-  document.getElementById('bt-bear').textContent  = btSignals.filter(s=>s.direction==='BEARISH').length;
-  document.getElementById('bt-bull').textContent  = btSignals.filter(s=>s.direction==='BULLISH').length;
-  const cierreEl = document.getElementById('bt-cierre');
-  if(cierreEl) cierreEl.textContent = btSignals.filter(s=>s.resultado?.includes('CIERRE')).length;
-  const totalPnl = btSignals.reduce((a,s)=>a+s.pnl,0);
-  if(document.getElementById('bt-pnl-total')) {
-    const el=document.getElementById('bt-pnl-total');
-    el.textContent=`$${totalPnl>=0?'+':''}${totalPnl.toFixed(2)}`;
-    el.style.color=totalPnl>=0?'#34d399':'#f87171';
-  }
-  renderBTReport();
-
-  // Render lista
-  const list = document.getElementById('bt-signal-list');
-  if (!btSignals.length) {
-    list.innerHTML='<div class="bt-empty">Sin señales en este período</div>';
-    document.getElementById('bt-detail').style.display='none';
-    drawBTChart(filtered); return;
-  }
-  // Tabla de trades en filas
-  list.innerHTML = `
-    <table style="width:100%;border-collapse:collapse;font-size:10px;">
-      <thead>
-        <tr style="background:var(--card);position:sticky;top:0;z-index:1;">
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">#</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Fecha</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Hora</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Dir</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">SPX</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Estrategia</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Dist</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Créd</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Score</th>
-          <th style="padding:5px 8px;text-align:left;color:var(--muted);border-bottom:1px solid var(--border);">Resultado</th>
-          <th style="padding:5px 8px;text-align:right;color:var(--muted);border-bottom:1px solid var(--border);">P&L</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${btSignals.map((s,i)=>{
-          const isBear=s.direction==='BEARISH';
-          const isWin=s.pnl>=0;
-          const resColor=s.resultado?.includes('✅')?'#34d399':s.resultado?.includes('⚠️')?'#fbbf24':'#f87171';
-          return `<tr id="bt-card-${i}" onclick="showBTDetail(${i})" style="cursor:pointer;border-bottom:1px solid #1a1f2e;"
-            onmouseover="this.style.background='rgba(255,255,255,0.04)'"
-            onmouseout="this.style.background=''">
-            <td style="padding:4px 8px;color:var(--muted);">${i+1}</td>
-            <td style="padding:4px 8px;font-weight:600;">${s.fecha.slice(5)}</td>
-            <td style="padding:4px 8px;color:var(--muted);">${s.hora_col}</td>
-            <td style="padding:4px 8px;">
-              <span style="padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700;
-                background:${isBear?'#7f1d1d44':'#14532d44'};color:${isBear?'#f87171':'#34d399'}">
-                ${isBear?'🐻 B':'🐂 B'}
-              </span>
-            </td>
-            <td style="padding:4px 8px;font-family:monospace;font-size:10px;">$${s.price.toFixed(0)}</td>
-            <td style="padding:4px 8px;color:#60a5fa;font-size:9px;">${s.estrategia} <span style="color:var(--muted)">· ${s.camino}</span></td>
-            <td style="padding:4px 8px;color:var(--muted);font-size:9px;">${s.dist}p</td>
-            <td style="padding:4px 8px;font-family:monospace;font-size:10px;">$${s.credito}</td>
-            <td style="padding:4px 8px;color:#fbbf24;font-size:10px;">⚡${s.score}%</td>
-            <td style="padding:4px 8px;font-size:9px;">
-              <span style="color:${resColor}">${s.resultado||'—'}</span>
-            </td>
-            <td style="padding:4px 8px;text-align:right;font-weight:700;font-size:11px;
-              color:${isWin?'#34d399':'#f87171'};">
-              ${isWin?'+':''}$${s.pnl?.toFixed(0)}
-            </td>
-          </tr>`;
-        }).join('')}
-      </tbody>
-    </table>`;
-
-  drawBTChart(filtered);
-}
-
-function showBTDetail(idx) {
-  btActiveIdx = idx;
-  const s = btSignals[idx];
-  // Resaltar card activa
-  btSignals.forEach((_,i) => {
-    const card = document.getElementById(`bt-card-${i}`);
-    if (card) card.style.boxShadow = i===idx ? '0 0 0 2px #3b82f6' : 'none';
-  });
-  const hint=document.getElementById('bt-detail-hint');
-  if(hint) hint.style.display='none';
-  document.getElementById('bt-detail-title').style.display='block';
-  document.getElementById('bt-detail-title').textContent=`#${idx+1} — ${s.estrategia}`;
-  const grid=document.getElementById('bt-dgrid');
-  const pnlColor=s.pnl>=0?'#34d399':'#f87171';
-  const resColor=s.resultado?.includes('✅')?'#34d399':s.resultado?.includes('⚠️')?'#fbbf24':'#f87171';
-  const colateral=(s.spreadWidth||20)*100;
-  grid.innerHTML=`
-    <div class="bt-di"><div class="lbl">Estrategia</div><div class="val" style="color:#60a5fa;font-size:11px">${s.estrategia}</div></div>
-    <div class="bt-di"><div class="lbl">Camino</div><div class="val">${s.camino==='A'?'A (retroceso)':'B (confl. fresca)'}</div></div>
-    <div class="bt-di"><div class="lbl">SPX entrada</div><div class="val">$${s.price.toLocaleString()}</div></div>
-    <div class="bt-di"><div class="lbl">Crédito neto</div><div class="val" style="color:#34d399">$${(s.credito*100).toFixed(0)}</div></div>
-    <div class="bt-di"><div class="lbl">Spread width</div><div class="val">${s.spreadWidth||20} pts</div></div>
-    <div class="bt-di"><div class="lbl">TP target (${(s.tpVal*100/s.credito/100*100).toFixed(0)}%)</div><div class="val" style="color:#34d399">$${(s.tpVal*100).toFixed(0)}</div></div>
-    <div class="bt-di"><div class="lbl">SL target (1.5x)</div><div class="val" style="color:#f87171">$${(s.slVal*100).toFixed(0)}</div></div>
-    <div class="bt-di"><div class="lbl">Breakeven</div><div class="val" style="color:#fbbf24">${s.breakeven?.toFixed(1)}</div></div>
-    <div class="bt-di"><div class="lbl">Dist. strike</div><div class="val">${s.dist} pts</div></div>
-    <div class="bt-di"><div class="lbl">Mins al cierre</div><div class="val" style="color:#94a3b8">${s.minsLeft||'—'} min</div></div>
-    <div class="bt-di"><div class="lbl">Resultado</div><div class="val" style="color:${resColor};font-size:11px">${s.resultado||'—'}</div></div>
-    <div class="bt-di"><div class="lbl">P&L simulado</div><div class="val" style="color:${pnlColor}">${s.pnl>=0?'+':''}$${s.pnl?.toFixed(2)}</div></div>
-    <div class="bt-di"><div class="lbl">Score Playbook</div><div class="val" style="color:#fbbf24">⚡ ${s.score}%</div></div>
-    <div class="bt-di"><div class="lbl">Colateral</div><div class="val">$${colateral.toLocaleString()}</div></div>
-  `;
-  const bars=document.getElementById('bt-pb-bars');
-  const btMaxW = Math.max(...Object.values(BT_WEIGHTS).map(x=>x.w));
-  bars.innerHTML='<div style="font-size:10px;color:var(--muted);margin-bottom:6px;font-weight:700;text-transform:uppercase;letter-spacing:.06em">Playbook Score</div>'+
-    Object.keys(BT_WEIGHTS).map(k=>{
-      const ok=s.criterios&&s.criterios[k];
-      const w=BT_WEIGHTS[k].w;
-      return `<div class="bt-pb-row">
-        <div class="bt-pb-lbl">${ok?'✅':'❌'} ${BT_WEIGHTS[k].label}</div>
-        <div class="bt-pb-bg"><div class="bt-pb-fill" style="width:${ok?(w/btMaxW*100):0}%;background:${ok?'#3b82f6':'#374151'}"></div></div>
-        <div class="bt-pb-pts">${ok?w:0}</div>
-      </div>`;
-    }).join('');
-  drawBTChart(null, idx);
-}
-
-// ── Lightweight Charts para backtester ────────────────────────
-let _btChart = null;
-let _btCandleSeries = null;
-let _btEma10Series = null;
-let _btEma20Series = null;
-
-function initBTChart() {
-  const container = document.getElementById('bt-chart-container');
-  if (!container) return;
-  if (_btChart) { _btChart.remove(); _btChart = null; }
-
-  const W = container.clientWidth || 800;
-  const H = container.clientHeight || 500;
-
-  _btChart = LightweightCharts.createChart(container, {
-    width: W,
-    height: H,
-    layout: { background:{color:'#0d0f14'}, textColor:'#b2b5be' },
-    grid:   { vertLines:{color:'#1e222d'}, horzLines:{color:'#1e222d'} },
-    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-    rightPriceScale: { borderColor:'#2a2e39' },
-    timeScale: { borderColor:'#2a2e39', timeVisible:true, secondsVisible:false },
-    handleScroll: true,
-    handleScale: true,
-  });
-
-  _btCandleSeries = _btChart.addCandlestickSeries({
-    upColor:'#26a69a', downColor:'#ef5350',
-    borderUpColor:'#26a69a', borderDownColor:'#ef5350',
-    wickUpColor:'#26a69a', wickDownColor:'#ef5350',
-  });
-
-  _btEma10Series = _btChart.addLineSeries({
-    color:'#60a5fa', lineWidth:1, priceLineVisible:false, lastValueVisible:false,
-  });
-
-  _btEma20Series = _btChart.addLineSeries({
-    color:'#f59e0b', lineWidth:1, priceLineVisible:false, lastValueVisible:false,
-  });
-
-  // Bandas de sesión — zona oscura fuera del mercado
-  // Marcamos bloques de horario extendido como fondo oscuro usando líneas de precio transparentes
-  // Lightweight Charts v4 soporta esto via ISeriesPrimitive pero usamos una solución visual:
-  // Overlay canvas con rectángulos sobre las zonas fuera de horario
-
-  // Resize observer
-  new ResizeObserver(() => {
-    if (_btChart) _btChart.applyOptions({
-      width:  container.clientWidth,
-      height: container.clientHeight,
-    });
-  }).observe(container);
-
-  // Overlay canvas para zonas fuera de mercado
-  const overlay = document.createElement('canvas');
-  overlay.id = 'bt-overlay';
-  overlay.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;z-index:2;';
-  container.appendChild(overlay);
-}
-
-function renderBTReport() {
-  const el = document.getElementById('bt-report');
-  if (!el || !btSignals.length) { if(el) el.style.display='none'; return; }
-  el.style.display='block';
-
-  const capital = parseFloat(document.getElementById('bt-capital')?.value)||10000;
-  const wins  = btSignals.filter(s=>s.pnl>0);
-  const tp    = btSignals.filter(s=>s.resultado==='TP ✅');
-  const exp   = btSignals.filter(s=>s.resultado?.includes('CIERRE'));
-  const cierrePos = btSignals.filter(s=>s.resultado==='CIERRE ✅');
-  const cierreNeg = btSignals.filter(s=>s.resultado==='CIERRE ❌');
-  const slf   = btSignals.filter(s=>s.resultado==='SL fract ⚠️');
-  const sle   = btSignals.filter(s=>s.resultado==='SL econ ❌');
-  const pnlTotal = btSignals.reduce((a,s)=>a+s.pnl, 0);
-  const capFinal = capital + pnlTotal;
-  const retorno  = ((capFinal/capital)-1)*100;
-  const pnlC = pnlTotal>=0?'#34d399':'#f87171';
-
-  document.getElementById('btr-final').textContent = '$'+capFinal.toLocaleString('es',{minimumFractionDigits:2});
-  document.getElementById('btr-final').style.color = pnlTotal>=0?'#34d399':'#f87171';
-  document.getElementById('btr-pnl').textContent   = (pnlTotal>=0?'+':'')+'$'+pnlTotal.toFixed(2);
-  document.getElementById('btr-pnl').style.color   = pnlC;
-  document.getElementById('btr-ret').textContent   = (retorno>=0?'+':'')+retorno.toFixed(1)+'%';
-  document.getElementById('btr-ret').style.color   = retorno>=0?'#34d399':'#f87171';
-  document.getElementById('btr-wr').textContent    = (wins.length/btSignals.length*100).toFixed(1)+'%';
-  document.getElementById('btr-tp').textContent    = tp.length;
-  document.getElementById('btr-exp').textContent   = exp.length + ' (' + cierrePos.length + '✅/' + cierreNeg.length + '❌)';
-  document.getElementById('btr-slf').textContent   = slf.length;
-  document.getElementById('btr-sle').textContent   = sle.length;
-
-  // ── MÉTRICAS ESTADÍSTICAS ─────────────────────────────────
-  const pnls       = btSignals.map(s=>s.pnl);
-  const pnlPos     = pnls.filter(p=>p>0);
-  const pnlNeg     = pnls.filter(p=>p<=0);
-  const avgGanancia= pnlPos.length ? pnlPos.reduce((a,b)=>a+b,0)/pnlPos.length : 0;
-  const avgPerdida = pnlNeg.length ? pnlNeg.reduce((a,b)=>a+b,0)/pnlNeg.length : 0;
-  const profitFactor= pnlNeg.length && Math.abs(pnlNeg.reduce((a,b)=>a+b,0))>0
-    ? pnlPos.reduce((a,b)=>a+b,0) / Math.abs(pnlNeg.reduce((a,b)=>a+b,0)) : 999;
-  const expectancy = pnls.reduce((a,b)=>a+b,0)/pnls.length;
-
-  // Drawdown
-  let peak=capital, maxDD=0, maxDDPct=0, capAcc2=capital;
-  btSignals.forEach(s=>{
-    capAcc2+=s.pnl;
-    if(capAcc2>peak) peak=capAcc2;
-    const dd=peak-capAcc2;
-    if(dd>maxDD){ maxDD=dd; maxDDPct=(dd/peak)*100; }
-  });
-
-  // Sharpe ratio (simplificado: retorno medio / desv estándar de retornos diarios)
-  const dayPnlArr = {};
-  btSignals.forEach(s=>{ if(!dayPnlArr[s.fecha]) dayPnlArr[s.fecha]=0; dayPnlArr[s.fecha]+=s.pnl; });
-  const dailyRets = Object.values(dayPnlArr).map(p=>p/capital);
-  const meanRet   = dailyRets.reduce((a,b)=>a+b,0)/dailyRets.length;
-  const stdRet    = Math.sqrt(dailyRets.reduce((a,b)=>a+(b-meanRet)**2,0)/dailyRets.length) || 0.0001;
-  const sharpe    = (meanRet/stdRet)*Math.sqrt(252);
-  const sortino   = (() => {
-    const negRets=dailyRets.filter(r=>r<0);
-    const downDev=negRets.length ? Math.sqrt(negRets.reduce((a,b)=>a+b**2,0)/negRets.length) : 0.0001;
-    return (meanRet/downDev)*Math.sqrt(252);
-  })();
-  const calmar    = maxDDPct>0 ? ((pnlTotal/capital*100)/maxDDPct) : 999;
-
-  // Rachas
-  let maxWinStreak=0, maxLossStreak=0, curWin=0, curLoss=0;
-  btSignals.forEach(s=>{
-    if(s.pnl>0){ curWin++; curLoss=0; maxWinStreak=Math.max(maxWinStreak,curWin); }
-    else{ curLoss++; curWin=0; maxLossStreak=Math.max(maxLossStreak,curLoss); }
-  });
-  const dias = Object.keys(dayPnlArr).length;
-  const tradesXdia = (btSignals.length/dias).toFixed(1);
-
-  // Render métricas en 3 bloques
-  const statsEl = document.getElementById('bt-stats-blocks');
-  if(statsEl) statsEl.innerHTML = `
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">
-
-      <!-- Bloque 1: Rentabilidad -->
-      <div style="background:var(--bg);border-radius:8px;padding:12px;">
-        <div style="font-size:9px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;border-bottom:1px solid var(--border);padding-bottom:5px;">💰 Rentabilidad</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          ${[
-            ['P&L Total',      `${pnlTotal>=0?'+':''}$${pnlTotal.toFixed(2)}`,  pnlTotal>=0?'#34d399':'#f87171'],
-            ['Retorno',        `${retorno>=0?'+':''}${retorno.toFixed(1)}%`,     retorno>=0?'#34d399':'#f87171'],
-            ['Expectancy',     `${expectancy>=0?'+':''}$${expectancy.toFixed(2)}`, expectancy>=0?'#34d399':'#f87171'],
-            ['Profit Factor',  profitFactor>999?'∞':profitFactor.toFixed(2),     profitFactor>=1.5?'#34d399':profitFactor>=1?'#fbbf24':'#f87171'],
-            ['Avg Ganancia',   `+$${avgGanancia.toFixed(2)}`,                   '#34d399'],
-            ['Avg Pérdida',    `$${avgPerdida.toFixed(2)}`,                      '#f87171'],
-          ].map(([l,v,c])=>`
-            <div style="background:var(--card);border-radius:5px;padding:7px;">
-              <div style="font-size:9px;color:var(--muted);margin-bottom:2px;">${l}</div>
-              <div style="font-size:13px;font-weight:700;color:${c};">${v}</div>
-            </div>`).join('')}
-        </div>
-      </div>
-
-      <!-- Bloque 2: Riesgo -->
-      <div style="background:var(--bg);border-radius:8px;padding:12px;">
-        <div style="font-size:9px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;border-bottom:1px solid var(--border);padding-bottom:5px;">⚠️ Riesgo</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          ${[
-            ['Max Drawdown',   `-$${maxDD.toFixed(2)}`,                          '#f87171'],
-            ['Max DD %',       `-${maxDDPct.toFixed(1)}%`,                       maxDDPct<15?'#34d399':maxDDPct<25?'#fbbf24':'#f87171'],
-            ['Sharpe Ratio',   sharpe.toFixed(2),                                sharpe>=2?'#34d399':sharpe>=1?'#fbbf24':'#f87171'],
-            ['Sortino Ratio',  sortino.toFixed(2),                               sortino>=2?'#34d399':sortino>=1?'#fbbf24':'#f87171'],
-            ['Calmar Ratio',   calmar>99?'∞':calmar.toFixed(2),                  calmar>=2?'#34d399':calmar>=1?'#fbbf24':'#f87171'],
-            ['R/R Ratio',      `1:${Math.abs(avgPerdida/avgGanancia||0).toFixed(2)}`, '#60a5fa'],
-          ].map(([l,v,c])=>`
-            <div style="background:var(--card);border-radius:5px;padding:7px;">
-              <div style="font-size:9px;color:var(--muted);margin-bottom:2px;">${l}</div>
-              <div style="font-size:13px;font-weight:700;color:${c};">${v}</div>
-            </div>`).join('')}
-        </div>
-      </div>
-
-      <!-- Bloque 3: Consistencia -->
-      <div style="background:var(--bg);border-radius:8px;padding:12px;">
-        <div style="font-size:9px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;border-bottom:1px solid var(--border);padding-bottom:5px;">📊 Consistencia</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          ${[
-            ['Win Rate',        `${(wins.length/btSignals.length*100).toFixed(1)}%`,  wins.length/btSignals.length>=0.6?'#34d399':'#fbbf24'],
-            ['Total Trades',    btSignals.length,                                      '#60a5fa'],
-            ['Trades/Día',      tradesXdia,                                            '#94a3b8'],
-            ['Días activos',    dias,                                                  '#94a3b8'],
-            ['Racha ✅ máx',    maxWinStreak,                                          '#34d399'],
-            ['Racha ❌ máx',    maxLossStreak,                                         '#f87171'],
-          ].map(([l,v,c])=>`
-            <div style="background:var(--card);border-radius:5px;padding:7px;">
-              <div style="font-size:9px;color:var(--muted);margin-bottom:2px;">${l}</div>
-              <div style="font-size:13px;font-weight:700;color:${c};">${v}</div>
-            </div>`).join('')}
-        </div>
-      </div>
-    </div>`;
-
-  // Curva de capital con LightweightCharts
-  const eqEl = document.getElementById('bt-equity-chart');
-  eqEl.innerHTML = '';
-  const eqChart = LightweightCharts.createChart(eqEl, {
-    width: eqEl.clientWidth||400, height: 420,
-    layout:{background:{color:'transparent'},textColor:'#64748b'},
-    grid:{vertLines:{color:'#1e2433'},horzLines:{color:'#1e2433'}},
-    rightPriceScale:{borderColor:'#2d3748',scaleMargins:{top:0.1,bottom:0.1}},
-    timeScale:{borderColor:'#2d3748',timeVisible:false},
-    crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
-    handleScroll:false, handleScale:false,
-  });
-  const areaSeries = eqChart.addAreaSeries({
-    lineColor:'#34d399', topColor:'rgba(52,211,153,0.25)',
-    bottomColor:'rgba(52,211,153,0.02)', lineWidth:2, priceLineVisible:false,
-  });
-
-  // Agrupar por día
-  const byDay={};
-  let capAcc = capital;
-  btSignals.forEach(s=>{
-    capAcc += s.pnl;
-    byDay[s.fecha] = +capAcc.toFixed(2);
-  });
-  const curva=[{time:btSignals[0].fecha, value:capital}];
-  Object.entries(byDay).forEach(([d,v])=>curva.push({time:d,value:v}));
-  // Dedup por fecha
-  const seen=new Set(); const curvaUniq=curva.filter(x=>!seen.has(x.time)&&seen.add(x.time));
-  areaSeries.setData(curvaUniq);
-  // Línea capital inicial
-  const refSeries = eqChart.addLineSeries({color:'#fbbf2266',lineWidth:1,lineStyle:2,priceLineVisible:false,lastValueVisible:false});
-  refSeries.setData([{time:curvaUniq[0].time,value:capital},{time:curvaUniq[curvaUniq.length-1].time,value:capital}]);
-  eqChart.timeScale().fitContent();
-
-  // Barras P&L por día
-  const daysEl = document.getElementById('bt-daily-bars');
-  const dayPnl = {};
-  btSignals.forEach(s=>{ if(!dayPnl[s.fecha]) dayPnl[s.fecha]=0; dayPnl[s.fecha]+=s.pnl; });
-  const vals = Object.values(dayPnl);
-  const maxAbs = Math.max(...vals.map(v=>Math.abs(v)), 1);
-  const maxH = 100;
-  // Calcular cuántos trades por día
-  const dayTrades = {};
-  btSignals.forEach(s=>{ if(!dayTrades[s.fecha]) dayTrades[s.fecha]=0; dayTrades[s.fecha]++; });
-
-  daysEl.innerHTML = Object.entries(dayPnl).map(([d,v])=>{
-    const h = Math.max(4, Math.abs(v)/maxAbs*maxH);
-    const col = v>=0?'#34d399':'#f87171';
-    const label = d.slice(5);
-    const nt = dayTrades[d]||0;
-    const tooltip = `${d} | ${nt} trade${nt!==1?'s':''} | ${v>=0?'+':''}$${v.toFixed(2)}`;
-    return `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;min-width:28px;position:relative;" title="${tooltip}"
-      onmouseover="showBTBarTooltip(event,'${tooltip}')"
-      onmouseout="hideBTBarTooltip()">
-      <div style="width:22px;height:${h}px;background:${col};border-radius:3px 3px 0 0;opacity:0.85;cursor:pointer;transition:opacity .15s;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.85"></div>
-      <div style="font-size:8px;color:var(--muted);writing-mode:vertical-lr;transform:rotate(180deg);height:30px;">${label}</div>
-    </div>`;
-  }).join('');
-}
-
-function drawSessionOverlay() {
-  const container = document.getElementById('bt-chart-container');
-  const overlay = document.getElementById('bt-overlay');
-  if (!overlay || !_btChart || !_btCandleSeries) return;
-
-  const W = container.clientWidth;
-  const H = container.clientHeight;
-  overlay.width  = W;
-  overlay.height = H;
-  const ctx = overlay.getContext('2d');
-  ctx.clearRect(0,0,W,H);
-
-  const visibleRange = _btChart.timeScale().getVisibleRange();
-  if (!visibleRange) return;
-
-  const from = visibleRange.from;
-  const to   = visibleRange.to;
-
-  // Esquema TradingView:
-  // PRE/POST mercado: overlay oscuro semitransparente sobre el fondo
-  // MERCADO: sin overlay (fondo base del gráfico)
-  const ZONES = [
-    { s: 0,     e: 30600, bg: 'rgba(0,0,0,0.45)',       line: 'rgba(120,123,134,0.4)', label: 'PRE',     lc: 'rgba(120,123,134,0.6)' },
-    { s: 30600, e: 54000, bg: 'rgba(0,0,0,0.0)',        line: 'rgba(120,123,134,0.5)', label: '',        lc: 'rgba(0,0,0,0)'         },
-    { s: 54000, e: 86400, bg: 'rgba(0,0,0,0.45)',       line: 'rgba(120,123,134,0.4)', label: 'POST',    lc: 'rgba(120,123,134,0.6)' },
-  ];
-
-  let day = Math.floor(from / 86400) * 86400;
-  while (day < to + 86400) {
-    ZONES.forEach(z => {
-      try {
-        const x1 = _btChart.timeScale().timeToCoordinate(day + z.s);
-        const x2 = _btChart.timeScale().timeToCoordinate(day + z.e);
-        if (x1 === null || x2 === null || x2 <= x1) return;
-        const w = x2 - x1;
-
-        // Fondo de zona
-        ctx.fillStyle = z.bg;
-        ctx.fillRect(x1, 0, w, H);
-
-        // Línea izquierda (inicio de zona)
-        ctx.strokeStyle = z.line;
-        ctx.lineWidth = 1;
-        ctx.setLineDash([3, 4]);
-        ctx.beginPath(); ctx.moveTo(x1, 0); ctx.lineTo(x1, H); ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Label si hay espacio
-        if (w > 35) {
-          ctx.font = 'bold 9px Inter';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = z.lc;
-          ctx.fillText(z.label, x1 + w/2, 14);
-        }
-      } catch(e) {}
-    });
-    day += 86400;
-  }
-}
-
-function drawBTChart(data, hlIdx=null) {
-  const container = document.getElementById('bt-chart-container');
-  if (!container) return;
-
-  if (!_btChart) initBTChart();
-
-  const cd = data || btChartData.filter(c=>{
-    const from=document.getElementById('bt-from').value;
-    const to=document.getElementById('bt-to').value;
-    const d=(c.dt_col||'').slice(0,10);
-    return d>=from && d<=to;
-  });
-
-  if (!cd.length) return;
-
-  // Velas
-  // Usar time - 18000 para que LightweightCharts muestre hora Colombia (UTC-5)
-  const btTime = c => c.time - 18000;
-  const candleData = cd.filter(c=>c.open&&c.high&&c.low&&c.close).map(c=>({
-    time: btTime(c), open: c.open, high: c.high, low: c.low, close: c.close,
-  }));
-  _btCandleSeries.setData(candleData);
-
-  // EMA10
-  const ema10Data = cd.filter(c=>c.ema10).map(c=>({ time: btTime(c), value: c.ema10 }));
-  _btEma10Series.setData(ema10Data);
-
-  // EMA20
-  const ema20Data = cd.filter(c=>c.ema20).map(c=>({ time: btTime(c), value: c.ema20 }));
-  _btEma20Series.setData(ema20Data);
-
-  // Marcadores de señales
-  const markers = btSignals.map((s,idx) => {
-    const ci = cd.findIndex(c=>(c.dt_col||'').startsWith(s.fecha)&&(c.dt_col||'').includes(s.hora_col));
-    if (ci < 0) return null;
-    const isBear = s.direction === 'BEARISH';
-    const isAct  = idx === hlIdx;
-    return {
-      time:     cd[ci].time - 18000,
-      position: isBear ? 'aboveBar' : 'belowBar',
-      color:    isBear ? (isAct?'#ef4444':'#f87171') : (isAct?'#10b981':'#34d399'),
-      shape:    isBear ? 'arrowDown' : 'arrowUp',
-      text:     `#${idx+1}`,
-      size:     isAct ? 2 : 1,
-    };
-  }).filter(Boolean);
-
-  _btCandleSeries.setMarkers(markers);
-
-  // Scroll al rango de fechas
-  if (candleData.length) {
-    _btChart.timeScale().fitContent();
-    setTimeout(drawSessionOverlay, 100);
-  }
-
-  // Actualizar overlay al hacer scroll/zoom
-  _btChart.timeScale().subscribeVisibleTimeRangeChange(() => {
-    drawSessionOverlay();
-  });
-}
-
-// Tooltip para barras P&L
-let _btTooltip = null;
-function showBTBarTooltip(e, text) {
-  if (!_btTooltip) {
-    _btTooltip = document.createElement('div');
-    _btTooltip.style.cssText = 'position:fixed;background:#1e2433;border:1px solid var(--border);color:var(--text);font-size:11px;padding:6px 10px;border-radius:6px;pointer-events:none;z-index:9999;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.5)';
-    document.body.appendChild(_btTooltip);
-  }
-  _btTooltip.textContent = text;
-  _btTooltip.style.display = 'block';
-  _btTooltip.style.left = (e.clientX + 10) + 'px';
-  _btTooltip.style.top  = (e.clientY - 30) + 'px';
-}
-function hideBTBarTooltip() {
-  if (_btTooltip) _btTooltip.style.display = 'none';
-}
-
-function resizeBTCanvas() {
-  const container = document.getElementById('bt-chart-container');
-  if (!container) return;
-  if (!_btChart) initBTChart();
-  else _btChart.applyOptions({
-    width:  container.clientWidth,
-    height: container.clientHeight,
-  });
-  drawBTChart(null);
-}
 
 // ══════════════════════════════════════════════════════════════════
 //  IMPUESTOS — hoja de trabajo fiscal (Colombia)
