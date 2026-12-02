@@ -20,8 +20,8 @@ function senalAlejandro(velas, opts = {}) {
     let a = null, b = null;
     for (const x of arr) { a = a == null ? x.c : (2 / 11) * x.c + (9 / 11) * a; b = b == null ? x.c : (2 / 21) * x.c + (19 / 21) * b; x.e10 = a; x.e20 = b; }
   };
-  const TT = opts.TT || 15; const v15 = agrupa(TT), v2 = agrupa(2), v5 = TT === 5 ? v15 : agrupa(5);
-  emas(v15); emas(v2); if (v5 !== v15) emas(v5);
+  const TT = opts.TT || 15; const v15 = agrupa(TT), v2 = agrupa(2), vI = TT === 15 ? v15 : agrupa(15);   // vI: velas de 15 min para contar impulsos
+  emas(v15); emas(v2); if (vI !== v15) emas(vI);
   // ATR 14 de 2m (Wilder)
   { let atr = null; v2.forEach((x, i) => { const pc = i ? v2[i - 1].c : x.c, tr = Math.max(x.h - x.l, Math.abs(x.h - pc), Math.abs(x.l - pc)); atr = atr == null ? tr : (atr * 13 + tr) / 14; x.atr = atr; }); }
   { let atr = null; v15.forEach((x, i) => { const pc = i ? v15[i - 1].c : x.c, tr = Math.max(x.h - x.l, Math.abs(x.h - pc), Math.abs(x.l - pc)); atr = atr == null ? tr : (atr * 13 + tr) / 14; x.atr = atr; }); }
@@ -108,11 +108,11 @@ function senalAlejandro(velas, opts = {}) {
     if (lado === 'C') { armC = null; impC = x.h; okC = false; ultC = b15(x); } else { armV = null; impV = x.l; okV = false; ultV = b15(x); }
     // impulso en que va la tendencia (2-dic, Guillermo: "la terminación del impulso es cuando en 5 minutos el precio toca la EMA 10,
     // ahí se lee un retroceso; si el precio continúa en ese esquema empieza un segundo impulso hasta que haga pullback a la EMA 10
-    // nuevamente, y así sucesivamente"): sobre las velas de 5 min CERRADAS desde que empezó la fase, cada toque de la EMA10 de 5m
-    // (mínimo ≤ EMA10 en compra, máximo ≥ EMA10 en venta) que llega después de al menos una vela despegada cierra un impulso y abre
-    // el siguiente. Antes: 1 + fractales de 15m confirmados.
+    // nuevamente, y así sucesivamente"; luego: "usa la de 15 minutos": con la de 5 min una noche en escalera daba 9 impulsos): sobre
+    // las velas de 15 min CERRADAS desde que empezó la fase, cada toque de la EMA10 de 15m (mínimo ≤ EMA10 en compra, máximo ≥ EMA10
+    // en venta) que llega después de al menos una vela despegada cierra un impulso y abre el siguiente. Antes: fractales de 15m.
     let n = 1, lejos = false;
-    for (const y of v5) { const o = orden(y); if (o <= inicioFase - TT) continue; if (o > t) break; if (lado === 'C' ? y.l <= y.e10 : y.h >= y.e10) { if (lejos) { n++; lejos = false; } } else lejos = true; }
+    for (const y of vI) { const o = orden(y); if (o <= inicioFase - TT) continue; if (o > t) break; if (lado === 'C' ? y.l <= y.e10 : y.h >= y.e10) { if (lejos) { n++; lejos = false; } } else lejos = true; }
     if (x.fin < desde || x.fin > hasta) continue;   // 30 min después de la apertura y nada nuevo después de las 3 pm (29-nov, Guillermo: "ampliemos hasta las 3 pm como la última entrada viable"; antes 2 pm)
     const orden_ = lado === 'C' ? ++nC : ++nV;   // 1 = entrada; 2, 3… = re-entradas (piramidar) en pullbacks nuevos
     // puntaje SOLO de acción de precio (29-nov, Guillermo: "quitemos la gamma de la acción de precio"):
