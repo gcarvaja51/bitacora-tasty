@@ -178,6 +178,7 @@
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
     <button data-tf="10">10m</button><button data-tf="15">15m</button><button data-tf="30">30m</button><button data-tf="60">1h</button>
   </div>
+  <div class="seg" id="segMercado" title="SPX: el día de la bolsa (9:30–4 pm). MES 24h: el futuro MES con la sesión completa de MFFU (desde las 6 pm); las capas de Discord se ven solo de 9:30 a 4 pm, que es cuando existen"><button data-m="SPX">SPX</button><button data-m="MES">MES 24h</button></div>
   <button class="bRepro" id="bDiv" title="Partir el gráfico en dos, como TradingView: izquierda la temporalidad mayor con todas las capas; derecha la menor, solo precio, EMAs y las entradas de 5m">▥ 2 pantallas</button>
   <div class="seg tf" id="tfsDer" title="Temporalidad de la pantalla derecha">
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
@@ -436,6 +437,10 @@ const modoHiro = (inv) => { est.hiro.invertir = inv; guardar('hiroCapas', est); 
 $('bHiroNormal').onclick = () => modoHiro(false);
 $('bHiroInv').onclick = () => modoHiro(true);
 $('bReset').onclick = () => { est = copia(DEFECTO); guardar('hiroCapas', est); armarBarra(); redibujar(); };
+// el eje del precio muestra el precio real del MES en modo MES 24h (las velas van en escala SPX: se le suma la base)
+function aplicarFormatoEje() { gM.applyOptions({ localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : (p + baseVista()).toFixed(2)) } }); }
+function pintarMercado() { document.querySelectorAll('#segMercado button').forEach((b) => b.classList.toggle('on', b.dataset.m === mercado)); }
+$('segMercado').onclick = async (ev) => { const b = ev.target.closest('button'); if (!b || b.dataset.m === mercado) return; mercado = b.dataset.m; guardar('hiroMercado', mercado); if (mercado === 'SPX') mesData = null; pintarMercado(); primera = true; await cargar(); aplicarFormatoEje(); cargarDecisiones(); };
 
 // ── Datos ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -445,6 +450,30 @@ const ts = (f, hm) => Date.UTC(+f.slice(0, 4), +f.slice(5, 7) - 1, +f.slice(8, 1
 const hmDe = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const balde = (hm) => { const m = +hm.slice(0, 2) * 60 + +hm.slice(3, 5); return hmDe(570 + Math.floor((m - 570) / tf) * tf); };
 let fecha = null, filasHiro = [], velasDia = [], cierrePrevio = null, muros = null, capas = [], capasDe, capasFecha = null;
+// 1-dic (Guillermo: "lo más fácil es extender lo que ya hicimos con Hiro data e incluir la data de MES, quitando lo que viene de
+// Discord que no tenemos después de las 4 pm"): modo MES 24h. Las velas del MES se dibujan restándoles la base (MES − SPX), así
+// quedan a la altura de los niveles del SPX y TODAS las capas de Discord siguen alineadas sin tocarlas; el eje muestra el precio
+// real del MES (el formateador le suma la base). Las capas de Discord solo existen de 9:30 a 4 pm: de noche no dibujan nada.
+let mercado = leer('hiroMercado', 'SPX'), mesData = null;
+const esMes = () => mercado === 'MES' && mesData && mesData.ok;
+const baseVista = () => (esMes() && mesData.base != null ? mesData.base : 0);
+const msDeRealH = (m) => (m >= 1080 ? m - 1080 : m + 360);   // minuto real de NY → minuto de sesión de MFFU (0 = 6 pm)
+const fechaSesion = () => (esMes() && mesData.sesionEnCurso ? mesData.sesionEnCurso.dia : fecha);
+const fmtNY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+const cacheNYh = new Map();
+// instante real → "hora de NY en UTC", la misma convención de ts(fecha, hm)
+const tNYh = (t) => { let v = cacheNYh.get(t); if (v == null) { const p = Object.fromEntries(fmtNY.formatToParts(new Date(t)).map((x) => [x.type, x.value])); v = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) / 1000; cacheNYh.set(t, v); } return v; };
+// velas de 1 min del MES [t,o,h,l,c,ms,vol] agrupadas en velas de tf minutos alineadas a las 6 pm; precios en escala SPX (− base)
+function velasMesTf(arr, p = tf) {
+  const out = [], b = baseVista();
+  for (const [t, o, h, l, c, ms] of arr) {
+    const k = Math.floor(ms / p) * p, ses = t - ms * 60000, u = out[out.length - 1];
+    if (u && u.k === k && Math.abs(u.ses - ses) < 3600000) { u.h = Math.max(u.h, h - b); u.l = Math.min(u.l, l - b); u.c = c - b; }
+    else out.push({ time: tNYh(t - (ms - k) * 60000), k, ses, o: o - b, h: h - b, l: l - b, c: c - b });
+  }
+  return out;
+}
+setTimeout(() => pintarMercado(), 0);   // el selector se pinta cuando ya existe todo
 // Reproducción (21-nov): lo cargado completo vive en *Todo; filasHiro / velasDia / capas son la VISTA (recortada a `corte`)
 let filasTodo = [], velasTodo = [], capasTodo = [], corte = null;
 let gpTodo = [], gp = [], gpDe = null;   // gamma propia (28-nov): todas las lecturas del día y la vista recortada a `corte`
@@ -606,9 +635,17 @@ function redibujar() {
   // el eje del precio se sostiene con el HIRO; si no hay HIRO (antes de abrir, colector caído), con el precio de cada lectura de Discord
   let baseSpx = velasP.map((x) => ({ time: t(x), value: x.spx }));
   if (!baseSpx.length) { const m = new Map(); for (const r of capas) if (r.spx) m.set(ts(fecha, balde(r.at.slice(11, 16))), r.spx); baseSpx = [...m].map(([time, value]) => ({ time, value })); }
-  sBase.setData(conVacios(baseSpx, horas));
-  sVelas.setData(conVacios(velasP.map((x) => ({ time: t(x), open: x.o, high: x.h, low: x.l, close: x.spx })), horas));
-  sLinea.setData(conVacios(velasP.map((x) => ({ time: t(x), value: x.spx })), horas));
+  if (esMes()) {
+    const vm = velasMesTf([...mesData.previas, ...mesData.velas]);
+    const horasMes = [...new Set([...vm.map((x) => x.time), ...horas])].sort((a, b) => a - b);
+    sBase.setData(conVacios(vm.map((x) => ({ time: x.time, value: x.c })), horasMes));
+    sVelas.setData(conVacios(vm.map((x) => ({ time: x.time, open: x.o, high: x.h, low: x.l, close: x.c })), horasMes));
+    sLinea.setData(conVacios(vm.map((x) => ({ time: x.time, value: x.c })), horasMes));
+  } else {
+    sBase.setData(conVacios(baseSpx, horas));
+    sVelas.setData(conVacios(velasP.map((x) => ({ time: t(x), open: x.o, high: x.h, low: x.l, close: x.spx })), horas));
+    sLinea.setData(conVacios(velasP.map((x) => ({ time: t(x), value: x.spx })), horas));
+  }
   pintarMedias();
   pintarDer();
   const sg = est.hiro.invertir ? -1 : 1;   // "Invertir": calls, puts y neto multiplicados por -1 (propio y real)
@@ -997,7 +1034,24 @@ let velasPrevias = [], previasDe = null, mediasHoy = [], velasLargas = [];
 function pintarMedias() {
   const e = est.kgs;
   mediasHoy = [];
-  if (!fecha || !velasDia.length) { sMA.forEach((s) => s.applyOptions({ visible: false })); return; }
+  if (esMes()) {
+    const vm = velasMesTf([...mesData.previas, ...mesData.velas]);
+    e.medias.forEach((x, i) => {
+      const s = sMA[i];
+      if (!(e.on && x.on)) { s.applyOptions({ visible: false }); s.setData([]); mediasHoy[i] = null; return; }
+      const out = [], a = 2 / (x.p + 1); let ema = null; const ventana = []; let suma = 0;
+      for (const c of vm) {
+        let v;
+        if (x.tipo === 'SMA') { ventana.push(c.c); suma += c.c; if (ventana.length > x.p) suma -= ventana.shift(); v = ventana.length === x.p ? suma / x.p : null; }
+        else { ema = ema == null ? c.c : a * c.c + (1 - a) * ema; v = ema; }
+        if (v != null) out.push({ time: c.time, value: Math.round(v * 100) / 100 });
+      }
+      s.setData(out); s.applyOptions({ visible: true, color: x.color, lineWidth: x.w, title: '' });
+      mediasHoy[i] = out;
+    });
+    return;
+  }
+  if (!fecha || !velasDia.length) { sMA.forEach((s) => { s.setData([]); s.applyOptions({ visible: false }); }); return; }   // sin velas del SPX (de noche): nada de lo del MES queda colgado
   // cierres por vela de tf minutos, cada día alineado a su apertura (9:30), igual que TradingView
   // 29-nov: en 15m/30m/1h las EMA largas se calientan con ~8 meses de velas de 15 min de la SESIÓN (solo días anteriores a los
   // previos, sin noche), como TradingView. En 1m–10m alcanza con los días previos de 1 min.
@@ -1241,6 +1295,7 @@ function lienzoNiveles() {
   }
   lienzoGammaPropia(ctx, W, H);
   lienzoSenal(ctx, W, H);
+  lienzoNocheMes(ctx, W, H);
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
   // 76 % si está el de GexBot Classic, que va del 45 % hacia la derecha) y van más finas; la etiqueta sigue en el eje.
@@ -1433,6 +1488,43 @@ function lienzoSenal(ctx, W, H) {
     ctx.fillText(txt, x, yTop + h / 2 + 0.5);
     zona(x - w / 2, compra ? yv + gap : yTop, w, h + fl, AY.senal(ss) + AY_CLIC, { tt: 15, s });
     marcaDecision(ctx, 15, s, x, yTop, w, h);
+  }
+  ctx.restore();
+}
+// 1-dic: señales de noche del MES (regla 15m/2m y 5m/2m sobre el propio MES). A15 / B5 = las que toman las cuentas automáticas;
+// en gris las que no pasan el filtro de volatilidad u horario. Clic para aprobarlas en la cuenta C, igual que las de día.
+function lienzoNocheMes(ctx, W, H) {
+  if (!esMes() || !est.senal || !est.senal.on) return;
+  const lista = (mesData.senales || []).filter((s) => s.noche && (est.senal.reentradas || !s.reentrada));
+  if (!lista.length) return;
+  const vm = velasMesTf(mesData.velas), porK = new Map(vm.map((x) => [x.k, x]));
+  const ancho = W - gM.priceScale('right').width();
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const usadas = new Map();
+  for (const s of lista) {
+    const k = Math.floor((s.ms - 1) / tf) * tf, v = porK.get(k); if (!v) continue;
+    const x = gM.timeScale().timeToCoordinate(v.time); if (x == null || x < 0 || x > ancho) continue;
+    const compra = s.lado === 'C', pasa = (s.tt === 15 && s.pasaA) || (s.tt === 5 && s.pasaB);
+    const yv = sBase.priceToCoordinate(compra ? v.l : v.h); if (yv == null || yv < -20 || yv > H) continue;
+    const n = usadas.get(k + s.lado) || 0; usadas.set(k + s.lado, n + 1);   // dos en la misma vela: una debajo de la otra
+    const col = pasa ? (compra ? '8,153,129' : '242,54,69') : '107,114,128';
+    const txt = (pasa ? (s.tt === 15 ? 'A' : 'B') : '') + s.tt + (s.reentrada ? ' +' + (s.orden - 1) : '');
+    ctx.font = 'bold 10px Inter, system-ui';
+    const w = ctx.measureText(txt).width + 10, h = 14, fl = 5, gap = 4 + n * (h + fl + 2);
+    const yTop = compra ? yv + gap + fl : yv - gap - fl - h;
+    ctx.fillStyle = `rgb(${col})`; ctx.beginPath();
+    if (compra) { ctx.moveTo(x, yv + gap); ctx.lineTo(x - fl, yTop + 0.5); ctx.lineTo(x + fl, yTop + 0.5); } else { ctx.moveTo(x, yv - gap); ctx.lineTo(x - fl, yTop + h - 0.5); ctx.lineTo(x + fl, yTop + h - 0.5); }
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, yTop, w, h, 3); else ctx.rect(x - w / 2, yTop, w, h);
+    ctx.fillStyle = 'rgba(14,14,18,.92)'; ctx.fill(); ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = `rgb(${col})`;
+    ctx.fillText(txt, x, yTop + h / 2 + 0.5);
+    const sD = { ...s, c: s.c };   // fin real (hora de NY) y precio del MES: así lo espera el panel de aprobación
+    const ay = caja(`${compra ? '▲ COMPRA' : '▼ VENTA'} de noche · ${s.tt}m / 2m${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}`, compra ? '#089981' : '#f23645',
+      `Vela de 2 min de las <b>${s.hm}</b> · precio del MES <span class="v">${fP((+s.c).toFixed(2))}</span> · puntaje ${s.pts ?? '—'}/100<br>Regla de precio y EMAs calculada sobre el MES (de noche el SPX no cotiza) · ATR ${s.atr}<br>`
+      + (pasa ? `<b style="color:#22c55e">La toma la cuenta ${s.tt === 15 ? 'A' : 'B'}</b>` : `No pasa el filtro de ${s.tt === 15 ? 'A (ATR 15m ≥ 12)' : 'B (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am)'}: la cuenta automática no la toma`),
+      'Fase 2/4 en 15 min (o 5 min), impulso y pullback a la EMA 10 de 2 min, gatillo saliendo de las EMAs.');
+    zona(x - w / 2, compra ? yv + gap : yTop, w, h + fl, ay + AY_CLIC, { tt: s.tt, s: sD });
+    marcaDecision(ctx, s.tt, sD, x, yTop, w, h);
   }
   ctx.restore();
 }
@@ -1651,13 +1743,13 @@ const AY_CLIC = '<br><span style="color:#a78bfa">Clic para aprobar o rechazar (c
 let decisionesHoy = new Map(), venceMin = 10;
 const claveDec = (tt, lado, fin) => `${tt}|${lado}|${fin}`;
 const nyAhora = () => new Date().toLocaleString('en-CA', { timeZone: 'America/New_York', hour12: false });
-const esHoyVivo = () => corte == null && fecha === nyAhora().slice(0, 10);
+const esHoyVivo = () => corte == null && (fecha === nyAhora().slice(0, 10) || (esMes() && mesData.sesionEnCurso && fechaSesion() === mesData.sesionEnCurso.dia && (!new URLSearchParams(location.search).get('fecha'))));
 async function cargarDecisiones() {
   if (!esHoyVivo()) return;
   const j = await fetch('/api/fondeo-demo').then((r) => r.json()).catch(() => null);
   if (!j || !j.ok) return;
   venceMin = (j.config && j.config.venceMin) || 10;
-  decisionesHoy = new Map((j.decisiones || []).filter((d) => d.fecha === fecha).map((d) => [claveDec(d.tt, d.lado, d.fin), d]));
+  decisionesHoy = new Map((j.decisiones || []).filter((d) => d.fecha === fechaSesion()).map((d) => [claveDec(d.tt, d.lado, d.fin), d]));
   baseMes = j.base || 0;   // 1-dic: la cuenta C opera al precio del MES; en este gráfico (SPX) se dibuja restando la base
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
   pedirLienzo();
@@ -1699,7 +1791,7 @@ $('panelC').addEventListener('click', async (ev) => {
   const b = ev.target.closest('.xC'); if (!b) return;
   b.disabled = true; b.textContent = '…';
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fecha, tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) })
+    body: JSON.stringify({ fecha: fechaSesion(), tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) })
     .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
   b.textContent = r.ok ? `cerrada en ${r.decision.cierre.precio}` : '✕';
   if (!r.ok) { b.disabled = false; b.title = 'No se pudo: ' + r.error; }
@@ -1716,7 +1808,7 @@ function marcaDecision(ctx, tt, s, x, yTop, w, h) {
 function abrirDecision(a) {
   const s = a.s, compra = s.lado === 'C', d = decisionesHoy.get(claveDec(a.tt, s.lado, s.fin));
   const ny = nyAhora(), ahora = +ny.slice(12, 14) * 60 + +ny.slice(15, 17);
-  const pasaron = ahora - s.fin, vencida = pasaron > venceMin, aprobada = d && d.decision === 'aprobar';
+  const pasaron = msDeRealH(ahora) - msDeRealH(s.fin), vencida = pasaron > venceMin, aprobada = d && d.decision === 'aprobar';   // de noche cruza la medianoche
   let p = $('panelDec');
   if (!p) { p = document.createElement('div'); p.id = 'panelDec'; document.body.appendChild(p); }
   const ult = velasDia[velasDia.length - 1];
@@ -1737,7 +1829,7 @@ function abrirDecision(a) {
     if (decision === 'aprobar') guardar('hiroCtrC', contratos);
     $('pdMsg').textContent = 'Enviando…';
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fecha, tt: a.tt, lado: s.lado, fin: s.fin, precio: s.c, decision, nota: $('pdNota').value, contratos }) })
+      body: JSON.stringify({ fecha: fechaSesion(), tt: a.tt, lado: s.lado, fin: s.fin, precio: s.c, decision, nota: $('pdNota').value, contratos }) })
       .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
     if (r.ok) {
       decisionesHoy.set(claveDec(a.tt, s.lado, s.fin), r.decision); pedirLienzo();
@@ -1889,6 +1981,7 @@ async function cargar() {
   const [r, c] = await Promise.all([fetch('/api/hiro' + qs).then((x) => x.json()).catch(() => null), fetch('/api/capas' + qc).then((x) => x.json()).catch(() => null)]);
   if (!r || !r.ok) { $('estado').textContent = 'sin respuesta del servidor'; return; }
   fecha = r.fecha; filasTodo = r.filas.filter((x) => x.spx); velasTodo = r.velas || []; cierrePrevio = r.cierrePrevio || cierrePrevio;
+  if (mercado === 'MES') { const m = await fetch('/api/mes' + (q ? '?fecha=' + q : '')).then((x) => x.json()).catch(() => null); if (m && m.ok) mesData = m; aplicarFormatoEje(); }
   if (previasDe !== fecha) {   // velas de los días anteriores, una vez por fecha, para calentar las medias
     previasDe = fecha;
     fetch('/api/hiro/previas?fecha=' + fecha).then((x) => x.json()).then((p) => { if (p && p.ok) { velasPrevias = p.velas; redibujar(); } else previasDe = null; }).catch(() => { previasDe = null; });
@@ -1910,7 +2003,11 @@ async function cargar() {
   $('selFecha').value = fecha; cargarCapturas();
   $('fecha').textContent = new Date(fecha + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   aplicarCorte();
-  if (primera) { gM.timeScale().fitContent(); primera = false; }
+  if (primera) {
+    if (esMes() && mesData.velas.length) { const t0 = tNYh(mesData.velas[0][0]), t1 = tNYh(mesData.velas[mesData.velas.length - 1][0]); gM.timeScale().setVisibleRange({ from: t0 - 1800, to: t1 + tf * 600 }); }   // modo MES: centrado en la sesión
+    else gM.timeScale().fitContent();
+    primera = false;
+  }
   const e = r.estado || {};
   $('punto').classList.toggle('vivo', !!e.conectado);
   $('estado').textContent = e.conectado ? `HIRO en vivo · ${e.contratos} contratos 0DTE · ${Number(e.trades || 0).toLocaleString('es')} operaciones` : 'HIRO: colector detenido (fuera de horario o reconectando)';
