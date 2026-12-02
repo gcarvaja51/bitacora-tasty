@@ -247,6 +247,14 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   }
   avanzar(24 * 60);
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
+  // 1-dic (Guillermo: "muevo el stop pero no se queda, vuelve a donde estaba"): en vivo, un ajuste que todavía no rige (rige desde
+  // el minuto siguiente al cambio) ya se muestra en la posición abierta, marcado pendiente. Solo presentación: cada minuto la
+  // simulación se recalcula desde cero y el ajuste entra en su minuto, como antes.
+  if (!completo) for (const p of pos) for (const aj of p.ajustes || []) {
+    if (aj.hecho) continue;
+    if (aj.stop != null) { p.stop = aj.stop; p.stopManual = true; p.trailDist = Math.max(0, dir(p) * (p.mejor - aj.stop)); p.ajustePendiente = true; }
+    if (aj.tieneMeta) { p.meta = aj.meta; p.ajustePendiente = true; }
+  }
   if (pos.length) {   // en vivo: posiciones abiertas con su resultado flotante
     const u = velas[velas.length - 1];
     res.abiertas = pos.map((p) => { const pts = dir(p) * (u.c - p.entrada); return { ...p, actual: r2(u.c), pts: r2(pts), usd: r2(pts * C.usdPunto * p.contratos) }; });
@@ -523,7 +531,7 @@ class FondeoDemo {
     }
     if (!('stop' in aj) && !('meta' in aj)) return { ok: false, error: 'nada que ajustar' };
     (d.ajustes = d.ajustes || []).push(aj);
-    this.guardar(); this.tick();
+    this.guardar(); this.tick();   // la página vuelve a pedir el estado al instante; el ajuste ya se ve como pendiente
     return { ok: true, ajuste: aj, precio };
   }
   decisionesConResultado() {

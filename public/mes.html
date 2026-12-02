@@ -241,7 +241,7 @@ function nivelesYPosiciones() {
   for (const a of abiertas) {
     lineasPrecio.push(sV.createPriceLine({ price: +a.entrada, color: '#a78bfa', lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: `C${a.tt} entrada` }));
     // stop y take profit se pueden ARRASTRAR (1-dic); la mitad (+20) es informativa
-    const ls = sV.createPriceLine({ price: +a.stop, color: '#f23645', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `⇕ C${a.tt} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}` });
+    const ls = sV.createPriceLine({ price: +a.stop, color: '#f23645', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `⇕ C${a.tt} stop${a.ajustePendiente ? ' (rige en el próximo minuto)' : a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}` });
     lineasPrecio.push(ls); arrastrables.push({ linea: ls, a, campo: 'stop' });
     if (a.meta != null) { const lt = sV.createPriceLine({ price: +a.meta, color: '#22c55e', lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `⇕ C${a.tt} take profit` }); lineasPrecio.push(lt); arrastrables.push({ linea: lt, a, campo: 'meta' }); }
     else { const lt = sV.createPriceLine({ price: +a.entrada + (a.lado === 'C' ? 40 : -40), color: 'rgba(34,197,94,0.45)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: `⇕ C${a.tt} take profit: arrástrala para ponerlo` }); lineasPrecio.push(lt); arrastrables.push({ linea: lt, a, campo: 'meta' }); }   // sin TP: línea tenue para arrastrar

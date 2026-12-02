@@ -2695,6 +2695,11 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
   { const dx = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 585, decision: 'aprobar', at: 586, precio: 7000, excluida: { nota: 'prueba' } };
     r = simularDia(C, '2026-12-01', [], velas, est, op([dx]));
     chequear('Una entrada excluida (prueba) no se simula: ni saldo ni estadística', r.trades.length === 0 && !r.abiertas.length); }
+  { const hh2 = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const vp = []; for (let m = 600; m <= 610; m++) vp.push({ hora: hh2(m), o: 7000, h: 7000.5, l: 6999.5, c: 7000 });
+    const dp = { fecha: '2026-12-01', tt: 15, lado: 'V', fin: 600, decision: 'aprobar', at: 600, precio: 7000, ajustes: [{ at: 610, stop: 7010 }] };
+    r = simularDia(C, '2026-12-01', [], vp, est, { completo: false, cierreMin: 960, decisiones: [dp] });
+    chequear('Stop movido en el último minuto: la posición en vivo ya lo muestra (pendiente)', r.abiertas[0] && r.abiertas[0].stop === 7010 && r.abiertas[0].ajustePendiente === true, JSON.stringify(r.abiertas.map((x) => [x.stop, x.ajustePendiente]))); }
   r = simularDia(A, '2026-12-01', [], velas, est, op([]));
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
 }
