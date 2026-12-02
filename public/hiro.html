@@ -363,8 +363,11 @@ sCallsReal.createPriceLine({ price: 0, color: '#444', lineWidth: 1, lineStyle: 2
 
 // Tiempo y cursor sincronizados entre el gráfico principal y la franja HIRO
 let sincro = false;
-const espejo = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (sincro || !r) return; sincro = true; b.timeScale().setVisibleLogicalRange(r); sincro = false; });
-espejo(gM, gH); espejo(gH, gM);
+// 1-dic: la copia era POR NÚMERO DE VELA y en los dos sentidos. En modo MES la franja HIRO (oculta) tiene muchas menos velas que el
+// gráfico principal: al copiarse de vuelta mandaba el principal al comienzo, días atrás (Guillermo: "cuando cambio la temporalidad el
+// gráfico se me devuelve varios días"). Ahora va en un solo sentido (principal → franja) y POR HORA.
+const espejo = (a, b) => a.timeScale().subscribeVisibleTimeRangeChange((r) => { if (sincro || !r) return; sincro = true; try { b.timeScale().setVisibleRange(r); } catch {} sincro = false; });
+espejo(gM, gH);
 const valor = (d) => (d ? (d.close ?? d.value) : undefined);
 // 23-nov: tercera opción 'ambos' = calls, puts y neto a la vez (pedido de Guillermo)
 const verPC = () => est.hiro.sel === 'pc' || est.hiro.sel === 'ambos', verNeto = () => est.hiro.sel === 'total' || est.hiro.sel === 'ambos';
@@ -2036,7 +2039,21 @@ function medir() {
 })();
 new ResizeObserver(medir).observe($('zona'));
 
-function aplicarTf() { document.querySelectorAll('#tfs button').forEach((b) => b.classList.toggle('on', +b.dataset.tf === tf)); redibujar(); gM.timeScale().fitContent(); }
+// 1-dic (Guillermo: "cuando cambio la temporalidad de 30 a 15 min el gráfico se me devuelve varios días atrás... y que si hago doble
+// clic sobre el eje horizontal me lleve a hoy"): al cambiar de temporalidad se conserva el rango de horas que se estaba viendo (antes
+// se ajustaba a TODO lo cargado: en modo MES son varios días); doble clic en el eje de las horas = ir a la sesión de hoy.
+function irAHoy() {
+  if (esMes() && mesData.velas.length) { const t0 = tNYh(mesData.velas[0][0]), t1 = tNYh(mesData.velas[mesData.velas.length - 1][0]); gM.timeScale().setVisibleRange({ from: t0 - 1800, to: t1 + tf * 600 }); }
+  else if (esMes() && mesData.previas.length) { const p = mesData.previas, t1 = tNYh(p[p.length - 1][0]); gM.timeScale().setVisibleRange({ from: t1 - 6 * 3600, to: t1 + tf * 600 }); }
+  else gM.timeScale().fitContent();
+}
+function aplicarTf() {
+  const rango = gM.timeScale().getVisibleRange();
+  document.querySelectorAll('#tfs button').forEach((b) => b.classList.toggle('on', +b.dataset.tf === tf));
+  redibujar();
+  if (rango) { try { gM.timeScale().setVisibleRange(rango); } catch { irAHoy(); } } else irAHoy();
+}
+$('gMain').addEventListener('dblclick', (ev) => { const rc = $('gMain').getBoundingClientRect(); if (ev.clientY - rc.top >= rc.height - gM.timeScale().height() - 4) irAHoy(); });
 document.querySelectorAll('#tfs button').forEach((b) => b.onclick = () => { tf = +b.dataset.tf; guardar('hiroTf', tf); aplicarTf(); });
 
 // ── Carga periódica ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -2071,8 +2088,7 @@ async function cargar() {
   $('fecha').textContent = new Date(fecha + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   aplicarCorte();
   if (primera) {
-    if (esMes() && mesData.velas.length) { const t0 = tNYh(mesData.velas[0][0]), t1 = tNYh(mesData.velas[mesData.velas.length - 1][0]); gM.timeScale().setVisibleRange({ from: t0 - 1800, to: t1 + tf * 600 }); }   // modo MES: centrado en la sesión
-    else gM.timeScale().fitContent();
+    irAHoy();   // modo MES: centrado en la sesión; SPX: el día completo
     primera = false;
   }
   const e = r.estado || {};
