@@ -87,7 +87,8 @@ const visible = (s) => !s.maduro && (!s.reentrada || s.orden <= 3);
 function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
   if (modo === 'validada') {
     // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
-    const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
+    // 1-dic (Guillermo: "era más para saber que todo estuviera bien, esa no cuenta"): una entrada excluida no se simula ni cuenta
+    const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && !d.excluida && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
       .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ses: true,
         manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + 1, precio: d.cierre.precio } : null }))
       .sort((a, b) => a.fin - b.fin);
@@ -449,6 +450,7 @@ class FondeoDemo {
     const hoy = this.sesionAhora().dia, ahora = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de la sesión en curso' };
     if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
+    if (decision === 'excluir') return this.excluir({ fecha, tt, lado, fin, nota });
     if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta });
     if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };
     const { precio, fuente } = this.ultimoPrecio(hoy), at = ahora;
@@ -474,6 +476,16 @@ class FondeoDemo {
     const { precio, fuente } = this.ultimoPrecio(hoy);
     if (precio == null) return { ok: false, error: 'sin precio' };
     d.cierre = { at, precio, fuente, cuando: new Date().toISOString() };
+    this.guardar(); this.tick();
+    return { ok: true, decision: d };
+  }
+  // 1-dic: sacar una entrada de prueba de la cuenta C (no se simula: ni saldo ni estadística). Solo de días que no se han cerrado.
+  excluir({ fecha, tt, lado, fin, nota }) {
+    const d = this.estado.decisiones.find((x) => x.fecha === fecha && x.tt === +tt && x.lado === lado && x.fin === +fin && x.decision === 'aprobar');
+    if (!d) return { ok: false, error: 'no hay una entrada aprobada con esos datos' };
+    const cta = this.estado.cuentas.find((c) => c.id === 'C');
+    if (cta && cta.dias.some((x) => x.fecha === fecha)) return { ok: false, error: 'ese día ya está cerrado en la cuenta C' };
+    d.excluida = { cuando: new Date().toISOString(), nota: String(nota || 'prueba').slice(0, 200) };
     this.guardar(); this.tick();
     return { ok: true, decision: d };
   }

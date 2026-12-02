@@ -2692,6 +2692,9 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     chequear('Stop movido a empate: al devolverse sale en la entrada, marcado "stop movido"', r.trades.length === 1 && r.trades[0].motivo === 'stop movido' && r.trades[0].salida === 7000 && r.trades[0].contratos === 2, JSON.stringify(r.trades.map((t) => [t.motivo, t.salida, t.contratos])));
     r = simularDia(C, '2026-12-01', [], va, est, { completo: true, cierreMin: 960, decisiones: [{ ...base, ajustes: [{ at: 602, meta: 7008 }] }] });
     chequear('Take profit a mano: cierra TODO lo que queda al tocarlo', r.trades.length === 1 && r.trades[0].motivo === 'take profit' && r.trades[0].salida === 7008 && r.trades[0].contratos === 2, JSON.stringify(r.trades.map((t) => [t.motivo, t.salida, t.contratos]))); }
+  { const dx = { fecha: '2026-12-01', tt: 15, lado: 'C', fin: 585, decision: 'aprobar', at: 586, precio: 7000, excluida: { nota: 'prueba' } };
+    r = simularDia(C, '2026-12-01', [], velas, est, op([dx]));
+    chequear('Una entrada excluida (prueba) no se simula: ni saldo ni estadística', r.trades.length === 0 && !r.abiertas.length); }
   r = simularDia(A, '2026-12-01', [], velas, est, op([]));
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
 }
