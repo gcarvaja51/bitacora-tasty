@@ -258,6 +258,8 @@ const CAPAS = [
   // por plataforma, 🟢 alcista / 🔴 bajista / ⚪ lateral, antigüedad del dato y una observación corta). Las lecturas A/B
   // quedan en sombra (se siguen guardando; el recuadro solo se ve si se marca a mano).
   { id: 'conf', nom: 'Confluencia', color: '#a78bfa', opciones: [['fases', 'TTD de fases (EMA 10/20, 2m a W)'], ['ttd', 'TTD de plataformas'], ['rec', 'Lecturas A/B (en sombra)']] },
+  // 1-dic: VWAP y perfil de volumen del MES (solo en modo MES 24h: el SPX no trae volumen)
+  { id: 'vol', nom: 'Volumen (MES)', color: '#f472b6', opciones: [['vwap', 'VWAP de la sesión (desde las 6 pm)'], ['poc', 'POC y zona de valor (VAH / VAL)'], ['pocAyer', 'POC de la sesión anterior']] },
   { id: 'flow', nom: 'Option flow', color: '#22c55e', opciones: [['tabla', 'Lista de órdenes (Quant Data)'], ['marcas', 'Marcas en el gráfico (▲ bullish · ▼ bearish)'], ['grandes', 'Solo órdenes ≥ $250K']] },
 ];
 const DEFECTO = {
@@ -279,6 +281,7 @@ const DEFECTO = {
   trad: { on: false, rec: true, rango: true },
   conf: { on: false, fases: true, ttd: true, rec: false },
   flow: { on: false, tabla: true, marcas: true, grandes: false },
+  vol: { on: true, vwap: true, poc: true, pocAyer: true },
   ver: 10,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
 };
 const copia = (o) => JSON.parse(JSON.stringify(o));
@@ -321,6 +324,7 @@ const autoscale = (b) => { const r = b(); if (!r) return r; const lo = r.priceRa
 const sBase = gM.addLineSeries({ color: 'rgba(0,0,0,0)', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: autoscale });
 const sVelas = gM.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350', priceLineVisible: false, autoscaleInfoProvider: autoscale });
 const sLinea = gM.addLineSeries({ color: '#e8e8e8', lineWidth: 1, priceLineVisible: false, autoscaleInfoProvider: autoscale });
+const sVwapH = gM.addLineSeries({ color: '#f472b6', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });   // 1-dic: VWAP del MES
 // Niveles que cambian en el día (GexBot, Bola 8): líneas escalonadas en el tiempo, sobre el eje del SPX
 const esc = (color, estilo, ancho = 1) => gM.addLineSeries({ color, lineWidth: ancho, lineStyle: estilo, lineType: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: autoscale });   // 25-nov: las etiquetas las dibuja etiquetasNivel() (una fila por strike)
 const RAYA = 3, PUNTEADA = 1;
@@ -641,7 +645,12 @@ function redibujar() {
     sBase.setData(conVacios(vm.map((x) => ({ time: x.time, value: x.c })), horasMes));
     sVelas.setData(conVacios(vm.map((x) => ({ time: x.time, open: x.o, high: x.h, low: x.l, close: x.c })), horasMes));
     sLinea.setData(conVacios(vm.map((x) => ({ time: x.time, value: x.c })), horasMes));
+    // VWAP por sesión de MFFU (se reinicia a las 6 pm), en escala SPX como las velas
+    const vw = new Map(); let sesA = null, pv = 0, vv = 0; const b = baseVista();
+    for (const [t0, , h, l, c, ms, vol] of [...mesData.previas, ...mesData.velas]) { const ses = t0 - ms * 60000; if (sesA == null || Math.abs(ses - sesA) > 3600000) { pv = 0; vv = 0; sesA = ses; } if (vol > 0) { pv += ((h + l + c) / 3) * vol; vv += vol; } if (vv > 0) vw.set(Math.floor(ms / tf) * tf + '|' + Math.round(ses / 3600000), pv / vv - b); }
+    sVwapH.setData(est.vol.on && est.vol.vwap ? vm.map((x) => { const val = vw.get(x.k + '|' + Math.round(x.ses / 3600000)); return val != null ? { time: x.time, value: Math.round(val * 100) / 100 } : null; }).filter(Boolean) : []);
   } else {
+    sVwapH.setData([]);
     sBase.setData(conVacios(baseSpx, horas));
     sVelas.setData(conVacios(velasP.map((x) => ({ time: t(x), open: x.o, high: x.h, low: x.l, close: x.spx })), horas));
     sLinea.setData(conVacios(velasP.map((x) => ({ time: t(x), value: x.spx })), horas));
@@ -697,6 +706,12 @@ function redibujar() {
   lineasNivel.forEach((l) => { try { sBase.removePriceLine(l); } catch {} }); lineasNivel = []; ayudaNiveles = []; etiquetas = []; lineasB8 = [];
   nivelesCercanos = [];
   const add = (p, tit, color) => { if (!p) return; nivelesCercanos.push(+p); ayudaNiveles.push([+p, tit]); etiquetas.push({ p: +p, txt: tit, color }); lineasNivel.push(sBase.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: 0, axisLabelVisible: false, title: '' })); };
+  if (esMes() && est.vol.on) {   // 1-dic: perfil de volumen del MES (escala SPX, como las velas); la etiqueta muestra el precio del MES
+    const b = baseVista();
+    const pf = est.vol.poc ? perfilMes(mesData.velas) : null;
+    if (pf) { add(pf.poc - b, 'POC MES ' + pf.poc, '#fbbf24'); add(pf.vah - b, 'VAH MES ' + pf.vah, '#a3a3a3'); add(pf.val - b, 'VAL MES ' + pf.val, '#a3a3a3'); }
+    if (est.vol.pocAyer) { const ses = new Map(); for (const x of mesData.previas) { const k = Math.round((x[0] - x[5] * 60000) / 3600000); if (!ses.has(k)) ses.set(k, []); ses.get(k).push(x); } const u = [...ses.keys()].sort((a2, b2) => a2 - b2).pop(); const pa = u != null ? perfilMes(ses.get(u)) : null; if (pa) add(pa.poc - b, 'POC ayer MES ' + pa.poc, '#b45309'); }
+  }
   // Muros Sigma: con historial del día → escalones que respetan la reproducción; sin historial (días viejos) → la
   // lectura actual como línea horizontal, solo si es hoy y no se está reproduciendo
   const muroSerie = (serie, on, campo, tit) => {
@@ -1685,7 +1700,23 @@ const AY_LINEA = {
   sgMvs: ['Key Gamma · MVS (Sigma)', '#7fb2e5', 'Strike con más gamma absoluta (calls + puts): el gran imán del día.'],
   sgMp: ['Max Pain', '#9e9e9e', 'Precio al que más opciones vencerían sin valor.'],
 };
+// 1-dic: perfil de volumen de una sesión del MES (velas de 1 min [t,o,h,l,c,ms,vol]): el volumen de cada vela se reparte parejo
+// entre su mínimo y su máximo en escalones de 1 punto. POC = precio con más volumen; zona de valor = 70 % del volumen alrededor.
+function perfilMes(velas) {
+  const cubos = new Map(); let total = 0;
+  for (const x of velas) { const h = x[2], l = x[3], vol = x[6]; if (!(vol > 0)) continue; const a = Math.floor(l), b = Math.floor(h), n = b - a + 1; for (let p = a; p <= b; p++) cubos.set(p, (cubos.get(p) || 0) + vol / n); total += vol; }
+  if (!total) return null;
+  const precios = [...cubos.keys()].sort((x, y) => x - y);
+  let poc = precios[0]; for (const p of precios) if (cubos.get(p) > cubos.get(poc)) poc = p;
+  let lo = precios.indexOf(poc), hi = lo, acum = cubos.get(poc);
+  while (acum < 0.7 * total && (lo > 0 || hi < precios.length - 1)) { const ab = lo > 0 ? cubos.get(precios[lo - 1]) : -1, ar = hi < precios.length - 1 ? cubos.get(precios[hi + 1]) : -1; if (ar >= ab) { hi++; acum += ar; } else { lo--; acum += ab; } }
+  return { poc: poc + 0.5, vah: precios[hi] + 1, val: precios[lo] };
+}
 const AY_TITULO = [
+  [/^POC ayer/, ['POC de la sesión anterior (MES)', '#b45309', 'El precio con más volumen de la sesión anterior del MES. Suele seguir funcionando como imán y como soporte o resistencia.']],
+  [/^POC MES/, ['POC · punto de control de la sesión (MES)', '#fbbf24', 'El precio donde <b>más volumen</b> se negoció desde las 6 pm. Imán y soporte o resistencia: cuando el precio vuelve, suele frenar ahí.']],
+  [/^VAH MES/, ['VAH · techo de la zona de valor (MES)', '#a3a3a3', 'La zona de valor junta el 70 % del volumen de la sesión. Por encima el precio está "caro"; si vuelve a entrar, suele ir a buscar el POC.']],
+  [/^VAL MES/, ['VAL · piso de la zona de valor (MES)', '#a3a3a3', 'La zona de valor junta el 70 % del volumen de la sesión. Por debajo el precio está "barato"; si vuelve a entrar, suele ir a buscar el POC.']],
   [/^Call Wall/, 'sgCall'], [/^Put Wall/, 'sgPut'], [/^Gamma Flip/, 'sgFlip'], [/^Key Gamma/, 'sgMvs'], [/^Max Pain/, 'sgMp'],
   [/^Last Closing/, ['Last Closing', '#8a8a8a', 'Cierre de ayer del SPX: referencia de gap y de recuperación.']],
   [/^Target 1/, ['Bola 8 · Target 1', 'rgb(255,165,0)', 'Primer objetivo de precio de la Bola 8 (última lectura; tenue y punteado si tiene más de 20 min).']],
@@ -1708,6 +1739,7 @@ function lineasEnCursor(p) {
     const def = typeof m[1] === 'string' ? AY_LINEA[m[1]] : m[1];
     out.push(caja(def[0], def[1], `Nivel <span class="v">${fP(v)}</span><br>${def[2]}`));
   }
+  { const v = enSerie(sVwapH, p.time); if (cerca(v)) out.push(caja('VWAP de la sesión (MES)', '#f472b6', `Nivel <span class="v">${fP(v + baseVista())}</span> en el MES<br>Precio promedio ponderado por volumen desde las 6 pm. Por encima, los compradores tienen el control; por debajo, los vendedores. Es la referencia que miran los institucionales.`)); }
   est.kgs.medias.forEach((x, i) => {
     if (!(est.kgs.on && x.on)) return; const v = enSerie(sMA[i], p.time);
     if (cerca(v)) out.push(caja(`${x.tipo} ${x.p} (Medias KGS)`, x.color, `Valor <span class="v">${fP(v)}</span><br>Media ${x.tipo === 'EMA' ? 'exponencial' : 'simple'} de ${x.p} velas de ${tf === 60 ? '1 hora' : tf + ' min'}. Precio encima = tendencia a favor; los cruces entre medias marcan cambios de fase.`));
@@ -1755,11 +1787,12 @@ async function cargarDecisiones() {
   pedirLienzo();
 }
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
-let lineasC = [], baseMes = 0;
+let lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null;
 function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;
+  if (arrastreC) return;   // no se redibuja mientras se arrastra una línea
   for (const [sr, l] of lineasC) { try { sr.removePriceLine(l); } catch {} }
-  lineasC = [];
+  lineasC = []; arrastrablesC = [];
   if (!h || !esHoyVivo()) { el.className = ''; $('panelC').style.visibility = 'hidden'; return; }
   $('panelC').style.visibility = '';
   const sg = (v) => `<b class="${v >= 0 ? 'v' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v))}</b>`;
@@ -1775,19 +1808,53 @@ function pintarCuentaC(c) {
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
     html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
-      + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
-    const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt} entrada`, 0], [a.stop - baseMes, '#f23645', `C${a.tt} stop`, 2], ...(a.meta != null ? [[a.meta - baseMes, '#089981', `C${a.tt} meta`, 2]] : !a.parcialHecho && a.mitad != null ? [[a.mitad - baseMes, '#089981', `C${a.tt} mitad`, 2]] : [])];
-    for (const sr of series) for (const [p, color, title, st] of ls) lineasC.push([sr, sr.createPriceLine({ price: +p, color, lineWidth: 1, lineStyle: st, axisLabelVisible: true, title })]);
+      + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="beC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" data-p="${a.entrada}" title="Llevar el stop al precio de entrada">stop a empate</button><button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
+    // 1-dic (Guillermo): stop, take profit y mitad se ARRASTRAN con el mouse (↕); sin take profit, una línea tenue a 40 pts para ponerlo
+    const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt} entrada`, 0, 1, null],
+      [a.stop - baseMes, '#f23645', `↕ C${a.tt} stop${a.ajustePendiente ? ' (rige en el próximo minuto)' : a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}`, 2, 2, 'stop'],
+      a.meta != null ? [a.meta - baseMes, '#22c55e', `↕ C${a.tt} take profit`, 2, 2, 'meta'] : [a.entrada + (a.lado === 'C' ? 40 : -40) - baseMes, 'rgba(34,197,94,0.45)', `↕ C${a.tt} take profit: arrástrala para ponerlo`, 2, 1, 'meta'],
+      ...(!a.parcialHecho && a.mitad != null ? [[a.mitad - baseMes, '#089981', `↕ C${a.tt} mitad`, 1, 2, 'mitad']] : [])];
+    for (const sr of series) for (const [p, color, title, st, w, campo] of ls) {
+      const l = sr.createPriceLine({ price: +p, color, lineWidth: w, lineStyle: st, axisLabelVisible: true, title });
+      lineasC.push([sr, l]);
+      if (campo && sr === sVelas) arrastrablesC.push({ linea: l, a, campo, fin, base: baseMes });
+    }
   }
   if (cerr) html += `<div class="filaC tit">Cerradas hoy: ${cerr}</div>`;
   panel.innerHTML = html;
   el.className = 'ver ' + (abiertas.length ? (usdAb >= 0 ? 'gana' : 'pierde') : '');
 }
+// 1-dic: arrastrar las líneas de la cuenta C en el gráfico principal; al soltar se manda el precio del MES (precio de la línea + base)
+async function ajustarC(z, cambios) {
+  const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), tt: +z.a.tt, lado: z.a.lado, fin: +z.fin, decision: 'ajustar', ...cambios }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+  if (!r.ok) $('estado').textContent = '⚠ ' + (r.error || 'no se pudo mover la línea');
+  setTimeout(cargarDecisiones, 600);
+  return r;
+}
+const yEnMain = (ev) => { const rc = $('gMain').getBoundingClientRect(), pt = ev.touches ? ev.touches[0] : ev; return pt.clientY - rc.top; };
+const lineaCercaC = (y) => arrastrablesC.find((z) => { const yy = sVelas.priceToCoordinate(z.linea.options().price); return yy != null && Math.abs(yy - y) <= 7; });
+$('gMain').addEventListener('mousedown', (ev) => { const z = lineaCercaC(yEnMain(ev)); if (!z) return; arrastreC = z; gM.applyOptions({ handleScroll: false, handleScale: false }); ev.preventDefault(); ev.stopPropagation(); }, true);
+$('gMain').addEventListener('touchstart', (ev) => { const z = lineaCercaC(yEnMain(ev)); if (!z) return; arrastreC = z; gM.applyOptions({ handleScroll: false, handleScale: false }); ev.preventDefault(); ev.stopPropagation(); }, { capture: true, passive: false });
+const moverC = (ev) => {
+  if (!arrastreC) { if (!ev.touches) $('gMain').style.cursor = lineaCercaC(yEnMain(ev)) ? 'ns-resize' : ''; return; }
+  const p = sVelas.coordinateToPrice(yEnMain(ev)); if (p == null) return;
+  arrastreC.linea.applyOptions({ price: Math.round((p + arrastreC.base) * 4) / 4 - arrastreC.base }); ev.preventDefault();
+};
+const soltarC = async () => {
+  if (!arrastreC) return;
+  const z = arrastreC; arrastreC = null; gM.applyOptions({ handleScroll: true, handleScale: true }); $('gMain').style.cursor = '';
+  const precio = Math.round((z.linea.options().price + z.base) * 4) / 4;   // precio del MES
+  await ajustarC(z, z.campo === 'stop' ? { stop: precio } : z.campo === 'mitad' ? { mitad: precio } : { meta: precio });
+};
+$('gMain').addEventListener('mousemove', moverC); window.addEventListener('mousemove', (ev) => { if (arrastreC) moverC(ev); });
+window.addEventListener('touchmove', moverC, { passive: false }); window.addEventListener('mouseup', soltarC); window.addEventListener('touchend', soltarC);
 // X de cada fila: cierre manual de esa entrada (mismo endpoint que el botón de fondeo.html)
 $('cuentaC').addEventListener('click', () => { const pn = $('panelC'); pn.classList.toggle('abierto'); guardar('hiroPanelC', pn.classList.contains('abierto')); cargarDecisiones(); });
 if (leer('hiroPanelC', true)) $('panelC').classList.add('abierto');
 $('panelC').addEventListener('click', async (ev) => {
   if (ev.target.closest('.ocC')) { $('panelC').classList.remove('abierto'); guardar('hiroPanelC', false); cargarDecisiones(); return; }
+  const be = ev.target.closest('.beC');
+  if (be) { be.disabled = true; be.textContent = '…'; const r = await ajustarC({ a: { tt: be.dataset.tt, lado: be.dataset.l }, fin: be.dataset.fin }, { stop: +be.dataset.p }); be.textContent = r.ok ? '✓ stop en la entrada' : 'stop a empate'; be.disabled = false; return; }
   const b = ev.target.closest('.xC'); if (!b) return;
   b.disabled = true; b.textContent = '…';
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
