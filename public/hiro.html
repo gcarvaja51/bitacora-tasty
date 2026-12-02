@@ -1968,7 +1968,9 @@ function pintarCuentaC(c) {
   const panel = $('panelC');
   el.innerHTML = `<b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)} · ${abiertas.length ? `${abiertas.length} abierta${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : 'sin abiertas'} <span class="tgC">${panel.classList.contains('abierto') ? '▴ ocultar entradas' : '▾ ver entradas'}</span>`;
   let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}${baseMes ? ` <span style="opacity:.7">· precios del MES (base +${baseMes})</span>` : ''}<span style="margin-left:auto"><a href="/fondeo.html" target="_blank">detalle ↗</a> <button class="ocC" title="Ocultar el panel (se vuelve a abrir desde «Cuenta C» en la barra)">▴ ocultar</button></span></div>`;
-  const series = [sVelas]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
+  // 2-dic (Guillermo: "cuando paso el precio de velas a líneas se borra el stop loss y el take profit"): las líneas van sobre sBase
+  // (la serie base, siempre activa), no sobre las velas: al ocultar las velas se ocultaban con ellas
+  const series = [sBase]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
     html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt || 'manual'}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
@@ -1981,7 +1983,7 @@ function pintarCuentaC(c) {
     for (const sr of series) for (const [p, color, title, st, w, campo] of ls) {
       const l = sr.createPriceLine({ price: +p, color, lineWidth: w, lineStyle: st, axisLabelVisible: true, title });
       lineasC.push([sr, l]);
-      if (campo && sr === sVelas) arrastrablesC.push({ linea: l, a, campo, fin, base: baseMes });
+      if (campo && sr === sBase) arrastrablesC.push({ linea: l, a, campo, fin, base: baseMes });
     }
   }
   if (cerr) html += `<div class="filaC tit">Cerradas hoy: ${cerr}</div>`;
@@ -1998,12 +2000,12 @@ async function ajustarC(z, cambios) {
   return r;
 }
 const yEnMain = (ev) => { const rc = $('gMain').getBoundingClientRect(), pt = ev.touches ? ev.touches[0] : ev; return pt.clientY - rc.top; };
-const lineaCercaC = (y) => arrastrablesC.find((z) => { const yy = sVelas.priceToCoordinate(z.linea.options().price); return yy != null && Math.abs(yy - y) <= 7; });
+const lineaCercaC = (y) => arrastrablesC.find((z) => { const yy = sBase.priceToCoordinate(z.linea.options().price); return yy != null && Math.abs(yy - y) <= 7; });
 $('gMain').addEventListener('mousedown', (ev) => { const z = lineaCercaC(yEnMain(ev)); if (!z) return; arrastreC = z; gM.applyOptions({ handleScroll: false, handleScale: false }); ev.preventDefault(); ev.stopPropagation(); }, true);
 $('gMain').addEventListener('touchstart', (ev) => { const z = lineaCercaC(yEnMain(ev)); if (!z) return; arrastreC = z; gM.applyOptions({ handleScroll: false, handleScale: false }); ev.preventDefault(); ev.stopPropagation(); }, { capture: true, passive: false });
 const moverC = (ev) => {
   if (!arrastreC) { if (!ev.touches) $('gMain').style.cursor = lineaCercaC(yEnMain(ev)) ? 'ns-resize' : ''; return; }
-  const p = sVelas.coordinateToPrice(yEnMain(ev)); if (p == null) return;
+  const p = sBase.coordinateToPrice(yEnMain(ev)); if (p == null) return;
   arrastreC.linea.applyOptions({ price: Math.round((p + arrastreC.base) * 4) / 4 - arrastreC.base }); ev.preventDefault();
 };
 const soltarC = async () => {
