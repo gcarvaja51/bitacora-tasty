@@ -283,7 +283,6 @@ const CAPAS = [
   // 1-dic: VWAP y perfil de volumen del MES (solo en modo MES 24h: el SPX no trae volumen)
   { id: 'vol', nom: 'Volumen (MES)', color: '#f472b6', opciones: [['vwap', 'VWAP de la sesión (desde las 6 pm)'], ['poc', 'POC y zona de valor (VAH / VAL)'], ['pocAyer', 'POC de la sesión anterior']] },
   // 2-dic (Guillermo: "en Discord data no veo las marcas del inicio de la sesión de NY, Asia y Londres"): como en /mes.html
-  { id: 'ses', nom: 'Sesiones', color: '#8b7fd4', opciones: [['marcas', 'Apertura de Asia, Londres y NY (línea violeta tenue)']] },
   { id: 'flow', nom: 'Option flow', color: '#22c55e', opciones: [['tabla', 'Lista de órdenes (Quant Data)'], ['marcas', 'Marcas en el gráfico (▲ bullish · ▼ bearish)'], ['grandes', 'Solo órdenes ≥ $250K']] },
 ];
 const DEFECTO = {
@@ -306,7 +305,6 @@ const DEFECTO = {
   conf: { on: false, fases: true, ttd: true, rec: false },
   flow: { on: false, tabla: true, marcas: true, grandes: false },
   vol: { on: true, vwap: true, poc: true, pocAyer: true },
-  ses: { on: true, marcas: true },
   ver: 11,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
 };
 const copia = (o) => JSON.parse(JSON.stringify(o));
@@ -1604,7 +1602,7 @@ function lienzoSenal(ctx, W, H) {
 const BOLSAS = [['Asia', 'Asia/Tokyo', '09:00', 'Abre Tokio (9:00 de Japón = 7 pm de NY). Suele traer el primer movimiento de la noche.'], ['Londres', 'Europe/London', '08:00', 'Abre Londres (8:00 de Londres = 3 am de NY). Entra mucho volumen: suele marcar la dirección de la madrugada.'], ['NY', 'America/New_York', '09:30', 'Abre la bolsa de Nueva York (9:30 am). Desde aquí hay datos de Discord (gamma, HIRO, flujo) y las señales se calculan sobre el SPX.']];
 const fmtBolsa = Object.fromEntries(BOLSAS.map(([, z]) => [z, new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false })]));
 function lienzoSesiones(ctx, W, H) {
-  if (!est.ses || !est.ses.on || !est.ses.marcas || esLargo()) return;
+  if (esLargo()) return;   // 2-dic (Guillermo: "déjalas por default, quita la opción de ponerlas o borrarlas"): siempre visibles
   const ancho = W - gM.priceScale('right').width(), marcas = [];
   if (esMes() && mesData) {
     for (const v of [...(mesData.previas || []), ...(mesData.velas || [])]) for (const [nombre, zona, hora, txt] of BOLSAS) {
