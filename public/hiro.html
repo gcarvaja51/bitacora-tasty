@@ -1627,14 +1627,17 @@ function lienzoEntradasC(ctx, W, H) {
     if (!vela) continue;
     const x = gM.timeScale().timeToCoordinate(vela.time); if (x == null || x < 0 || x > ancho) continue;
     let bs = 6; try { bs = gM.timeScale().options().barSpacing || 6; } catch { bs = 6; }
-    const Y = (p) => sBase.priceToCoordinate(p), yh = Y(vela.h), yl = Y(vela.l), yo = Y(vela.o), yc = Y(vela.c); if ([yh, yl, yo, yc].some((y) => y == null)) continue;
-    const w = Math.max(3, bs * 0.7);
-    ctx.globalAlpha = 1; ctx.strokeStyle = FUCSIA; ctx.fillStyle = FUCSIA; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x, yh); ctx.lineTo(x, yl); ctx.stroke();
-    ctx.fillRect(x - w / 2, Math.min(yo, yc), w, Math.max(1.5, Math.abs(yo - yc)));
-    const compra = e.lado === 'C', txt = 'C' + (e.tt === 0 ? ' M' : '');
+    // 1-dic (Guillermo: "se debería pintar de fucsia la vela desde arriba hacia abajo hasta 7391... cuando sea alcista, de abajo hacia
+    // arriba"): no se pinta la vela entera sino el tramo hasta el precio de entrada, con una rayita horizontal en ese precio
+    const b = esMes() ? baseVista() : baseMes, pe = +e.entrada - b;   // precio de entrada (MES) en la escala del gráfico
+    const Y = (p) => sBase.priceToCoordinate(p), yh = Y(vela.h), yl = Y(vela.l), ye = Y(pe); if ([yh, yl, ye].some((y) => y == null)) continue;
+    const compra = e.lado === 'C', yExt = compra ? yl : yh, w = Math.max(5, bs * 0.8);
+    ctx.globalAlpha = 1; ctx.strokeStyle = FUCSIA; ctx.fillStyle = FUCSIA;
+    ctx.globalAlpha = 0.55; ctx.fillRect(x - w / 2, Math.min(yExt, ye), w, Math.max(2, Math.abs(ye - yExt))); ctx.globalAlpha = 1;   // tramo: extremo de la vela → entrada
+    ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - w / 2 - 4, ye); ctx.lineTo(x + w / 2 + 4, ye); ctx.stroke();   // rayita en el precio de entrada
+    const txt = 'C' + (e.tt === 0 ? ' M' : '') + ' ' + e.entrada;
     ctx.font = 'bold 10px Inter, system-ui'; const tw = ctx.measureText(txt).width + 8, th = 13;
-    const yt = compra ? yl + 6 : yh - 6 - th;
+    const yt = compra ? Math.max(yl, ye) + 6 : Math.min(yh, ye) - 6 - th;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - tw / 2, yt, tw, th, 3); else ctx.rect(x - tw / 2, yt, tw, th); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillText(txt, x, yt + th / 2 + 0.5);
     zona(x - tw / 2, yt, tw, th, caja(`Tu entrada · cuenta C${e.tt === 0 ? ' (manual, sin señal)' : ''}`, FUCSIA, `${compra ? '▲ COMPRA' : '▼ VENTA'} de ${e.contratos} MES a las <b>${e.hora}</b> en <span class="v">${e.entrada}</span> (precio del MES)`));
