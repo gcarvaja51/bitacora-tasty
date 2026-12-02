@@ -198,6 +198,7 @@
   <div class="seg tf" id="tfs">
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
     <button data-tf="10">10m</button><button data-tf="15">15m</button><button data-tf="30">30m</button><button data-tf="60">1h</button>
+    <button data-tf="120">2h</button><button data-tf="240">4h</button><span id="tfLargos" title="Solo en MES 24h: velas del MES continuo (TastyTrade), con medias"><button data-tf="1440">1D</button><button data-tf="10080">1S</button><button data-tf="43200">1M</button></span>
   </div>
   <div class="seg" id="segMercado" title="SPX: el día de la bolsa (9:30–4 pm). MES 24h: el futuro MES con la sesión completa de MFFU (desde las 6 pm); las capas de Discord se ven solo de 9:30 a 4 pm, que es cuando existen"><button data-m="SPX">SPX</button><button data-m="MES">MES 24h</button></div>
   <button class="bRepro" id="bDiv" title="Partir el gráfico en dos, como TradingView: izquierda la temporalidad mayor con todas las capas; derecha la menor, solo precio, EMAs y las entradas de 5m">▥ 2 pantallas</button>
@@ -325,7 +326,11 @@ function cargarEstado() {
   return e;
 }
 let est = cargarEstado();
-let tf = leer('hiroTf', 2); if (![1, 2, 3, 5, 10, 15, 30, 60].includes(tf)) tf = 2;
+let tf = leer('hiroTf', 2); if (![1, 2, 3, 5, 10, 15, 30, 60, 120, 240, 1440, 10080, 43200].includes(tf)) tf = 2;
+// 2-dic (Guillermo: "tenemos temporalidad de 1 hora, ¿podemos incluir temporalidades más altas?"): 2h y 4h en los dos mercados;
+// 1D / 1S / 1M solo en MES 24h, con las velas del MES continuo (/api/mes/historia). En esas tres se ven precio, medias y niveles.
+const TF_LARGO = { 1440: '1D', 10080: '1W', 43200: '1M' }, histLargo = {};
+const esLargo = () => !!TF_LARGO[tf];
 let altoHiro = leer('hiroAltoFranja', 0.32);
 
 // ── Gráficos ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -479,7 +484,7 @@ const ahoraNY = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en
 setInterval(() => {
   const el = $('cuentaVela'), n = ahoraNY();
   let seg = null;
-  if (esMes()) { const ms = msDeRealH(n.min); const ult = mesData.velas[mesData.velas.length - 1]; if (ms < 1380 && ult && Date.now() - ult[0] < 5 * 60000) seg = faltaVela(tf, 0, ms, n.seg); }
+  if (esMes() && !esLargo()) { const ms = msDeRealH(n.min); const ult = mesData.velas[mesData.velas.length - 1]; if (ms < 1380 && ult && Date.now() - ult[0] < 5 * 60000) seg = faltaVela(tf, 0, ms, n.seg); }
   else if (fecha === n.fecha && n.min >= 570 && n.min < 960 && corte == null) seg = faltaVela(tf, 570, n.min, n.seg);
   const d = sBase.data ? sBase.data() : [], u = [...d].reverse().find((x) => x.value != null);
   const y = u ? sBase.priceToCoordinate(u.value) : null;
@@ -515,7 +520,11 @@ setInterval(() => {
   }, 1000);
 }
 function aplicarFormatoEje() { gM.applyOptions({ localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : (p + baseVista()).toFixed(2)) } }); }
-function pintarMercado() { document.querySelectorAll('#segMercado button').forEach((b) => b.classList.toggle('on', b.dataset.m === mercado)); }
+function pintarMercado() {
+  document.querySelectorAll('#segMercado button').forEach((b) => b.classList.toggle('on', b.dataset.m === mercado));
+  $('tfLargos').style.display = mercado === 'MES' ? '' : 'none';
+  if (mercado !== 'MES' && esLargo()) { tf = 240; guardar('hiroTf', tf); if (typeof aplicarTf === 'function' && fecha) aplicarTf(); }
+}
 $('segMercado').onclick = async (ev) => { const b = ev.target.closest('button'); if (!b || b.dataset.m === mercado) return; mercado = b.dataset.m; guardar('hiroMercado', mercado); if (mercado === 'SPX') mesData = null; pintarMercado(); primera = true; await cargar(); aplicarFormatoEje(); cargarDecisiones(); };
 
 // ── Datos ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -541,6 +550,14 @@ const cacheNYh = new Map();
 const tNYh = (t) => { let v = cacheNYh.get(t); if (v == null) { const p = Object.fromEntries(fmtNY.formatToParts(new Date(t)).map((x) => [x.type, x.value])); v = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) / 1000; cacheNYh.set(t, v); } return v; };
 // velas de 1 min del MES [t,o,h,l,c,ms,vol] agrupadas en velas de tf minutos alineadas a las 6 pm; precios en escala SPX (− base)
 function velasMesTf(arr, p = tf) {
+  if (TF_LARGO[p]) {   // diario / semanal / mensual: velas del continuo, pedidas una vez (caché de 15 min en el servidor)
+    const c = histLargo[p], b = baseVista();
+    if (!c || (Date.now() - c.t > 600000 && !c.pidiendo)) {
+      histLargo[p] = { ...(c || { velas: [] }), t: c ? c.t : 0, pidiendo: true };
+      fetch('/api/mes/historia?tf=' + TF_LARGO[p]).then((x) => x.json()).then((r) => { histLargo[p] = { t: Date.now(), velas: r && r.ok ? r.velas : [] }; if (tf === p) { redibujar(); irAHoy(); } }).catch(() => { histLargo[p] = { t: Date.now(), velas: [] }; });
+    }
+    return (histLargo[p].velas || []).map(([t, o, h, l, c2], i) => ({ time: Date.UTC(...new Date(t).toISOString().slice(0, 10).split('-').map((n, j) => (j === 1 ? n - 1 : +n))) / 1000, k: i, ses: t, o: o - b, h: h - b, l: l - b, c: c2 - b }));
+  }
   const out = [], b = baseVista();
   for (const [t, o, h, l, c, ms] of arr) {
     const k = Math.floor(ms / p) * p, ses = t - ms * 60000, u = out[out.length - 1];
@@ -713,14 +730,14 @@ function redibujar() {
   if (!baseSpx.length) { const m = new Map(); for (const r of capas) if (r.spx) m.set(ts(fecha, balde(r.at.slice(11, 16))), r.spx); baseSpx = [...m].map(([time, value]) => ({ time, value })); }
   if (esMes()) {
     const vm = velasMesTf([...mesData.previas, ...mesData.velas]);
-    const horasMes = [...new Set([...vm.map((x) => x.time), ...horas])].sort((a, b) => a - b);
+    const horasMes = esLargo() ? vm.map((x) => x.time) : [...new Set([...vm.map((x) => x.time), ...horas])].sort((a, b) => a - b);
     sBase.setData(conVacios(vm.map((x) => ({ time: x.time, value: x.c })), horasMes));
     sVelas.setData(conVacios(vm.map((x) => ({ time: x.time, open: x.o, high: x.h, low: x.l, close: x.c })), horasMes));
     sLinea.setData(conVacios(vm.map((x) => ({ time: x.time, value: x.c })), horasMes));
     // VWAP por sesión de MFFU (se reinicia a las 6 pm), en escala SPX como las velas
     const vw = new Map(); let sesA = null, pv = 0, vv = 0; const b = baseVista();
     for (const [t0, , h, l, c, ms, vol] of [...mesData.previas, ...mesData.velas]) { const ses = t0 - ms * 60000; if (sesA == null || Math.abs(ses - sesA) > 3600000) { pv = 0; vv = 0; sesA = ses; } if (vol > 0) { pv += ((h + l + c) / 3) * vol; vv += vol; } if (vv > 0) vw.set(Math.floor(ms / tf) * tf + '|' + Math.round(ses / 3600000), pv / vv - b); }
-    sVwapH.setData(est.vol.on && est.vol.vwap ? vm.map((x) => { const val = vw.get(x.k + '|' + Math.round(x.ses / 3600000)); return val != null ? { time: x.time, value: Math.round(val * 100) / 100 } : null; }).filter(Boolean) : []);
+    sVwapH.setData(est.vol.on && est.vol.vwap && !esLargo() ? vm.map((x) => { const val = vw.get(x.k + '|' + Math.round(x.ses / 3600000)); return val != null ? { time: x.time, value: Math.round(val * 100) / 100 } : null; }).filter(Boolean) : []);
   } else {
     sVwapH.setData([]);
     sBase.setData(conVacios(baseSpx, horas));
@@ -1587,7 +1604,7 @@ function lienzoSenal(ctx, W, H) {
 const BOLSAS = [['Asia', 'Asia/Tokyo', '09:00', 'Abre Tokio (9:00 de Japón = 7 pm de NY). Suele traer el primer movimiento de la noche.'], ['Londres', 'Europe/London', '08:00', 'Abre Londres (8:00 de Londres = 3 am de NY). Entra mucho volumen: suele marcar la dirección de la madrugada.'], ['NY', 'America/New_York', '09:30', 'Abre la bolsa de Nueva York (9:30 am). Desde aquí hay datos de Discord (gamma, HIRO, flujo) y las señales se calculan sobre el SPX.']];
 const fmtBolsa = Object.fromEntries(BOLSAS.map(([, z]) => [z, new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false })]));
 function lienzoSesiones(ctx, W, H) {
-  if (!est.ses || !est.ses.on || !est.ses.marcas) return;
+  if (!est.ses || !est.ses.on || !est.ses.marcas || esLargo()) return;
   const ancho = W - gM.priceScale('right').width(), marcas = [];
   if (esMes() && mesData) {
     for (const v of [...(mesData.previas || []), ...(mesData.velas || [])]) for (const [nombre, zona, hora, txt] of BOLSAS) {
@@ -1608,7 +1625,7 @@ function lienzoSesiones(ctx, W, H) {
   ctx.restore();
 }
 function lienzoNocheMes(ctx, W, H) {
-  if (!esMes() || !est.senal || !est.senal.on) return;
+  if (!esMes() || !est.senal || !est.senal.on || esLargo()) return;
   const lista = (mesData.senales || []).filter((s) => s.noche && (est.senal.reentradas || !s.reentrada));
   if (!lista.length) return;
   const vm = velasMesTf(mesData.velas), porK = new Map(vm.map((x) => [x.k, x]));
@@ -1644,7 +1661,7 @@ function lienzoNocheMes(ctx, W, H) {
 }
 // la vela de cada entrada de la cuenta C, pintada en fucsia con una etiqueta "C" (o "C M" si fue manual)
 function lienzoEntradasC(ctx, W, H) {
-  if (!entradasC.length) return;
+  if (!entradasC.length || esLargo()) return;
   const ancho = W - gM.priceScale('right').width();
   const vm = esMes() ? velasMesTf(mesData.velas) : null;
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2200,12 +2217,15 @@ new ResizeObserver(medir).observe($('zona'));
 // clic sobre el eje horizontal me lleve a hoy"): al cambiar de temporalidad se conserva el rango de horas que se estaba viendo (antes
 // se ajustaba a TODO lo cargado: en modo MES son varios días); doble clic en el eje de las horas = ir a la sesión de hoy.
 function irAHoy() {
+  if (esLargo()) { const n = { 1440: 120, 10080: 104, 43200: 60 }[tf], d = sVelas.data(); if (d.length) gM.timeScale().setVisibleLogicalRange({ from: d.length - n, to: d.length + 3 }); return; }
   if (esMes() && mesData.velas.length) { const t0 = tNYh(mesData.velas[0][0]), t1 = tNYh(mesData.velas[mesData.velas.length - 1][0]); gM.timeScale().setVisibleRange({ from: t0 - 1800, to: t1 + tf * 600 }); }
   else if (esMes() && mesData.previas.length) { const p = mesData.previas, t1 = tNYh(p[p.length - 1][0]); gM.timeScale().setVisibleRange({ from: t1 - 6 * 3600, to: t1 + tf * 600 }); }
   else gM.timeScale().fitContent();
 }
 function aplicarTf() {
-  const rango = gM.timeScale().getVisibleRange();
+  const largoAntes = gM.timeScale().options().timeVisible === false;
+  gM.timeScale().applyOptions({ timeVisible: !esLargo() });
+  const rango = largoAntes !== esLargo() ? null : gM.timeScale().getVisibleRange();   // al pasar de horas a días (o al revés) se encuadra de nuevo
   document.querySelectorAll('#tfs button').forEach((b) => b.classList.toggle('on', +b.dataset.tf === tf));
   redibujar();
   if (rango) { try { gM.timeScale().setVisibleRange(rango); } catch { irAHoy(); } } else irAHoy();
