@@ -1782,7 +1782,7 @@ function lienzoEjecucionesAB(ctx, W, H) {
   if (!esMes() || esLargo() || !ejecucionesAB.length) return;
   // vela por (día de sesión de MFFU, minuto de sesión): el día de sesión = fecha de NY 7 h después de su arranque (6 pm → 1 am)
   const diaDeSes = (ses) => new Date(tNYh(ses + 7 * 3600000) * 1000).toISOString().slice(0, 10);
-  const vm = velasMesTf(mesData.velas), porK = new Map(vm.map((x) => [diaDeSes(x.ses) + '|' + x.k, x])), b = baseVista();
+  const vm = velasMesTf([...(mesData.previas || []), ...mesData.velas]), porK = new Map(vm.map((x) => [diaDeSes(x.ses) + '|' + x.k, x])), b = baseVista();
   const ancho = W - gM.priceScale('right').width(), ult = vm[vm.length - 1];
   const velaDe = (hm, dia) => { if (!hm) return null; const m = +hm.slice(0, 2) * 60 + +hm.slice(3, 5); return porK.get((dia || fechaSesion()) + '|' + Math.floor(msDeRealH(m) / tf) * tf) || null; };
   const X = (v) => (v ? gM.timeScale().timeToCoordinate(v.time) : null), Y = (p) => sBase.priceToCoordinate(+p - b);
