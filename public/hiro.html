@@ -523,14 +523,14 @@ setInterval(() => {
 // ── Boleta de compra / venta como la de TradingView (entrada manual de la cuenta C) ──
 {
   const bol = $('boleta'), msg = $('boletaMsg'), inp = $('bolCtr');
-  inp.value = leer('hiroCtrC', 2);
+  inp.value = 6;
   let armado = null, tArm = null;
   const desarmar = () => { armado = null; clearTimeout(tArm); bol.querySelectorAll('button').forEach((b) => { b.classList.remove('confirmar'); b.querySelector('span').textContent = b.dataset.l === 'C' ? 'COMPRAR' : 'VENDER'; }); };
-  bol.querySelectorAll('.ctr i').forEach((i) => (i.onclick = () => { inp.value = Math.max(1, Math.min(30, (+inp.value || 2) + +i.dataset.d)); guardar('hiroCtrC', +inp.value); }));
-  inp.onchange = () => { inp.value = Math.max(1, Math.min(30, Math.round(+inp.value || 2))); guardar('hiroCtrC', +inp.value); };
+  bol.querySelectorAll('.ctr i').forEach((i) => (i.onclick = () => { inp.value = Math.max(1, Math.min(30, (+inp.value || 6) + +i.dataset.d)); guardar('hiroCtrC', +inp.value); }));
+  inp.onchange = () => { inp.value = Math.max(1, Math.min(30, Math.round(+inp.value || 6))); guardar('hiroCtrC', +inp.value); };
   const aviso = (html) => { const r = bol.getBoundingClientRect(); msg.innerHTML = html; msg.style.display = 'block'; msg.style.left = r.left + 'px'; msg.style.top = (r.bottom + 4) + 'px'; clearTimeout(msg._t); msg._t = setTimeout(() => (msg.style.display = 'none'), 6000); };
   bol.querySelectorAll('button').forEach((b) => (b.onclick = async () => {
-    const lado = b.dataset.l, ctr = Math.max(1, Math.min(30, Math.round(+inp.value || 2)));
+    const lado = b.dataset.l, ctr = Math.max(1, Math.min(30, Math.round(+inp.value || 6)));
     if (armado !== lado) { desarmar(); armado = lado; b.classList.add('confirmar'); b.querySelector('span').textContent = '¿' + (lado === 'C' ? 'COMPRAR' : 'VENDER') + ' ' + ctr + '?'; tArm = setTimeout(desarmar, 3500); return; }
     desarmar(); guardar('hiroCtrC', ctr);
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), lado, contratos: ctr, decision: 'manual' }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
@@ -2063,7 +2063,7 @@ if (leer('hiroPanelC', true)) $('panelC').classList.add('abierto');
 $('panelC').addEventListener('click', async (ev) => {
   if (ev.target.closest('.ocC')) { $('panelC').classList.remove('abierto'); guardar('hiroPanelC', false); cargarDecisiones(); return; }
   const mc = ev.target.closest('.mC'), si = ev.target.closest('.mSi'), no = ev.target.closest('.mNo');
-  if (mc) { const ctr = Math.max(1, Math.min(30, Math.round(+$('mCtr').value || 2))); $('mMsg').innerHTML = ` ¿${mc.dataset.l === 'C' ? 'Comprar' : 'Vender'} ${ctr} MES a mercado? <button class="mSi" data-l="${mc.dataset.l}" data-c="${ctr}">Sí</button><button class="mNo">No</button>`; return; }
+  if (mc) { const ctr = Math.max(1, Math.min(30, Math.round(+$('mCtr').value || 6))); $('mMsg').innerHTML = ` ¿${mc.dataset.l === 'C' ? 'Comprar' : 'Vender'} ${ctr} MES a mercado? <button class="mSi" data-l="${mc.dataset.l}" data-c="${ctr}">Sí</button><button class="mNo">No</button>`; return; }
   if (no) { $('mMsg').textContent = ''; return; }
   if (si) {
     si.disabled = true; guardar('hiroCtrC', +si.dataset.c);
@@ -2112,14 +2112,14 @@ function abrirDecision(a) {
     <div class="pdFila">Puntaje ${s.pts != null ? s.pts : '—'}/100${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}</div>
     <div class="pdFila g">La cuenta C entra al precio del MES del momento en que apruebes · stop 20 pts que sube con el precio · a +20 pts cierra la mitad y el resto corre · vence a los ${venceMin} min de la señal (${vencida ? '<b style="color:#ef4444">vencida: pasaron ' + pasaron + ' min</b>' : 'quedan ' + Math.max(0, venceMin - pasaron) + ' min'})</div>
     ${estadoDec}
-    <div class="pdFila">Contratos MES <input id="pdCtr" type="number" min="1" max="30" step="1" value="${leer('hiroCtrC', 2)}" style="width:56px" ${aprobada ? 'disabled' : ''}> <span class="g">($5 por punto cada uno · stop 20 pts = $<span id="pdRiesgo">${20 * 5 * leer('hiroCtrC', 2)}</span>)</span></div>
+    <div class="pdFila">Contratos MES <input id="pdCtr" type="number" min="1" max="30" step="1" value="${6}" style="width:56px" ${aprobada ? 'disabled' : ''}> <span class="g">($5 por punto cada uno · stop 20 pts = $<span id="pdRiesgo">${20 * 5 * 6}</span>)</span></div>
     <textarea id="pdNota" placeholder="¿Por qué? (opcional: lo que ves que el bot no ve)" rows="2"></textarea>
     <div class="pdBotones"><button id="pdSi" ${vencida || aprobada ? 'disabled' : ''}>✓ Aprobar</button><button id="pdNo" ${aprobada ? 'disabled' : ''}>✕ Rechazar</button><button id="pdX">Cerrar</button></div>
     <div id="pdMsg" class="g"></div>`;
   p.classList.add('on');
   $('pdCtr').oninput = () => { $('pdRiesgo').textContent = 100 * Math.max(1, Math.round(+$('pdCtr').value || 1)); };
   const enviar = async (decision) => {
-    const contratos = Math.max(1, Math.min(30, Math.round(+$('pdCtr').value || 2)));
+    const contratos = Math.max(1, Math.min(30, Math.round(+$('pdCtr').value || 6)));
     if (decision === 'aprobar') guardar('hiroCtrC', contratos);
     $('pdMsg').textContent = 'Enviando…';
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -2127,7 +2127,7 @@ function abrirDecision(a) {
       .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
     if (r.ok) {
       decisionesHoy.set(claveDec(a.tt, s.lado, s.fin), r.decision); pedirLienzo();
-      $('pdMsg').innerHTML = decision === 'aprobar' ? `<b style="color:#22c55e">Aprobada</b>: C entra con ${r.decision.contratos || 2} MES en ${r.decision.precio != null ? fP(r.decision.precio.toFixed(2)) : '—'}` : '<b style="color:#ef4444">Rechazada</b> (queda para comparar)';
+      $('pdMsg').innerHTML = decision === 'aprobar' ? `<b style="color:#22c55e">Aprobada</b>: C entra con ${r.decision.contratos || 6} MES en ${r.decision.precio != null ? fP(r.decision.precio.toFixed(2)) : '—'}` : '<b style="color:#ef4444">Rechazada</b> (queda para comparar)';
       setTimeout(() => p.classList.remove('on'), 1800);
     } else $('pdMsg').innerHTML = `<b style="color:#ef4444">${r.error || 'no se pudo'}</b>`;
   };

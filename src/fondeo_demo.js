@@ -51,6 +51,10 @@ const CONFIG = {
   // brutos); el stop sigue en 20 pts que siguen al mejor precio. Rige desde el minuto de sesión 700 (5:40 am ET) del 3-dic: lo que
   // A y B ya habían abierto esa madrugada sigue con la regla anterior (2 MES, sin meta, mitad a +20 y runner). C no cambia.
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10 },
+  // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
+  // manuales) nacen con 6 MES (se puede cambiar en cada una) y take profit a +10 pts; stop 20 igual. La meta se congela en cada
+  // decisión (d.metaPts), así las anteriores siguen con su regla (sin meta, mitad a +20 y runner). La línea de TP se puede arrastrar.
+  cuentaC: { contratos: 6, metaPts: 10 },
 };
 const rigeReglaAB = (fecha, ms) => fecha > CONFIG.reglaAB.desdeDia || (fecha === CONFIG.reglaAB.desdeDia && ms >= CONFIG.reglaAB.desdeMs);
 const metaDe = (fecha) => CONFIG.metaPorDia[fecha] ?? CONFIG.metaPts;   // null = sin meta (runner)
@@ -95,7 +99,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
     // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
     // 1-dic (Guillermo: "era más para saber que todo estuviera bien, esa no cuenta"): una entrada excluida no se simula ni cuenta
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && !d.excluida && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
-      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ses: true,
+      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ...(d.metaPts != null ? { metaPts: d.metaPts } : {}), ses: true,
         manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + 1, precio: d.cierre.precio } : null }))
       .sort((a, b) => a.fin - b.fin);
     return { lista, tt: null, r30: null };
@@ -250,7 +254,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.pausa || (C.limiteDiario && res.pnl <= -C.limiteDiario)) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
-    const mt = reglaAB ? C.reglaAB.metaPts : metaDe(fecha);
+    const mt = reglaAB ? C.reglaAB.metaPts : s.metaPts != null ? s.metaPts : metaDe(fecha);   // C: meta congelada en la decisión
     // 3-dic (Guillermo: "cierra la posición actual"): cierre a mano de una posición de A o B, al precio guardado en el estado
     const ca = cuenta.modo !== 'validada' && (cierresAB || []).find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
     if (ca) s = { ...s, manual: { fin: msDeReal(ca.at) + 1, precio: ca.precio } };
@@ -493,7 +497,7 @@ class FondeoDemo {
     if (decision === 'aprobar' && msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
     const ctr = Math.round(+contratos);
     if (contratos != null && contratos !== '' && !(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
-    const d = { fecha, tt: +tt, lado, fin: +fin, decision, contratos: ctr >= 1 ? ctr : CONFIG.contratos, nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
+    const d = { fecha, tt: +tt, lado, fin: +fin, decision, contratos: ctr >= 1 ? ctr : CONFIG.cuentaC.contratos, ...(decision === 'aprobar' ? { metaPts: CONFIG.cuentaC.metaPts } : {}), nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
     const i = this.estado.decisiones.findIndex((x) => x.fecha === fecha && x.tt === d.tt && x.lado === lado && x.fin === d.fin);
     if (i >= 0) { if (this.estado.decisiones[i].decision === 'aprobar') return { ok: false, error: 'ya estaba aprobada' }; this.estado.decisiones[i] = d; }
     else this.estado.decisiones.push(d);
@@ -552,7 +556,7 @@ class FondeoDemo {
     const { precio, fuente } = this.ultimoPrecio(hoy);
     if (precio == null) return { ok: false, error: 'sin precio en este momento' };
     if (this.estado.decisiones.some((x) => x.fecha === fecha && x.tt === 0 && x.lado === lado && x.fin === at)) return { ok: false, error: 'ya hay una entrada manual de ese lado en este minuto' };
-    const d = { fecha, tt: 0, lado, fin: at, decision: 'aprobar', manualEntrada: true, contratos: ctr, nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: precio, cuando: new Date().toISOString() };
+    const d = { fecha, tt: 0, lado, fin: at, decision: 'aprobar', manualEntrada: true, contratos: ctr, metaPts: CONFIG.cuentaC.metaPts, nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: precio, cuando: new Date().toISOString() };
     this.estado.decisiones.push(d);
     this.guardar(); this.tick();
     return { ok: true, decision: d };
