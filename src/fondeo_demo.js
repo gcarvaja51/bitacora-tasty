@@ -53,7 +53,11 @@ const CONFIG = {
   // 3-dic, 6:10 am (Guillermo: "en entradas de 5 minutos pongamos un profit de 150 dólares y en entradas de 15 minutos un profit de
   // 300 dólares en A y en B"): con 6 MES ($30 por punto) son +5 pts en las de 5m y +10 pts en las de 15m. Ninguna entrada de A ni
   // de B había nacido todavía con la regla de las 5:40, así que se cambia sin corte nuevo.
-  reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 5, 15: 10 } },
+  // 3-dic, más tarde (Guillermo: "5 minutos, profit a 5 puntos, se cierra la mitad de contratos, los otros buscan un cierre a 10
+  // puntos. 15 minutos profit a 8 puntos, se cierra la mitad, los otros buscan cierre a 12"): la mitad (redondeo hacia arriba, 3 de 6)
+  // se cierra en mitadPorTT y el resto en metaPorTT. 5m: +5 / +10 ($75 + $150 = $225 con 6 MES) · 15m: +8 / +12 ($120 + $180 = $300).
+  // El stop sigue igual (20 pts que siguen al mejor precio). Ninguna entrada de A ni B había nacido con las reglas previas del día.
+  reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
   // manuales) nacen con 6 MES (se puede cambiar en cada una) y take profit a +10 pts; stop 20 igual. La meta se congela en cada
   // decisión (d.metaPts), así las anteriores siguen con su regla (sin meta, mitad a +20 y runner). La línea de TP se puede arrastrar.
@@ -259,7 +263,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     const d = s.lado === 'C' ? 1 : -1;
     const tts = s.tt ?? tt;
     const mt = reglaAB ? (C.reglaAB.metaPorTT[tts] ?? C.reglaAB.metaPts) : s.metaPts != null ? s.metaPts : metaDe(fecha);   // C: meta congelada en la decisión
-    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}) });
+    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}) });
   }
   avanzar(24 * 60);
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
