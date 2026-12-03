@@ -1,0 +1,56 @@
+iron ball
+APP
+ — 
+10:16 AM
+Thursday, December 3, 2026 at 10:16 AM
+Prediction for SPX - 12-03-2026 10:15:23 - Version: 1.0.37 Build 8
+
+
+SPX current price of $7361.92 Up trend, closing near $7400.0, but will range from $7350 to $7400.
+
+Note: Not financial advice
+Price: 7361.92
+Trend: Up
+Predicted Close: 7369.27  - Experimental
+Strength: 0.49
+Short term: 7400.0
+Short term bias: Bearish
+Long term: 7386.75
+Long term bias: Bearish
+Calls: 7400.0
+Puts: 7400.0
+Center: 7400.0
+Range: 50.0
+Target 1: 7400.0
+Target 2: 7350.0
+Delta: 7357.65
+Gamma: 7400.0
+Interest: 7340.88
+Sonar: 7363.1
+Volume: 7351.86
+
+Example Trades:
+Butterfly: Neutral bias with a center strike
+BUY +1 Butterfly SPX 100 03 Dec 26 7445/7395/7345 CALL @18.18 LMT
+
+Iron Condor: Neutral bias with a wide range
+SELL -1 Iron Condor SPX 100 03 Dec 26 7430/7435/7275/7270 CALL/PUT @0.4 LMT
+
+Sonar: Neutral bias with a small range
+SELL -1 Iron Condor SPX 100 03 Dec 26 7415/7420/7310/7305 CALL/PUT @1.0 LMT
+
+Vertical: Credit spread with directional bias
+SELL -1 Vertical SPX 100 03 Dec 26 7320/7315 PUT @0.75 LMT
+
+Official discord: https://discord.gg/WuVBNknMVa
+Magic 8-Ball
+Magic 8-Ball
+Community Server
+People with an invite link can join.
+Level 1
+3 Boosts
+278 Online
+734 Members
+Est. Dec 2022
+Magic 8 ball
+Join
