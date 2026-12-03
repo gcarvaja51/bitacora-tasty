@@ -303,7 +303,7 @@ const CAPAS = [
   // quedan en sombra (se siguen guardando; el recuadro solo se ve si se marca a mano).
   { id: 'conf', nom: 'Confluencia', color: '#a78bfa', opciones: [['fases', 'TTD de fases (EMA 10/20, 2m a W)'], ['ttd', 'TTD de plataformas'], ['rec', 'Lecturas A/B (en sombra)']] },
   // 1-dic: VWAP y perfil de volumen del MES (solo en modo MES 24h: el SPX no trae volumen)
-  { id: 'vol', nom: 'Volumen (MES)', color: '#f472b6', opciones: [['vwap', 'VWAP de la sesión (desde las 6 pm)'], ['poc', 'POC y zona de valor (VAH / VAL)'], ['pocAyer', 'POC de la sesión anterior']] },
+  { id: 'vol', nom: 'Volumen (MES)', color: '#f472b6', opciones: [['barras', 'Barras de volumen abajo (como TradingView)'], ['vwap', 'VWAP de la sesión (desde las 6 pm)'], ['poc', 'POC y zona de valor (VAH / VAL)'], ['pocAyer', 'POC de la sesión anterior']] },
   // 2-dic (Guillermo: "en Discord data no veo las marcas del inicio de la sesión de NY, Asia y Londres"): como en /mes.html
   { id: 'flow', nom: 'Option flow', color: '#22c55e', opciones: [['tabla', 'Lista de órdenes (Quant Data)'], ['marcas', 'Marcas en el gráfico (▲ bullish · ▼ bearish)'], ['grandes', 'Solo órdenes ≥ $250K']] },
 ];
@@ -326,7 +326,7 @@ const DEFECTO = {
   trad: { on: false, rec: true, rango: true },
   conf: { on: false, fases: true, ttd: true, rec: false },
   flow: { on: false, tabla: true, marcas: true, grandes: false },
-  vol: { on: true, vwap: true, poc: true, pocAyer: true },
+  vol: { on: true, barras: true, vwap: true, poc: true, pocAyer: true },
   ver: 11,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
 };
 const copia = (o) => JSON.parse(JSON.stringify(o));
@@ -374,6 +374,10 @@ const autoscale = (b) => { const r = b(); if (!r) return r; const lo = r.priceRa
 const sBase = gM.addLineSeries({ color: 'rgba(0,0,0,0)', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: autoscale });
 const sVelas = gM.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350', priceLineVisible: false, autoscaleInfoProvider: autoscale });
 const sLinea = gM.addLineSeries({ color: '#e8e8e8', lineWidth: 1, priceLineVisible: false, autoscaleInfoProvider: autoscale });
+// 3-dic (Guillermo: "sería bueno ver el gráfico de volumen que aparece en TV"): histograma del volumen del MES en la franja de abajo
+// (escala propia, oculta, en el 18 % inferior), verde si la vela cerró arriba de su apertura y rojo si no, como en TradingView
+const sVolH = gM.addHistogramSeries({ priceScaleId: 'volMes', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false });
+gM.priceScale('volMes').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
 const sVwapH = gM.addLineSeries({ color: '#f472b6', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });   // 1-dic: VWAP del MES
 // Niveles que cambian en el día (GexBot, Bola 8): líneas escalonadas en el tiempo, sobre el eje del SPX
 const esc = (color, estilo, ancho = 1) => gM.addLineSeries({ color, lineWidth: ancho, lineStyle: estilo, lineType: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: autoscale });   // 25-nov: las etiquetas las dibuja etiquetasNivel() (una fila por strike)
@@ -585,10 +589,10 @@ function velasMesTf(arr, p = tf) {
     return (histLargo[p].velas || []).map(([t, o, h, l, c2], i) => ({ time: Date.UTC(...new Date(t).toISOString().slice(0, 10).split('-').map((n, j) => (j === 1 ? n - 1 : +n))) / 1000, k: i, ses: t, o: o - b, h: h - b, l: l - b, c: c2 - b }));
   }
   const out = [], b = baseVista();
-  for (const [t, o, h, l, c, ms] of arr) {
+  for (const [t, o, h, l, c, ms, vol] of arr) {
     const k = Math.floor(ms / p) * p, ses = t - ms * 60000, u = out[out.length - 1];
-    if (u && u.k === k && Math.abs(u.ses - ses) < 3600000) { u.h = Math.max(u.h, h - b); u.l = Math.min(u.l, l - b); u.c = c - b; }
-    else out.push({ time: tNYh(t - (ms - k) * 60000), k, ses, o: o - b, h: h - b, l: l - b, c: c - b });
+    if (u && u.k === k && Math.abs(u.ses - ses) < 3600000) { u.h = Math.max(u.h, h - b); u.l = Math.min(u.l, l - b); u.c = c - b; u.vol += vol || 0; }
+    else out.push({ time: tNYh(t - (ms - k) * 60000), k, ses, o: o - b, h: h - b, l: l - b, c: c - b, vol: vol || 0 });
   }
   return out;
 }
@@ -763,9 +767,10 @@ function redibujar() {
     // VWAP por sesión de MFFU (se reinicia a las 6 pm), en escala SPX como las velas
     const vw = new Map(); let sesA = null, pv = 0, vv = 0; const b = baseVista();
     for (const [t0, , h, l, c, ms, vol] of [...mesData.previas, ...mesData.velas]) { const ses = t0 - ms * 60000; if (sesA == null || Math.abs(ses - sesA) > 3600000) { pv = 0; vv = 0; sesA = ses; } if (vol > 0) { pv += ((h + l + c) / 3) * vol; vv += vol; } if (vv > 0) vw.set(Math.floor(ms / tf) * tf + '|' + Math.round(ses / 3600000), pv / vv - b); }
+    sVolH.setData(est.vol.on && est.vol.barras && !esLargo() ? vm.filter((x) => x.vol > 0).map((x) => ({ time: x.time, value: x.vol, color: x.c >= x.o ? 'rgba(38,166,154,.5)' : 'rgba(239,83,80,.5)' })) : []);
     sVwapH.setData(est.vol.on && est.vol.vwap && !esLargo() ? vm.map((x) => { const val = vw.get(x.k + '|' + Math.round(x.ses / 3600000)); return val != null ? { time: x.time, value: Math.round(val * 100) / 100 } : null; }).filter(Boolean) : []);
   } else {
-    sVwapH.setData([]);
+    sVwapH.setData([]); sVolH.setData([]);
     sBase.setData(conVacios(baseSpx, horas));
     sVelas.setData(conVacios(velasP.map((x) => ({ time: t(x), open: x.o, high: x.h, low: x.l, close: x.spx })), horas));
     sLinea.setData(conVacios(velasP.map((x) => ({ time: t(x), value: x.spx })), horas));
