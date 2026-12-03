@@ -807,8 +807,9 @@ function redibujar() {
     for (const [t0, , h, l, c, ms, vol] of [...mesData.previas, ...mesData.velas]) { const ses = t0 - ms * 60000; if (sesA == null || Math.abs(ses - sesA) > 3600000) { pv = 0; vv = 0; sesA = ses; } if (vol > 0) { pv += ((h + l + c) / 3) * vol; vv += vol; } if (vv > 0) vw.set(Math.floor(ms / tf) * tf + '|' + Math.round(ses / 3600000), pv / vv - b); }
     sVolH.setData(est.vol.on && est.vol.barras && !esLargo() ? vm.filter((x) => x.vol > 0).map((x) => ({ time: x.time, value: x.vol, color: x.c >= x.o ? 'rgba(38,166,154,.5)' : 'rgba(239,83,80,.5)' })) : []);
     // 3-dic (Guillermo: "hace un cambio demasiado brusco a las 6 pm"): el VWAP se reinicia con cada sesión y la línea unía el
-    // último valor de la tarde con el primero de la noche en una diagonal; la primera vela de cada sesión nueva va vacía y corta la línea
-    sVwapH.setData(est.vol.on && est.vol.vwap && !esLargo() ? vm.map((x, i) => { if (i > 0 && Math.abs(x.ses - vm[i - 1].ses) > 3600000) return { time: x.time }; const val = vw.get(x.k + '|' + Math.round(x.ses / 3600000)); return val != null ? { time: x.time, value: Math.round(val * 100) / 100 } : null; }).filter(Boolean) : []);
+    // último valor de la tarde con el primero de la noche en una diagonal. En lightweight-charts 4.1 un punto vacío NO corta la línea
+    // (la une igual): cada tramo toma el color del punto donde EMPIEZA, así que el último punto de cada sesión va transparente
+    sVwapH.setData(est.vol.on && est.vol.vwap && !esLargo() ? vm.map((x, i) => { const val = vw.get(x.k + '|' + Math.round(x.ses / 3600000)); if (val == null) return null; const p = { time: x.time, value: Math.round(val * 100) / 100 }; const sig = vm[i + 1]; if (sig && Math.abs(sig.ses - x.ses) > 3600000) p.color = 'rgba(0,0,0,0)'; return p; }).filter(Boolean) : []);
   } else {
     sVwapH.setData([]); sVolH.setData([]);
     const cola = colaPrevia();
