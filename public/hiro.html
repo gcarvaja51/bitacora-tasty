@@ -1628,6 +1628,7 @@ function lienzoSenal(ctx, W, H) {
 // en gris las que no pasan el filtro de volatilidad u horario. Clic para aprobarlas en la cuenta C, igual que las de día.
 // apertura de cada bolsa en su propia zona horaria (el horario de verano se ajusta solo): Tokio 9:00, Londres 8:00, NY 9:30
 const BOLSAS = [['Asia', 'Asia/Tokyo', '09:00', 'Abre Tokio (9:00 de Japón = 7 pm de NY). Suele traer el primer movimiento de la noche.'], ['Londres', 'Europe/London', '08:00', 'Abre Londres (8:00 de Londres = 3 am de NY). Entra mucho volumen: suele marcar la dirección de la madrugada.'], ['NY', 'America/New_York', '09:30', 'Abre la bolsa de Nueva York (9:30 am). Desde aquí hay datos de Discord (gamma, HIRO, flujo) y las señales se calculan sobre el SPX.']];
+const COLOR_BOLSA = { Asia: '245,158,11', Londres: '56,189,248', NY: '167,139,250' };   // ámbar, celeste, violeta
 const fmtBolsa = Object.fromEntries(BOLSAS.map(([, z]) => [z, new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false })]));
 function lienzoSesiones(ctx, W, H) {
   if (esLargo()) return;   // 2-dic (Guillermo: "déjalas por default, quita la opción de ponerlas o borrarlas"): siempre visibles
@@ -1638,15 +1639,19 @@ function lienzoSesiones(ctx, W, H) {
       const k = Math.floor(v[5] / tf) * tf; marcas.push({ nombre, txt, time: tNYh(v[0] - (v[5] - k) * 60000) });
     }
   } else if (velasDia.length) marcas.push({ nombre: 'NY', txt: BOLSAS[2][3], time: ts(fecha, balde('09:30')) });
-  ctx.save(); ctx.font = '10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  // 2-dic (Guillermo: "no veo el inicio de las jornadas de New York, Asia y Londres"): la línea violeta punteada al 45 % casi no
+  // se distinguía. Ahora cada sesión tiene su color, la línea es más gruesa y la etiqueta va rellena del color de la sesión.
+  ctx.save(); ctx.font = 'bold 11px Inter, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const m of marcas) {
     const x = gM.timeScale().timeToCoordinate(m.time); if (x == null || x < 0 || x > ancho) continue;
-    ctx.strokeStyle = 'rgba(139,127,212,.45)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, 16); ctx.lineTo(Math.round(x) + 0.5, H); ctx.stroke(); ctx.setLineDash([]);
-    const w = ctx.measureText(m.nombre).width + 8;
-    ctx.fillStyle = 'rgba(14,14,18,.85)'; ctx.fillRect(x - w / 2, 2, w, 13);
-    ctx.fillStyle = '#a99ee6'; ctx.fillText(m.nombre, x, 3);
-    zona(x - w / 2, 2, w, 13, caja('Apertura de ' + m.nombre, '#8b7fd4', m.txt));
+    const col = COLOR_BOLSA[m.nombre] || '139,127,212', xr = Math.round(x) + 0.5;
+    ctx.strokeStyle = `rgba(${col},.75)`; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(xr, 18); ctx.lineTo(xr, H); ctx.stroke(); ctx.setLineDash([]);
+    const w = ctx.measureText(m.nombre).width + 12, h = 16;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, 2, w, h, 3); else ctx.rect(x - w / 2, 2, w, h);
+    ctx.fillStyle = `rgb(${col})`; ctx.fill();
+    ctx.fillStyle = '#0e0e12'; ctx.fillText(m.nombre, x, 2 + h / 2 + 0.5);
+    zona(x - w / 2, 2, w, h, caja('Apertura de ' + m.nombre, `rgb(${col})`, m.txt));
   }
   ctx.restore();
 }
