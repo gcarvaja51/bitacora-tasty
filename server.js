@@ -285,6 +285,11 @@ if (!MODO_PRUEBAS && process.env.MES_APAGADO !== '1') mes.start();
 const { FondeoDemo, pasaFiltroNoche } = require('./src/fondeo_demo');
 const fondeoDemo = new FondeoDemo({ hiro, calendario, dataDir: DATA_DIR, log: (m) => console.log(m), mes });
 if (!MODO_PRUEBAS && process.env.FONDEO_DEMO_APAGADO !== '1') { setTimeout(() => fondeoDemo.tick(), 20000); setInterval(() => fondeoDemo.tick(), 60000); }
+// 3-dic-2026: 5.º libro de la Demo Tasty, US500 futuros (señal 15m/2m de Discord data sobre el precio del SPX, $5/pt). Usa las
+// mismas velas del SPX que la prueba de fondeo. Apagar con US500_APAGADO=1.
+const { Us500Demo, filasUs500 } = require('./src/us500_demo');
+const us500Demo = new Us500Demo({ calendario, dataDir: DATA_DIR, log: (m) => console.log(m), velasDe: (f) => fondeoDemo.velasDe(f), previas: (f) => hiro.velasPrevias(f) });
+if (!MODO_PRUEBAS && process.env.US500_APAGADO !== '1') { setTimeout(() => us500Demo.tick(), 25000); setInterval(() => us500Demo.tick(), 60000); }
 
 // ── Gamma propia minuto a minuto (2026-11-28) — ver src/gamma_propia.js. Cadena 0DTE del SPX cada 60 s en horario de
 // mercado → GEX por strike, flip, mayores, dominantes, max change y convexidad para la hoja "Discord data" (estilo
@@ -9120,7 +9125,14 @@ app.get('/api/libros', async (req, res) => {
       winRate: (p.trades + a.trades) ? Math.round(100 * (p.ganados + a.ganados) / (p.trades + a.trades)) : null,
       abiertas: p.abiertas.length + a.abiertas.length }));
   } catch (e) { out.libros.push({ libro: 'Iron Balls', error: e.message }); }
+  try { const u = us500Demo.resumen(); out.libros.push(fila('US500 futuros', u, { cerradas: u.operaciones, ganadas: u.ganadas, winRate: u.winRate, realizado: u.realizado, abiertas: u.abiertas.length, pnlHoy: u.pnlHoy })); }
+  catch (e) { out.libros.push({ libro: 'US500 futuros', error: e.message }); }
   res.json(out);
+});
+// 3-dic-2026: libro US500 futuros (src/us500_demo.js). SOLO LECTURA. ?tick=1 recalcula antes de responder.
+app.get('/api/libros/us500', async (req, res) => {
+  try { if (req.query.tick === '1') await us500Demo.tick(); res.json(us500Demo.resumen()); }
+  catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
 // Todos los trades de cada libro, fila por fila (2026-11-17) — ver armarLibros en src/informe_diario.js. SOLO LECTURA.
@@ -9136,6 +9148,7 @@ app.get('/api/libros/filas', async (req, res) => {
     catch (e) { errores['Robot SPX'] = e.message; }
     try { d.ironPipe = ironBallsDemo.resumen(); d.ironAle = ironBallsAleDemo.resumen(); d.ironLibro = libroIronBalls(); }
     catch (e) { errores['Iron Balls'] = e.message; }
+    try { d.us500 = us500Demo.resumen(); d.filasUs500 = filasUs500; } catch (e) { errores['US500 futuros'] = e.message; }
     res.json(armarLibros({ ...d, errores, hoy: calendario.fechaET(new Date()), pnlDe: (ex) => resultadoOficial(ex)?.pnl ?? null }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });

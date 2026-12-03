@@ -90,6 +90,7 @@
       <button class="libro-btn" data-libro="senales" onclick="setLibro('senales')">📣 Señales Sigma</button>
       <button class="libro-btn" data-libro="robot" onclick="setLibro('robot')">🤖 Robot SPX</button>
       <button class="libro-btn" data-libro="ironballs" onclick="setLibro('ironballs')">💣 Iron Balls</button>
+      <button class="libro-btn" data-libro="us500" onclick="setLibro('us500')" title="Señal 15m/2m de Discord data sobre el precio del SPX, como un futuro de $5 por punto">📈 US500 futuros</button>
     </div>
     <div id="libro-cartel" style="margin-bottom:10px;padding:8px 14px;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:.02em;"></div>
     <!-- 2026-11-17: hojas que no dependen del libro marcado (herramientas) o que solo existen para el Robot SPX -->
@@ -122,6 +123,14 @@
       <div class="kpi-row cols-4" id="ib-kpis"></div>
       <div class="card" style="margin-bottom:16px;"><div class="card-header">Abiertas</div><div class="table-wrap" id="ib-abiertas" style="padding:8px 12px;"></div></div>
       <div class="card"><div class="card-header">Historial <span style="color:var(--muted);font-size:10px;margin-left:6px;">Pipe (Canal Oficial y Chat VIP) y Alejandro/Emerson (Operaciones)</span></div><div class="table-wrap" id="ib-historial" style="padding:8px 12px;"></div></div>
+    </div>
+
+    <!-- 3-dic-2026: US500 futuros (src/us500_demo.js) — la señal del SPX ejecutada sobre el propio SPX, $5/pt, sin MFFU -->
+    <div id="panel-libro-us500" class="panel">
+      <div class="kpi-row cols-4" id="us-kpis"></div>
+      <div class="card" style="margin-bottom:16px;"><div class="card-header">Abiertas</div><div class="table-wrap" id="us-abiertas" style="padding:8px 12px;"></div></div>
+      <div class="card" style="margin-bottom:16px;"><div class="card-header">Operaciones <span style="color:var(--muted);font-size:10px;margin-left:6px;">cada entrada sale en dos partes: la mitad (3) y el resto (3)</span></div><div class="table-wrap" id="us-historial" style="padding:8px 12px;"></div></div>
+      <div class="card"><div class="card-header">Cómo funciona</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6" id="us-nota"></div></div>
     </div>
 
     <div id="panel-libro-manual" class="panel">
@@ -1444,6 +1453,7 @@ const LIBROS = {
   senales:   { nombre: 'Señales Sigma',       color: '#13d68f' },
   robot:     { nombre: 'Robot SPX',           color: '#a678ff' },
   ironballs: { nombre: 'Iron Balls',          color: '#ff9f43' },
+  us500:     { nombre: 'US500 futuros',       color: '#22d3ee' },
 };
 let libroActual = 'robot';
 const usdL = (v) => (v == null || isNaN(v)) ? '—' : `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1575,7 +1585,7 @@ function pintarHojaLibro(x) {
   const grupos = [...new Set(x.filas.map((f) => f.grupo).filter(Boolean))].sort();
   if (LH.grupo && !grupos.includes(LH.grupo)) LH.grupo = '';
   const filas = x.filas.filter((f) => !LH.grupo || f.grupo === LH.grupo);
-  const rotulo = libro === 'senales' ? 'Profe' : libro === 'ironballs' ? 'Fuente' : 'Sesión';
+  const rotulo = libro === 'senales' ? 'Profe' : libro === 'ironballs' ? 'Fuente' : libro === 'us500' ? 'Cuenta' : 'Sesión';
   const filtro = grupos.length > 1
     ? `<span class="filter-label">${rotulo}</span><select onchange="lhGrupo(this.value)"><option value="">Todos</option>${grupos.map((g) => `<option value="${escL(g)}"${g === LH.grupo ? ' selected' : ''}>${escL(g)}</option>`).join('')}</select>`
     : '';
@@ -1709,7 +1719,7 @@ async function cargarComparar() {
   $('cmp-cards').innerHTML = '<div style="color:var(--muted)">Cargando…</div>';
   try {
     const d = await (await fetch('/api/libros')).json();
-    const clave = { 'Entradas Manuales': 'manual', 'Señales Sigma': 'senales', 'Robot SPX': 'robot', 'Iron Balls': 'ironballs' };
+    const clave = { 'Entradas Manuales': 'manual', 'Señales Sigma': 'senales', 'Robot SPX': 'robot', 'Iron Balls': 'ironballs', 'US500 futuros': 'us500' };
     $('cmp-cards').style.gridTemplateColumns = 'repeat(auto-fit,minmax(200px,1fr))';
     $('cmp-cards').innerHTML = d.libros.map((x) => {
       const k = clave[x.libro], c = LIBROS[k].color;
@@ -1795,6 +1805,33 @@ async function cargarLibroIronBalls() {
   } catch (e) { $('ib-kpis').innerHTML = `<div style="color:var(--red)">No se pudo cargar: ${e.message}</div>`; }
 }
 
+// 3-dic-2026: libro US500 futuros
+async function cargarLibroUs500() {
+  $('us-kpis').innerHTML = '<div style="color:var(--muted)">Cargando…</div>';
+  try {
+    const d = await (await fetch('/api/libros/us500')).json();
+    if (!d.ok) throw new Error(d.error || 'sin datos');
+    const s15 = d.porSub['15m'] || {}, s5 = d.porSub['5m'] || {};
+    $('us-kpis').innerHTML = kpiL('Saldo', usdL(d.saldo), `capital ${usdL(d.capital)} · con lo abierto ${usdL(d.saldoVivo)}`, colorL(d.realizado))
+      + kpiL('Hoy', `<span style="color:${colorL(d.pnlHoy)}">${usdL(d.pnlHoy)}</span>`, `latente ${usdL(d.latente)}`)
+      + kpiL('15m', usdL(s15.realizado), `${s15.operaciones || 0} operaciones · ${s15.ganadas || 0} ganadas`, colorL(s15.realizado))
+      + kpiL('5m', usdL(s5.realizado), `${s5.operaciones || 0} operaciones · ${s5.ganadas || 0} ganadas`, colorL(s5.realizado));
+    const ord = [...d.lista].sort((a, b) => (b.fecha + (b.horaSalida || b.hora)).localeCompare(a.fecha + (a.horaSalida || a.hora)));
+    $('us-abiertas').innerHTML = tablaL(['Fecha', 'Cuenta', 'Lado', 'Señal SPX', 'Entrada', 'Contratos', 'Stop', 'Próxima salida', 'Precio', 'Latente'],
+      ord.filter((t) => t.estado === 'abierta').map((t) => [t.fecha, `<b>${t.sub}</b>`, t.lado === 'C' ? '▲ Compra' : '▼ Venta', t.senal, `${t.hora} · ${precioL(t.entrada)}`, t.contratos, precioL(t.stop),
+        t.parcialHecho ? `resto a ${precioL(t.meta)}` : `mitad a ${precioL(t.mitad)}`, precioL(t.actual), `<span style="color:${colorL(t.usd)}">${usdL(t.usd)}</span>`]));
+    $('us-historial').innerHTML = tablaL(['Fecha', 'Cuenta', 'Lado', 'Entrada', 'Salida', 'Contratos', 'Puntos', 'Neto', 'Motivo'],
+      ord.filter((t) => t.estado === 'cerrada').slice(0, 200).map((t) => [t.fecha, `<b>${t.sub}</b>`, (t.lado === 'C' ? '▲ Compra' : '▼ Venta') + (t.reentrada ? ` +${t.orden - 1}` : ''),
+        `${t.hora} · ${precioL(t.entrada)}`, `${t.horaSalida} · ${precioL(t.salida)}`, t.contratos, (t.pts >= 0 ? '+' : '') + t.pts,
+        `<span style="color:${colorL(t.usd)}">${usdL(t.usd)}</span>`, escL(t.motivo)]));
+    const C = d.config;
+    $('us-nota').innerHTML = `La misma señal 15m/2m de <a href="/hiro.html" style="color:#22d3ee">Discord data</a> (gráfico del SPX), ejecutada sobre el <b>precio del SPX</b> como si fuera un futuro de <b>$${C.usdPunto} por punto</b> (lo que vale un MES). `
+      + `Es teórico: no manda órdenes. Dos cuentas en el mismo libro: <b>15m</b> toma las señales de 15 min y <b>5m</b> las de 5 min, una posición a la vez cada una, de 9:30 a 3:55 pm. `
+      + `${C.contratos} contratos, stop ${C.stopPts} pts que sigue al mejor precio; la mitad se cierra a +${C.mitadPorTT[15]} (15m) / +${C.mitadPorTT[5]} (5m) y el resto a +${C.metaPorTT[15]} / +${C.metaPorTT[5]}. Comisión $${C.comision} por contrato. Sin reglas de MFFU. `
+      + `Las mismas señales, ejecutadas al precio del MES, están en la <a href="/fondeo.html" style="color:#22d3ee">prueba de fondeo</a> (cuentas A y B): la diferencia entre los dos libros es lo que cuesta mezclar señal del SPX con ejecución en MES. Desde el ${d.inicio}.`;
+  } catch (e) { $('us-kpis').innerHTML = `<div style="color:var(--red)">No se pudo cargar: ${e.message}</div>`; }
+}
+
 async function cargarLibroManual() {
   $('man-kpis').innerHTML = '<div style="color:var(--muted)">Cargando…</div>';
   try {
@@ -1809,7 +1846,7 @@ async function cargarLibroManual() {
   } catch (e) { $('man-kpis').innerHTML = `<div style="color:var(--red)">No se pudo cargar: ${e.message}</div>`; }
 }
 
-Object.assign(TABS, { 'libro-hoja': () => cargarHojaLibro(true), 'libro-comparar': cargarComparar, 'libro-senales': cargarLibroSenales, 'libro-ironballs': cargarLibroIronBalls, 'libro-manual': cargarLibroManual });
+Object.assign(TABS, { 'libro-hoja': () => cargarHojaLibro(true), 'libro-comparar': cargarComparar, 'libro-senales': cargarLibroSenales, 'libro-ironballs': cargarLibroIronBalls, 'libro-manual': cargarLibroManual, 'libro-us500': cargarLibroUs500 });
 
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.nav-item').forEach(item => {

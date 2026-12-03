@@ -210,6 +210,8 @@ function armarLibros(d) {
       con('Señales Sigma', 'senales', () => ({ capital: d.senales?.capital, saldo: d.senales?.saldo, filas: filasSenales(d.senales) })),
       con('Robot SPX', 'robot', () => ({ capital: d.robot?.capital, saldo: d.robot?.saldo, filas: filasRobot(d.ejecuciones, d.gemelos, d.pnlDe || (() => null)) })),
       con('Iron Balls', 'ironballs', () => ({ capital: d.ironLibro?.capital, saldo: d.ironLibro?.saldo, filas: filasIronBalls(d.ironPipe, d.ironAle) })),
+      // 3-dic-2026: US500 futuros (src/us500_demo.js). Solo si el servidor lo pasa: así las pruebas viejas no cambian.
+      ...(d.us500 || err['US500 futuros'] ? [con('US500 futuros', 'us500', () => ({ capital: d.us500?.capital, saldo: d.us500?.saldo, filas: d.filasUs500(d.us500).map(fila) }))] : []),
     ] };
 }
 

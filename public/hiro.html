@@ -70,6 +70,8 @@
   .dividido #secDer { display:block; flex:1 1 0; min-width:0; }
   #gDer { position:absolute; inset:0; }
   #tfsDer { display:none; } .dividido2 #tfsDer { display:inline-flex; }
+  /* 3-dic: MES 24h separado del SPX: fuera lo que viene del SPX o de Discord */
+  .modoMes #divV, .modoMes #secDer, .modoMes #tfsDer, .modoMes #bDiv, .modoMes #bCap, .modoMes #flujo, .modoMes #capPanel, .modoMes #hiroGrande, .modoMes .tick .soloSpx { display:none !important; }
   #secHiro { flex:0 0 auto; }
   #gMain, #gHiro, #lienzo { position:absolute; inset:0; }
   #lienzo { pointer-events:none; z-index:2; width:100%; height:100%; display:block; }
@@ -212,8 +214,8 @@
   <div id="cuentaC" title="Cuenta C (las señales que tú apruebas) en vivo"></div>   <!-- 1-dic (Guillermo): arriba, junto al título, para ganar espacio -->
   <div class="tick">
     <div>^SPX <b id="tSpx">—</b><br><span id="tSpxCh">—</span></div>
-    <div>Calls <b id="tC" style="color:var(--azul)">—</b><br><span style="font-size:11px;color:#888">HIRO acumulado</span></div>
-    <div>Puts <b id="tP" style="color:var(--naranja)">—</b><br><span style="font-size:11px;color:#888">HIRO acumulado</span></div>
+    <div class="soloSpx">Calls <b id="tC" style="color:var(--azul)">—</b><br><span style="font-size:11px;color:#888">HIRO acumulado</span></div>
+    <div class="soloSpx">Puts <b id="tP" style="color:var(--naranja)">—</b><br><span style="font-size:11px;color:#888">HIRO acumulado</span></div>
   </div>
 </header>
 <div class="barra">
@@ -224,7 +226,7 @@
     <button data-tf="10">10m</button><button data-tf="15">15m</button><button data-tf="30">30m</button><button data-tf="60">1h</button>
     <button data-tf="120">2h</button><button data-tf="240">4h</button><span id="tfLargos" title="Solo en MES 24h: velas del MES continuo (TastyTrade), con medias"><button data-tf="1440">1D</button><button data-tf="10080">1S</button><button data-tf="43200">1M</button></span>
   </div>
-  <div class="seg" id="segMercado" title="SPX: el día de la bolsa (9:30–4 pm). MES 24h: el futuro MES con la sesión completa de MFFU (desde las 6 pm); las capas de Discord se ven solo de 9:30 a 4 pm, que es cuando existen"><button data-m="SPX">SPX</button><button data-m="MES">MES 24h</button></div>
+  <div class="seg" id="segMercado" title="SPX: el día de la bolsa (9:30–4 pm) con todo lo de Discord y las sugerencias de entrada. MES 24h: el futuro MES con la sesión completa de MFFU (desde las 6 pm), solo con lo que calculamos sobre el MES y las ejecuciones de las cuentas A, B y C"><button data-m="SPX">SPX</button><button data-m="MES">MES 24h</button></div>
   <button class="bRepro" id="bDiv" title="Partir el gráfico en dos, como TradingView: izquierda la temporalidad mayor con todas las capas; derecha la menor, solo precio, EMAs y las entradas de 5m">▥ 2 pantallas</button>
   <div class="seg tf" id="tfsDer" title="Temporalidad de la pantalla derecha">
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
@@ -445,9 +447,11 @@ cursorEspejo(gM, gH, serieHiro);
 cursorEspejo(gH, gM, () => sBase);
 
 // ── Barra de capas ───────────────────────────────────────────────────────────────────────────────────────────────
+const bResetEl = $('bReset');   // 3-dic: referencia fija: al vaciar #capas el botón sale del documento y $('bReset') daba null en el segundo armado
 function armarBarra() {
   const c = $('capas'); c.innerHTML = '';
   for (const cp of CAPAS) {
+    if (mercado === 'MES' && CAPAS_SPX.has(cp.id)) continue;   // 3-dic: en MES 24h solo las capas propias del MES
     const e = est[cp.id];
     const div = document.createElement('div'); div.className = 'capa' + (e.on ? ' on' : '') + (cp.prox ? ' prox' : '');
     const b = document.createElement('button'); b.className = 'nom'; b.title = cp.prox ? 'Próximamente' : (e.on ? 'Apagar' : 'Prender') + ' ' + cp.nom;
@@ -495,7 +499,7 @@ function armarBarra() {
     }
     c.appendChild(div);
   }
-  c.appendChild($('bReset'));   // 1-dic: "Esquema inicial" completa la segunda fila de capas
+  c.appendChild(bResetEl);   // 1-dic: "Esquema inicial" completa la segunda fila de capas
 }
 document.addEventListener('click', (ev) => { if (!ev.target.closest('.capa')) document.querySelectorAll('.menu.abierto').forEach((x) => x.classList.remove('abierto')); });
 // 21-nov: selector visible Normal / Invertido (la casilla del menú HIRO hace lo mismo)
@@ -556,13 +560,21 @@ setInterval(() => {
     $('bolV').textContent = p.toFixed(2); $('bolC').textContent = p.toFixed(2);
   }, 1000);
 }
-function aplicarFormatoEje() { gM.applyOptions({ localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : (p + baseVista()).toFixed(2)) } }); }
+function aplicarFormatoEje() {
+  gM.applyOptions({ localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : (p + baseVista()).toFixed(2)) } });
+  // 3-dic: las etiquetas de las líneas (POC, VAH, stop, meta…) junto al eje también en precio del MES, no en la escala interna
+  const pf = { type: 'custom', minMove: 0.01, formatter: (p) => (p + baseVista()).toFixed(2) };
+  for (const s of [sBase, sVelas, sLinea]) s.applyOptions({ priceFormat: pf });
+}
 function pintarMercado() {
   document.querySelectorAll('#segMercado button').forEach((b) => b.classList.toggle('on', b.dataset.m === mercado));
   $('tfLargos').style.display = mercado === 'MES' ? '' : 'none';
   if (mercado !== 'MES' && esLargo()) { tf = 240; guardar('hiroTf', tf); if (typeof aplicarTf === 'function' && fecha) aplicarTf(); }
+  // 3-dic: en MES 24h se esconde lo que es del SPX / Discord (HIRO de la cabecera, capturas, option flow, 2 pantallas del SPX)
+  document.body.classList.toggle('modoMes', mercado === 'MES');
+  armarBarra();
 }
-$('segMercado').onclick = async (ev) => { const b = ev.target.closest('button'); if (!b || b.dataset.m === mercado) return; mercado = b.dataset.m; guardar('hiroMercado', mercado); if (mercado === 'SPX') mesData = null; pintarMercado(); primera = true; await cargar(); aplicarFormatoEje(); cargarDecisiones(); };
+$('segMercado').onclick = async (ev) => { const b = ev.target.closest('button'); if (!b || b.dataset.m === mercado) return; mercado = b.dataset.m; guardar('hiroMercado', mercado); if (mercado === 'SPX') mesData = null; pintarMercado(); primera = true; await cargar(); aplicarFormatoEje(); redibujar(); cargarDecisiones(); };
 
 // ── Datos ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -578,6 +590,11 @@ let fecha = null, filasHiro = [], velasDia = [], cierrePrevio = null, muros = nu
 // real del MES (el formateador le suma la base). Las capas de Discord solo existen de 9:30 a 4 pm: de noche no dibujan nada.
 let mercado = leer('hiroMercado', 'SPX'), mesData = null;
 const esMes = () => mercado === 'MES' && mesData && mesData.ok;
+// 3-dic (Guillermo: "separemos todo... el de SPX con todo el apoyo de Discord y MES con lo que tenemos y calculamos"): en MES 24h
+// no se dibuja nada que venga del SPX o de Discord (muros Sigma, gamma, GexBot, HIRO, Bola 8, Tradytics, option flow, TTD de
+// plataformas, señales del SPX). Lo guardado de cada capa no se toca: al volver a SPX se ven igual que antes.
+const CAPAS_SPX = new Set(['sigma', 'gp', 'gbc', 'gbs', 'hiro', 'bola8', 'trad', 'flow']);
+const capaOn = (k) => !!(est[k] && est[k].on) && !(esMes() && CAPAS_SPX.has(k));
 const baseVista = () => (esMes() && mesData.base != null ? mesData.base : 0);
 const msDeRealH = (m) => (m >= 1080 ? m - 1080 : m + 360);   // minuto real de NY → minuto de sesión de MFFU (0 = 6 pm)
 const fechaSesion = () => (esMes() && mesData.sesionEnCurso ? mesData.sesionEnCurso.dia : fecha);
@@ -826,23 +843,23 @@ function redibujar() {
     const med = (i) => { const v = pts.slice(Math.max(0, i - 2), i + 3).map((p) => p[1]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
     return pts.map(([time], i) => ({ time, value: (est.hiro.invertir ? -1 : 1) * med(i) }));
   };
-  const verReal = est.hiro.on && est.hiro.real && verPC();
+  const verReal = capaOn('hiro') && est.hiro.real && verPC();
   sCallsReal.setData(verReal ? real('calls') : []); sPutsReal.setData(verReal ? real('puts') : []);
   sCallsReal.applyOptions({ visible: verReal }); sPutsReal.applyOptions({ visible: verReal });
   // modo Total: el neto real = calls + puts en cada minuto en que estén los dos
-  const verRealT = est.hiro.on && est.hiro.real && verNeto();
+  const verRealT = capaOn('hiro') && est.hiro.real && verNeto();
   if (verRealT) { const p = new Map(real('puts').map((x) => [x.time, x.value])); sTotalReal.setData(real('calls').filter((x) => p.has(x.time)).map((x) => ({ time: x.time, value: x.value + p.get(x.time) }))); }
   else sTotalReal.setData([]);
   sTotalReal.applyOptions({ visible: verRealT });
   // 23-nov: la lectura de GexBot previa a la apertura (9:25) trae los niveles en 0 y aplastaba la escala hasta 0: se ignoran
   const pon = (serie, visible, campo) => { const ok = (r) => { const v = campo(r); return v > 1000 && !(r.spx && Math.abs(v - r.spx) > 400) ? v : null; /* y fuera los niveles a >400 pts del SPX (OCR malo: 7246 leído 4246) */ }; serie.setData(visible ? conVacios(escalon(ok, horas), horas) : []); serie.applyOptions({ visible }); };
-  pon(L.gbFlip, est.gbc.on && est.gbc.flip, (r) => r.gexbot_classic?.flip);
-  pon(L.gbPos, est.gbc.on && est.gbc.imanes, (r) => r.gexbot_classic?.imanPos);
-  pon(L.gbNeg, est.gbc.on && est.gbc.imanes, (r) => r.gexbot_classic?.imanNeg);
-  pon(L.gbPosOi, est.gbc.on && est.gbc.imanesOi, (r) => r.gexbot_classic?.imanPosOi);
-  pon(L.gbNegOi, est.gbc.on && est.gbc.imanesOi, (r) => r.gexbot_classic?.imanNegOi);
-  pon(L.freno, est.gbs.on && est.gbs.freno, (r) => r.gexbot_state?.freno);
-  pon(L.acel, est.gbs.on && est.gbs.acel, (r) => r.gexbot_state?.acelerador);
+  pon(L.gbFlip, capaOn('gbc') && est.gbc.flip, (r) => r.gexbot_classic?.flip);
+  pon(L.gbPos, capaOn('gbc') && est.gbc.imanes, (r) => r.gexbot_classic?.imanPos);
+  pon(L.gbNeg, capaOn('gbc') && est.gbc.imanes, (r) => r.gexbot_classic?.imanNeg);
+  pon(L.gbPosOi, capaOn('gbc') && est.gbc.imanesOi, (r) => r.gexbot_classic?.imanPosOi);
+  pon(L.gbNegOi, capaOn('gbc') && est.gbc.imanesOi, (r) => r.gexbot_classic?.imanNegOi);
+  pon(L.freno, capaOn('gbs') && est.gbs.freno, (r) => r.gexbot_state?.freno);
+  pon(L.acel, capaOn('gbs') && est.gbs.acel, (r) => r.gexbot_state?.acelerador);
   // Bola 8: como en la Sonar original, los objetivos son líneas horizontales completas (de la última lectura)
   pon(L.obj1, false, () => null); pon(L.obj2, false, () => null);
   lineasNivel.forEach((l) => { try { sBase.removePriceLine(l); } catch {} }); lineasNivel = []; ayudaNiveles = []; etiquetas = []; lineasB8 = [];
@@ -861,11 +878,11 @@ function redibujar() {
     serie.setData(conVacios(datos, horas)); serie.applyOptions({ visible: datos.length > 0, title: '' });
     if (datos.length) nivelesCercanos.push(datos[datos.length - 1].value);
   };
-  muroSerie(L.sgCall, est.sigma.on && est.sigma.callWall, 'callWall', 'Call Wall');
-  muroSerie(L.sgPut, est.sigma.on && est.sigma.putWall, 'putWall', 'Put Wall');
-  muroSerie(L.sgFlip, est.sigma.on && est.sigma.gammaFlip, 'gammaFlip', 'Gamma Flip');
-  muroSerie(L.sgMvs, est.sigma.on && est.sigma.mvs, 'mvs', 'Key Gamma');
-  muroSerie(L.sgMp, est.sigma.on && est.sigma.maxPain, 'maxPain', 'Max Pain');
+  muroSerie(L.sgCall, capaOn('sigma') && est.sigma.callWall, 'callWall', 'Call Wall');
+  muroSerie(L.sgPut, capaOn('sigma') && est.sigma.putWall, 'putWall', 'Put Wall');
+  muroSerie(L.sgFlip, capaOn('sigma') && est.sigma.gammaFlip, 'gammaFlip', 'Gamma Flip');
+  muroSerie(L.sgMvs, capaOn('sigma') && est.sigma.mvs, 'mvs', 'Key Gamma');
+  muroSerie(L.sgMp, capaOn('sigma') && est.sigma.maxPain, 'maxPain', 'Max Pain');
   // Gamma (28-nov): por vela, GexBot del Discord si está fresco; si no, el cálculo propio → un punto por vela en cada nivel
   gpPorVela = gammaPorVela(horas);
   { const u = [...gpPorVela.values()].pop(), gb = u?.fuente === 'GexBot';
@@ -873,7 +890,7 @@ function redibujar() {
   gpQuietud = {};
   const gpSerie = (clave, on, f) => {
     const fuerte = [], tenue = [], serie = L[clave], gemela = LX[clave]; let racha = 0, prev = null, desde = null, estable = null, ultAt = null;
-    if (est.gp.on && on) for (const [time, x] of gpPorVela) {
+    if (capaOn('gp') && on) for (const [time, x] of gpPorVela) {
       const v = f(x); if (!(v > 1000)) { racha = 0; prev = null; ultAt = null; continue; }
       // la quietud se cuenta por LECTURAS, no por velas: una misma lectura de GexBot repetida en varias velas no es "quieta"
       if (x.at !== ultAt) { if (prev != null && Math.abs(v - prev) <= GP_TOL) racha++; else { racha = 1; desde = time; } prev = v; ultAt = x.at; }
@@ -888,7 +905,7 @@ function redibujar() {
   gpSerie('gpFlip', est.gp.flip, (x) => x.flip);
   gpSerie('gpPos', est.gp.mayores, (x) => x.pos); gpSerie('gpNeg', est.gp.mayores, (x) => x.neg);
   const hoyNY = new Date().toLocaleString('en-CA', { timeZone: 'America/New_York' }).slice(0, 10);
-  if (est.sigma.on && muros && !murosTodo.length && corte == null && fecha === hoyNY) {
+  if (capaOn('sigma') && muros && !murosTodo.length && corte == null && fecha === hoyNY) {
     if (est.sigma.callWall) add(muros.callWall, 'Call Wall', '#2e8b57');
     if (est.sigma.putWall) add(muros.putWall, 'Put Wall', '#b5651d');
     if (est.sigma.gammaFlip) add(muros.gammaFlip, 'Gamma Flip', '#c9a227');
@@ -900,15 +917,15 @@ function redibujar() {
   // marcado junto al eje (respeta la reproducción: murosHist ya viene cortado a la hora que se está viendo).
   // (y también si se apaga un muro suelto en el menú ▾: su línea se va y su marca queda en el eje)
   {
-    const u = murosHist.length ? murosHist[murosHist.length - 1] : (muros && corte == null && fecha === hoyNY ? muros : null);
+    const u = esMes() ? null : murosHist.length ? murosHist[murosHist.length - 1] : (muros && corte == null && fecha === hoyNY ? muros : null);   // 3-dic: en MES 24h ni las marcas del eje
     if (u) for (const [campo, tit, color] of [['callWall', 'Call Wall', '#2e8b57'], ['putWall', 'Put Wall', '#b5651d'],
       ['gammaFlip', 'Gamma Flip', '#c9a227'], ['mvs', 'Key Gamma', '#7fb2e5'], ['maxPain', 'Max Pain', '#9e9e9e']]) {
-      if (est.sigma.on && est.sigma[campo]) continue;   // con línea: la etiqueta ya la pone la serie o add()
+      if (capaOn('sigma') && est.sigma[campo]) continue;   // con línea: la etiqueta ya la pone la serie o add()
       if (u[campo] > 1000) etiquetas.push({ p: +u[campo], txt: tit, color });
     }
   }
-  if (est.sigma.on && est.sigma.last) add(cierrePrevio, 'Last Closing', '#8a8a8a');
-  if (est.trad.on && est.trad.rango) {   // rango de SPY de Tradytics convertido a SPX con la relación SPX/SPY del momento
+  if (capaOn('sigma') && est.sigma.last) add(cierrePrevio, 'Last Closing', '#8a8a8a');
+  if (capaOn('trad') && est.trad.rango) {   // rango de SPY de Tradytics convertido a SPX con la relación SPX/SPY del momento
     // 30-nov: Tradytics quitó el rango de SPY de su página; ahora llegan los imanes del /gexz SPY de #tradytics-bot sin
     // precio de SPY: se convierte con SPX/SPY ≈ 10,02 (medido 30-nov: 10,020–10,022; error ≈ ±1,5 pts)
     const t = ultimo((x) => (x.tradytics?.spyRango?.[0] ? x : null));
@@ -922,7 +939,7 @@ function redibujar() {
       }
     }
   }
-  if (est.bola8.on && est.bola8.obj) {
+  if (capaOn('bola8') && est.bola8.obj) {
     const b = ultimo((x) => (x.bola8?.objetivo1 != null ? x.bola8 : null));
     if (b) {
       // 21-nov: una lectura de más de 20 min (la misma regla del motor de confluencia) se pinta tenue y punteada, con su hora
@@ -939,7 +956,7 @@ function redibujar() {
   recuadros();
   pintarFlujo();
   pedirLienzo();
-  $('rotMain').textContent = 'SPX' + (est.precio.on ? ' · ' + (tf === 60 ? '1h' : tf + 'm') : ' (precio oculto)');
+  $('rotMain').textContent = (esMes() ? 'MES ' + ((mesData.contrato && mesData.contrato.nombre) || '') : 'SPX') + (est.precio.on ? ' · ' + (tf === 60 ? '1h' : tf + 'm') : ' (precio oculto)');
   requestAnimationFrame(medir);
   pintarHiroGrande(); pintarHiroSobre();
 }
@@ -956,7 +973,7 @@ function quietoTxt(clave) {
 }
 function recuadros() {
   const r = [];
-  if (est.senal.on && est.senal.recuadro && fecha) {
+  if (est.senal.on && est.senal.recuadro && fecha && !esMes()) {
     const L = senalesHoy(), es = L.estado;
     if (es) {
       const f = es.fase, c = f === 2; let txt;
@@ -986,12 +1003,12 @@ function recuadros() {
   }
   const nom = (s) => (s === 'bearish' ? ['Bajista', 'neg'] : s === 'bullish' ? ['Alcista', 'pos'] : ['Neutral', '']);
   const b8 = ultimo((x) => x.bola8);
-  if (est.bola8.on && est.bola8.rec && b8) {   // como la leyenda de la Sonar original: Bias / Strength / Target 1 / Target 2
+  if (capaOn('bola8') && est.bola8.rec && b8) {   // como la leyenda de la Sonar original: Bias / Strength / Target 1 / Target 2
     const [, c] = nom(b8.v.sesgo), bias = { bearish: 'Bearish', bullish: 'Bullish' }[b8.v.sesgo] || 'Neutral';
     r.push(`<div class="rec"><b style="color:#ffa500">Bola 8</b> · ${b8.at.slice(11, 16)}${avisoEdad(b8.at)} · Bias: <span class="${c}"><b>${bias}</b></span> · Strength: <b>${b8.v.fuerza ?? '—'}</b> · Target 1: <b style="color:rgb(255,165,0)">${b8.v.objetivo1 ?? '—'}</b> · Target 2: <b style="color:rgb(255,209,127)">${b8.v.objetivo2 ?? '—'}</b></div>`);
   }
   const tr = ultimo((x) => x.tradytics);
-  if (est.trad.on && est.trad.rec && tr) {   // las tres tarjetas de la página "Options market" de Tradytics
+  if (capaOn('trad') && est.trad.rec && tr) {   // las tres tarjetas de la página "Options market" de Tradytics
     const [n, c] = nom(tr.v.sentimiento), x = tr.v.exceso, rg = tr.v.spyRango, vd = tr.v.volDetalle;
     // mismas palabras y colores que las tarjetas originales (Bearish rojo / Bullish verde, rango azul, volatilidad naranja)
     const sentOrig = { bearish: ['Bearish', '#dc2626'], bullish: ['Bullish', '#16a34a'], neutral: ['Neutral', '#9ca3af'] }[tr.v.sentimiento] || [n, '#ccc'];
@@ -1000,7 +1017,7 @@ function recuadros() {
       + (tr.v.vol || vd ? `<br>Volatility pricing: <b style="color:#f59e0b">${(tr.v.vol || '').replace(/^iv/i, 'IV')}</b>${vd ? ` · implícita ${vd.implicita}% vs realizada ${vd.realizada}%` : ''}` : '') + '</div>');
   }
   const g = [...gpPorVela.values()].pop(); let gpHtml = '';
-  if (est.gp.on && est.gp.estado && g) {   // como el panel de GAMMAlito: equilibrio, imanes, ¿frena o acelera?, qué cambió
+  if (capaOn('gp') && est.gp.estado && g) {   // como el panel de GAMMAlito: equilibrio, imanes, ¿frena o acelera?, qué cambió
     const gb = g.fuente === 'GexBot', spx = spxActual() ?? g.spot, sobre = g.flip != null && spx >= g.flip, cs = g.convSpot;
     const fB = (v) => (v > 0 ? '+' : '') + (+v).toFixed(2) + 'B';
     // 28-nov (Guillermo: "sí, agrégala al recuadro"): con fuente GexBot, su tabla "max change gex" (1/5/10/15/30 min)
@@ -1031,12 +1048,12 @@ function recuadros() {
     .replace(/gatillo 2m/g, 'gatillo en 2 min').replace(/estirado (alcista|bajista) en 2m/g, 'estirado $1 en 2 min')
     .replace(/herramientas ([+-]?\d+)/g, (x, n) => `herramientas ${n} (${+n > 0 ? 'a favor de subir' : +n < 0 ? 'a favor de bajar' : 'neutras'})`);
   // 23-nov: simple (pedido de Guillermo): solo Bullish/Bearish/Sin señal, sin el motivo
-  if (est.conf.on && est.conf.rec && cf) r.push(`<div class="rec"><b style="color:#a78bfa">Confluencia (sombra)</b> · ${cf.at.slice(11, 16)}<br>A (tendencia): ${dirConf(cf.v.A)} · B contratendencia (fade): ${dirConf(cf.v.B)}</div>`);
+  if (est.conf.on && (est.conf.rec && !esMes()) && cf) r.push(`<div class="rec"><b style="color:#a78bfa">Confluencia (sombra)</b> · ${cf.at.slice(11, 16)}<br>A (tendencia): ${dirConf(cf.v.A)} · B contratendencia (fade): ${dirConf(cf.v.B)}</div>`);
   $('recuadros').innerHTML = r.join('');
   $('gpEstado').innerHTML = gpHtml;
   // con el histograma de Gamma propia a la vista, los demás recuadros también se corren a su derecha
-  $('recuadros').style.left = est.gp.on && est.gp.hist && g ? 'calc(20% + 14px)' : '10px';
-  $('gpEstado').style.top = est.gp.on && est.gp.hist && g && r.length ? (24 + $('recuadros').offsetHeight + 6) + 'px' : '24px';
+  $('recuadros').style.left = capaOn('gp') && est.gp.hist && g ? 'calc(20% + 14px)' : '10px';
+  $('gpEstado').style.top = capaOn('gp') && est.gp.hist && g && r.length ? (24 + $('recuadros').offsetHeight + 6) + 'px' : '24px';
   pintarTTD();
 }
 
@@ -1150,13 +1167,13 @@ function htmlFases() {
   return `<table>${filas}</table>`;
 }
 function pintarTTD() {
-  const caja = $('ttd'), ver = est.conf.on && (est.conf.ttd || est.conf.fases) && fecha;
+  const caja = $('ttd'), ver = est.conf.on && ((est.conf.ttd && !esMes()) || est.conf.fases) && fecha;
   caja.style.display = ver ? 'flex' : 'none';
   if (!ver) return;
   caja.style.gap = '14px'; caja.style.alignItems = 'flex-end';
   pedirFases();
   const fasesHtml = est.conf.fases ? `<div>${htmlFases()}</div>` : '';
-  if (!est.conf.ttd) { caja.innerHTML = fasesHtml; return; }
+  if (!(est.conf.ttd && !esMes())) { caja.innerHTML = fasesHtml; return; }
   const { F, spx, gpos, b8 } = filasTTD();
   // 24-nov (Guillermo): columna "Reporte" con "ahora", "30 min", "2 h 40 min"... sin "hace" ni "no vota" (lo dice el color)
   const txtEdad = (e) => (e == null ? '—' : e < 1 ? 'ahora' : e >= 60 ? `${Math.floor(e / 60)} h ${Math.round(e % 60)} min` : `${Math.round(e)} min`);
@@ -1267,7 +1284,7 @@ const PERIODOS_FLUJO = [[0, 'Día'], [60, '1 h'], [30, '30 min'], [15, '15 min']
 let periodoFlujo = leer('hiroPeriodoFlujo', 0);
 function pintarFlujo() {
   const caja = $('flujo');
-  const ver = est.flow.on && est.flow.tabla;
+  const ver = capaOn('flow') && est.flow.tabla;
   caja.style.display = ver ? 'block' : 'none';
   if (!ver) return;
   const u = ultimo((x) => (x.option_flow?.filas?.length ? x.option_flow : null));
@@ -1346,7 +1363,7 @@ function etiquetasNivel() {
     const c0 = g.items[0].color;
     ctx.globalAlpha = 1; ctx.fillStyle = c0; ctx.fillRect(x0 + 1, y - ALTO / 2, anchoEje - 2, ALTO);
     ctx.fillStyle = luzColor(c0) > 150 ? '#111' : '#fff'; ctx.textAlign = 'left';
-    ctx.fillText(g.p.toLocaleString('en-US', { maximumFractionDigits: 2 }), x0 + 5, y + 0.5);
+    ctx.fillText((Math.round((g.p + baseVista()) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }), x0 + 5, y + 0.5);   // 3-dic: en MES 24h, precio real del MES
     // etiquetas, de derecha a izquierda, pegadas al eje
     let x = x0 - 4;
     ctx.textAlign = 'right';
@@ -1379,11 +1396,11 @@ function lienzoNiveles() {
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); zonas = [];
   // 28-nov: con "HIRO sobre el gráfico" hay eje a la izquierda: el panel empieza después de él
-  let izq = 0; try { izq = est.hiro.on && est.hiro.sobre ? gM.priceScale('left').width() : 0; } catch { izq = 0; }   // 29-nov: antes del primer dibujo el eje izquierdo no existe ("Value is null")
+  let izq = 0; try { izq = capaOn('hiro') && est.hiro.sobre ? gM.priceScale('left').width() : 0; } catch { izq = 0; }   // 29-nov: antes del primer dibujo el eje izquierdo no existe ("Value is null")
   if (izq) { ctx.setTransform(dpr, 0, 0, dpr, izq * dpr, 0); W -= izq; }
   const ancho0 = W - gM.priceScale('right').width(), altoT0 = 28, cero0 = Math.round(ancho0 * 0.45);
   // Histograma de GexBot State (control de calidad 20-nov): cian = long gamma a la derecha, violeta = short gamma a la izquierda
-  if (est.gbs.on && est.gbs.hist) {
+  if (capaOn('gbs') && est.gbs.hist) {
     const s = ultimo((x) => (x.gexbot_state?.barras?.length ? x.gexbot_state : null));
     if (s) {
       const maxS = Math.max(1, ...s.v.barras.flatMap((b) => [Math.abs(b[1]), Math.abs(b[2])]));
@@ -1417,7 +1434,7 @@ function lienzoNiveles() {
     }
   }
   // Curva Sonar de la Bola 8: valor 0-1 por strike, desde la línea de cero hacia la derecha (azul del original)
-  if (est.bola8.on && est.bola8.curva) {
+  if (capaOn('bola8') && est.bola8.curva) {
     const b8 = ultimo((x) => (x.bola8?.curva?.length ? x.bola8 : null));
     if (b8) {
       const anchoC = (ancho0 - cero0) * 0.9; ctx.strokeStyle = 'rgba(128,128,255,0.95)'; ctx.lineWidth = 1.2; ctx.beginPath(); let primero = true;
@@ -1440,7 +1457,7 @@ function lienzoNiveles() {
     }
   }
   // Option flow (Quant Data): cada orden en su hora y su strike; ▲ verde = bullish, ▼ rojo = bearish, tamaño según la prima
-  if (est.flow.on && est.flow.marcas) {
+  if (capaOn('flow') && est.flow.marcas) {
     for (const o of ordenesFlujo()) {
       const x = gM.timeScale().timeToCoordinate(ts(fecha, balde(o.hm))), y = sBase.priceToCoordinate(o.strike);
       if (x == null || y == null || y < 0 || y > H - altoT0) continue;
@@ -1455,12 +1472,13 @@ function lienzoNiveles() {
   lienzoSesiones(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
   lienzoEntradasC(ctx, W, H);
+  lienzoEjecucionesAB(ctx, W, H);
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
   // 76 % si está el de GexBot Classic, que va del 45 % hacia la derecha) y van más finas; la etiqueta sigue en el eje.
   if (lineasB8.length) {
     const anchoB = W - gM.priceScale('right').width();
-    const desde = est.gbc.on && est.gbc.hist ? anchoB * 0.76 : est.gp.on && est.gp.hist ? anchoB * 0.22 : 0;
+    const desde = capaOn('gbc') && est.gbc.hist ? anchoB * 0.76 : capaOn('gp') && est.gp.hist ? anchoB * 0.22 : 0;
     for (const l of lineasB8) {
       const y = sBase.priceToCoordinate(l.p); if (y == null || y < 0 || y > H - 28) continue;
       ctx.strokeStyle = l.color; ctx.lineWidth = l.vieja ? 1 : 2; ctx.setLineDash(l.vieja ? [5, 4] : []);
@@ -1468,7 +1486,7 @@ function lienzoNiveles() {
     }
     ctx.setLineDash([]); ctx.lineWidth = 1;
   }
-  if (!(est.gbc.on && est.gbc.hist)) return;
+  if (!(capaOn('gbc') && est.gbc.hist)) return;
   const g = ultimo((x) => (x.gexbot_classic?.barras?.length ? x.gexbot_classic : null)); if (!g) return;
   // Igual que GexBot Classic (control de calidad 20-nov contra la captura): barra brillante centrada en el strike con
   // extremos redondeados, sombra oscura debajo pegada al cero y puntos azules de "max change" con su color original.
@@ -1604,7 +1622,7 @@ function lienzoSombra(ctx, W, H) {
   ctx.restore();
 }
 function lienzoSenal(ctx, W, H) {
-  const e = est.senal; if (!e || !e.on || !fecha) return;
+  const e = est.senal; if (!e || !e.on || !fecha || esMes()) return;   // 3-dic: las señales del SPX (sugerencias) solo en el gráfico del SPX
   lienzoSombra(ctx, W, H);
   const lista = senalesHoy().filter(senalVisible);
   if (!lista.length) return;
@@ -1654,7 +1672,7 @@ function lienzoSenal(ctx, W, H) {
 // 1-dic: señales de noche del MES (regla 15m/2m y 5m/2m sobre el propio MES). A15 / B5 = las que toman las cuentas automáticas;
 // en gris las que no pasan el filtro de volatilidad u horario. Clic para aprobarlas en la cuenta C, igual que las de día.
 // apertura de cada bolsa en su propia zona horaria (el horario de verano se ajusta solo): Tokio 9:00, Londres 8:00, NY 9:30
-const BOLSAS = [['Asia', 'Asia/Tokyo', '09:00', 'Abre Tokio (9:00 de Japón = 7 pm de NY). Suele traer el primer movimiento de la noche.'], ['Londres', 'Europe/London', '08:00', 'Abre Londres (8:00 de Londres = 3 am de NY). Entra mucho volumen: suele marcar la dirección de la madrugada.'], ['NY', 'America/New_York', '09:30', 'Abre la bolsa de Nueva York (9:30 am). Desde aquí hay datos de Discord (gamma, HIRO, flujo) y las señales se calculan sobre el SPX.']];
+const BOLSAS = [['Asia', 'Asia/Tokyo', '09:00', 'Abre Tokio (9:00 de Japón = 7 pm de NY). Suele traer el primer movimiento de la noche.'], ['Londres', 'Europe/London', '08:00', 'Abre Londres (8:00 de Londres = 3 am de NY). Entra mucho volumen: suele marcar la dirección de la madrugada.'], ['NY', 'America/New_York', '09:30', 'Abre la bolsa de Nueva York (9:30 am). De 9:30 a 4 pm la sugerencia de entrada sale del gráfico del SPX (con Discord); aquí, en el MES, se ve la ejecución de las cuentas.']];
 const COLOR_BOLSA = { Asia: '245,158,11', Londres: '56,189,248', NY: '167,139,250' };   // ámbar, celeste, violeta
 const fmtBolsa = Object.fromEntries(BOLSAS.map(([, z]) => [z, new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false })]));
 function lienzoSesiones(ctx, W, H) {
@@ -1719,7 +1737,7 @@ function lienzoNocheMes(ctx, W, H) {
 }
 // la vela de cada entrada de la cuenta C, pintada en fucsia con una etiqueta "C" (o "C M" si fue manual)
 function lienzoEntradasC(ctx, W, H) {
-  if (!entradasC.length || esLargo()) return;
+  if (!entradasC.length || esLargo() || !esMes()) return;   // 3-dic: las ejecuciones (precio del MES) solo en el gráfico del MES
   const ancho = W - gM.priceScale('right').width();
   const vm = esMes() ? velasMesTf(mesData.velas) : null;
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1756,8 +1774,47 @@ function lienzoEntradasC(ctx, W, H) {
   }
   ctx.restore();
 }
+// 3-dic (Guillermo: "las entradas también serían separadas... sugerencia en SPX y ejecución en MES (A y B)"): en MES 24h, las
+// operaciones que de verdad hicieron las cuentas A y B, al precio del MES: etiqueta en la vela de entrada, ✕ en la de salida y una
+// raya entre las dos. De día la señal salió del SPX (está en su gráfico); de noche, del propio MES.
+const COLOR_CTA = { A: '56,189,248', B: '245,158,11' };   // celeste, ámbar (C es fucsia)
+function lienzoEjecucionesAB(ctx, W, H) {
+  if (!esMes() || esLargo() || !ejecucionesAB.length) return;
+  const vm = velasMesTf(mesData.velas), porK = new Map(vm.map((x) => [x.k, x])), b = baseVista();
+  const ancho = W - gM.priceScale('right').width(), ult = vm[vm.length - 1];
+  const velaDe = (hm) => { if (!hm) return null; const m = +hm.slice(0, 2) * 60 + +hm.slice(3, 5); return porK.get(Math.floor(msDeRealH(m) / tf) * tf) || null; };
+  const X = (v) => (v ? gM.timeScale().timeToCoordinate(v.time) : null), Y = (p) => sBase.priceToCoordinate(+p - b);
+  // una entrada puede tener varias salidas (la mitad y el resto): se agrupan por cuenta + hora + lado + precio
+  const grupos = new Map();
+  for (const t of ejecucionesAB) { const k = t.cuenta + t.hora + t.lado + t.entrada; if (!grupos.has(k)) grupos.set(k, { ...t, salidas: [] }); const g = grupos.get(k); if (t.abierta) g.abierta = t; else g.salidas.push(t); }
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 10px Inter, system-ui';
+  for (const g of grupos.values()) {
+    const col = COLOR_CTA[g.cuenta], ve = velaDe(g.hora), xe = X(ve), ye = Y(g.entrada), compra = g.lado === 'C';
+    if (xe == null || ye == null) continue;
+    const fin = g.salidas.length ? g.salidas : [];
+    for (const s of fin) {   // raya entrada → salida y ✕ en la salida
+      const xs = X(velaDe(s.horaSalida)), ys = Y(s.salida); if (xs == null || ys == null) continue;
+      ctx.strokeStyle = `rgba(${col},.8)`; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(xe, ye); ctx.lineTo(xs, ys); ctx.stroke(); ctx.setLineDash([]);
+      ctx.lineWidth = 2; ctx.strokeStyle = s.pts >= 0 ? '#22c55e' : '#ef4444'; ctx.beginPath(); ctx.moveTo(xs - 4, ys - 4); ctx.lineTo(xs + 4, ys + 4); ctx.moveTo(xs + 4, ys - 4); ctx.lineTo(xs - 4, ys + 4); ctx.stroke();
+      zona(xs - 6, ys - 6, 12, 12, caja(`Salida · cuenta ${g.cuenta}`, `rgb(${col})`, `${s.horaSalida} en <span class="v">${fP(s.salida)}</span> (MES) · ${s.motivo}${s.parcial ? ' (la mitad)' : ''}<br>${s.pts >= 0 ? '+' : ''}${s.pts} pts · <b class="${s.usd >= 0 ? 'pos' : 'neg'}">${s.usd >= 0 ? '+' : '−'}$${Math.abs(Math.round(s.usd))}</b> con ${s.contratos} MES`));
+    }
+    if (g.abierta && ult) {   // posición viva: raya hasta la última vela
+      const xa = X(ult), ya = Y(g.abierta.actual ?? g.entrada);
+      if (xa != null && ya != null) { ctx.strokeStyle = `rgba(${col},.8)`; ctx.lineWidth = 1.2; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(xe, ye); ctx.lineTo(xa, ya); ctx.stroke(); ctx.setLineDash([]); }
+    }
+    if (xe < 0 || xe > ancho) continue;
+    const txt = `${g.cuenta}${g.tt}${g.reentrada ? ' +' + (g.orden - 1) : ''} ${compra ? '▲' : '▼'} ${g.entrada}`;
+    const tw = ctx.measureText(txt).width + 10, th = 14, yt = compra ? ye + 8 : ye - 8 - th;
+    ctx.fillStyle = `rgb(${col})`; ctx.beginPath(); ctx.arc(xe, ye, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(xe - tw / 2, yt, tw, th, 3); else ctx.rect(xe - tw / 2, yt, tw, th); ctx.fill();
+    ctx.fillStyle = '#0e0e12'; ctx.fillText(txt, xe, yt + th / 2 + 0.5);
+    const origen = g.noche ? 'precio y EMAs del MES (de noche el SPX no cotiza)' : `sugerencia del gráfico del <b>SPX</b>${g.precioSpx != null ? ` (cierre ${fP(g.precioSpx)})` : ''}`;
+    zona(xe - tw / 2, yt, tw, th, caja(`Ejecución · cuenta ${g.cuenta}`, `rgb(${col})`, `${compra ? '▲ COMPRA' : '▼ VENTA'} de ${g.contratos} MES a las <b>${g.hora}</b> en <span class="v">${fP(g.entrada)}</span> (precio del MES)<br>Señal ${g.tt}m de las ${g.senal}: ${origen}<br>${g.abierta ? `Abierta · ${g.abierta.pts >= 0 ? '+' : ''}${g.abierta.pts} pts · stop ${g.abierta.stop}` : `Cerrada en ${g.salidas.length} parte${g.salidas.length > 1 ? 's' : ''}`}`));
+  }
+  ctx.restore();
+}
 function lienzoGammaPropia(ctx, W, H) {
-  const g = [...gpPorVela.values()].pop(); if (!est.gp.on || !g) return;
+  const g = [...gpPorVela.values()].pop(); if (!capaOn('gp') || !g) return;
   const gb = g.fuente === 'GexBot';
   const ancho = W - gM.priceScale('right').width(), altoT = 28;
   if (est.gp.fondo) {   // historia del régimen: cada vela con gamma negativa queda con fondo violeta tenue
@@ -2006,10 +2063,11 @@ async function cargarDecisiones() {
   decisionesHoy = new Map((j.decisiones || []).filter((d) => d.fecha === fechaSesion()).map((d) => [claveDec(d.tt, d.lado, d.fin), d]));
   baseMes = j.base || 0;   // 1-dic: la cuenta C opera al precio del MES; en este gráfico (SPX) se dibuja restando la base
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
+  ejecucionesAB = ['A', 'B'].flatMap((id) => { const h = ((j.cuentas || []).find((c) => c.id === id) || {}).hoy || {}; return [...(h.trades || []).map((t) => ({ ...t, cuenta: id })), ...(h.abiertas || []).map((t) => ({ ...t, cuenta: id, abierta: true }))]; });
   pedirLienzo();
 }
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
-let lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC = [];
+let lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC = [], ejecucionesAB = [];
 function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;
   // 1-dic (Guillermo: "que haya una marca fucsia en la vela en que entro para saber cuál es"): entradas de C de la sesión
@@ -2030,7 +2088,9 @@ function pintarCuentaC(c) {
   let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}${baseMes ? ` <span style="opacity:.7">· precios del MES (base +${baseMes})</span>` : ''}<span style="margin-left:auto"><a href="/fondeo.html" class="aDet">detalle ↗</a> <button class="ocC" title="Ocultar el panel (se vuelve a abrir desde «Cuenta C» en la barra)">▴ ocultar</button></span></div>`;
   // 2-dic (Guillermo: "cuando paso el precio de velas a líneas se borra el stop loss y el take profit"): las líneas van sobre sBase
   // (la serie base, siempre activa), no sobre las velas: al ocultar las velas se ocultaban con ellas
-  const series = [sBase]; if (typeof dVelas !== 'undefined' && dVelas) series.push(dVelas);
+  // 3-dic (Guillermo: "sugerencia en SPX y ejecución en MES"): entrada, stop, meta y mitad son de la ejecución (precio del MES):
+  // se dibujan solo en MES 24h. En el gráfico del SPX queda el panel de texto de la cuenta C.
+  const series = esMes() ? [sBase] : [];
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
     html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt || 'manual'}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
@@ -2458,7 +2518,7 @@ const sobreNeto = gM.addLineSeries({ priceScaleId: 'left', color: 'rgba(34,195,1
   priceFormat: fmtSerie, priceLineVisible: false, crosshairMarkerVisible: false, visible: false });
 sobreCalls.createPriceLine({ price: 0, color: 'rgba(120,120,120,.6)', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'HIRO 0' });
 function pintarHiroSobre() {
-  const on = !!(fecha && est.hiro.on && est.hiro.sobre);
+  const on = !!(fecha && capaOn('hiro') && est.hiro.sobre);
   gM.applyOptions({ leftPriceScale: { visible: on, borderColor: '#2a2a2a', scaleMargins: { top: 0.08, bottom: 0.08 } } });
   if (!on) { for (const x of [sobreCalls, sobrePuts, sobreNeto]) { x.setData([]); x.applyOptions({ visible: false }); } return; }
   const { sc, sp } = datosHiro(), mp = new Map(sp.map((x) => [x.time, x.value]));
@@ -2476,7 +2536,7 @@ const AY_SOBRE = [
   [() => sobreNeto, 'HIRO · Neto (calls + puts)', '#22c3b8', 'El empuje <b>total</b> del flujo de opciones. Sube = en conjunto obliga a comprar SPX (alcista); baja = obliga a vender (bajista).'],
 ];
 function ayudaHiroSobre(p) {
-  if (!(est.hiro.on && est.hiro.sobre) || p.time === undefined) return [];
+  if (!(capaOn('hiro') && est.hiro.sobre) || p.time === undefined) return [];
   const out = [], vc = enSerie(sobreCalls, p.time), vp = enSerie(sobrePuts, p.time);
   for (const [s, tit, color, txt] of AY_SOBRE) {
     const serie = s(); if (!serie.options().visible) continue;

@@ -2598,6 +2598,21 @@ seccion('Gamma propia minuto a minuto (src/gamma_propia.js, 2026-11-28)');
   chequear('un hueco largo (servidor reiniciado) no se usa como "hace 15 min"', !calcular(exp, 7200, T, [viejo], t).mc[15]);
 }
 
+seccion('Libro US500 futuros (src/us500_demo.js, 2026-12-03)');
+{
+  const { simularDia, filasUs500, isoNY, CONFIG } = require('../src/us500_demo');
+  chequear('US500: hora de NY a UTC en invierno (EST, +5 h)', isoNY('2026-12-03', '10:46') === '2026-12-03T15:46:00.000Z');
+  chequear('US500: hora de NY a UTC en verano (EDT, +4 h)', isoNY('2026-07-06', '10:46') === '2026-07-06T14:46:00.000Z');
+  chequear('US500: un día sin velas no inventa trades', simularDia(15, '2026-12-03', [], [], { completo: true, cierreMin: 960 }).trades.length === 0);
+  chequear('US500: reglas de A y B (6 contratos, stop 20, mitad +8/+5, resto +12/+10, $5/pt, comisión 1,90)',
+    CONFIG.contratos === 6 && CONFIG.stopPts === 20 && CONFIG.mitadPorTT[15] === 8 && CONFIG.mitadPorTT[5] === 5 && CONFIG.metaPorTT[15] === 12 && CONFIG.metaPorTT[5] === 10 && CONFIG.usdPunto === 5 && CONFIG.comision === 1.9);
+  const f = filasUs500({ lista: [
+    { fecha: '2026-12-03', sub: '15m', hora: '10:46', horaSalida: '11:00', lado: 'V', entrada: 7370.88, salida: 7386.28, contratos: 6, usd: -473.4, motivo: 'stop móvil', senal: '10:44', estado: 'cerrada' },
+    { fecha: '2026-12-03', sub: '5m', hora: '11:20', lado: 'C', entrada: 7390, contratos: 6, usd: 30, stop: 7370, mitad: 7395, meta: 7400, senal: '11:18', estado: 'abierta' }] });
+  chequear('US500: filas para las hojas (cerrada con neto y comisión; abierta con latente y sin neto)',
+    f[0].estado === 'cerrado' && f[0].neto === -473.4 && f[0].comisiones === 11.4 && f[0].cerradaAt === '2026-12-03T16:00:00.000Z' && f[1].estado === 'abierto' && f[1].neto === null && f[1].latente === 30);
+}
+
 seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 2026-12-01)');
 {
   const { simularDia, CUENTAS } = require('../src/fondeo_demo');

@@ -80,7 +80,7 @@
   <span class="dim">Línea violeta tenue = apertura de Asia (Tokio), Londres y NY · Fondo gris = horario de la bolsa de NY (9:30–4 pm): señales de <b>Discord data</b> (D15 / D5, calculadas sobre el SPX). Fuera de ese horario: señales de <b>precio y EMAs del MES</b>; las que toman las cuentas automáticas van marcadas <b>A15</b> (ATR 15m ≥ 12) y <b>B5</b> (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am); las grises no pasan el filtro. Clic sobre una señal para aprobarla en la cuenta C.</span>
   <span class="dim">Las líneas <b>↕</b> de stop y take profit de la cuenta C se pueden <b>arrastrar</b> con el mouse; también se ajustan en el panel de abajo.</span>
   <span class="dim"><b style="color:#f472b6">VWAP</b> de la sesión (desde las 6 pm) · <b style="color:#fbbf24">POC</b> y zona de valor (VAH/VAL, 70 % del volumen) de la sesión · <b style="color:#b45309">POC ayer</b></span>
-  <span class="dim">Muros de Sigma corridos por la base (de noche, con la base del cierre): <b style="color:#22c55e">call</b> · <b style="color:#ef4444">put</b> · <b style="color:#eab308">flip</b> · <b style="color:#a78bfa">MVS</b></span>
+  <span class="dim">Solo el MES: precio, medias, volumen, señales calculadas sobre el MES y las ejecuciones de las cuentas (<b style="color:#38bdf8">A</b> · <b style="color:#f59e0b">B</b> · <b style="color:#e040fb">C</b>). Las sugerencias de día y los muros están en Discord data (SPX).</span>
 </div>
 <div id="ayuda"></div><div id="boleta" title="Entrada manual de la cuenta C, al precio del MES de este momento (primer clic: confirmar; segundo clic: ejecutar)"><button class="bV" data-l="V"><span>VENDER</span><b id="bolV">—</b></button><div class="ctr"><i data-d="-1">−</i><input id="bolCtr" type="number" min="1" max="30"><i data-d="1">+</i></div><button class="bC" data-l="C"><span>COMPRAR</span><b id="bolC">—</b></button></div><div id="boletaMsg"></div><div id="cuentaVela" title="Lo que le falta a la vela en curso para cerrar"></div>
 <div id="panelC"></div>
@@ -97,9 +97,8 @@ let tf = leer('mesTf', 2), datos = null, fondeo = null, muros = null, fechaSel =
 // paso el mouse me explica qué es cada tema"): capas con el mismo menú de Discord data, menos lo que viene de Discord.
 const CAPAS = [
   { id: 'precio', nom: 'Precio', color: '#e8e8e8', opciones: [['velas', 'Velas'], ['linea', 'Línea']], radio: true },
-  { id: 'senal', nom: 'Señal 15m / 2m', color: '#089981', opciones: [['dia', 'De día: las de Discord data (D15 / D5)'], ['noche', 'De noche: precio y EMAs del MES'], ['grises', 'Mostrar las de noche que no pasan el filtro (grises)'], ['reentradas', 'Re-entradas +1 / +2'], ['ema15', 'EMA 10 y 20 de 15 min (en escalón)']] },
+  { id: 'senal', nom: 'Señal 15m / 2m', color: '#089981', opciones: [['noche', 'De noche: precio y EMAs del MES'], ['grises', 'Mostrar las de noche que no pasan el filtro (grises)'], ['reentradas', 'Re-entradas +1 / +2'], ['ema15', 'EMA 10 y 20 de 15 min (en escalón)']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
-  { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain']] },
   { id: 'vol', nom: 'Volumen', color: '#f472b6', opciones: [['vwap', 'VWAP de la sesión'], ['poc', 'POC y zona de valor (VAH / VAL)'], ['pocAyer', 'POC de la sesión anterior']] },
   { id: 'ses', nom: 'Sesiones', color: '#8b7fd4', opciones: [['marcas', 'Apertura de Asia, Londres y NY'], ['fondo', 'Fondo gris del horario de NY']] },
   { id: 'cta', nom: 'Cuenta C', color: '#a78bfa', opciones: [['lineas', 'Entrada, stop y take profit en el gráfico'], ['panel', 'Panel de entradas abajo']] },
@@ -122,6 +121,9 @@ function cargarEstado() {
   const g0 = leer('mesCapas', {}) || {}, e = copia(DEFECTO);
   for (const k of Object.keys(e)) if (g0[k] && typeof g0[k] === 'object') Object.assign(e[k], g0[k]);
   if (!Array.isArray(e.kgs.medias) || e.kgs.medias.length !== DEFECTO.kgs.medias.length) e.kgs.medias = copia(DEFECTO.kgs.medias);
+  // 3-dic (Guillermo: "separemos todo... el de SPX con todo el apoyo de Discord y MES con lo que tenemos y calculamos"): aquí ni las
+  // sugerencias de día del SPX (D15 / D5) ni los muros de Sigma; esas están en Discord data (SPX)
+  e.senal.dia = false; e.sigma.on = false;
   return e;
 }
 let est = cargarEstado();
@@ -296,6 +298,13 @@ function marcas() {
       const clave = t.hora + t.lado + t.entrada; if (vistas.has(clave)) continue; vistas.add(clave);
       const m = +t.hora.slice(0, 2) * 60 + +t.hora.slice(3, 5), k = Math.floor(msDeReal(m) / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); if (!v) continue;
       ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: t.lado === 'C' ? 'belowBar' : 'aboveBar', shape: 'circle', color: '#e040fb', text: 'C' + (t.tt === 0 ? ' M' : '') });
+    } }
+  // 3-dic: las ejecuciones de A y B al precio del MES (de día la sugerencia salió del SPX; de noche, del MES)
+  for (const [id, color] of [['A', '#38bdf8'], ['B', '#f59e0b']]) { const c = fondeo && fondeo.cuentas && fondeo.cuentas.find((x) => x.id === id), h = c && c.hoy, vistas = new Set();
+    if (h && datos.fecha === datos.sesionEnCurso.dia) for (const t of [...(h.trades || []), ...(h.abiertas || [])]) {
+      const clave = t.hora + t.lado + t.entrada; if (vistas.has(clave)) continue; vistas.add(clave);
+      const m = +t.hora.slice(0, 2) * 60 + +t.hora.slice(3, 5), k = Math.floor(msDeReal(m) / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); if (!v) continue;
+      ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: t.lado === 'C' ? 'belowBar' : 'aboveBar', shape: t.lado === 'C' ? 'arrowUp' : 'arrowDown', color, text: id + t.tt + ' ' + t.entrada });
     } }
   if (ver('ses', 'marcas')) for (const a of aperturas(true)) {   // etiqueta discreta arriba de la vela de apertura (también en los días previos)
     const k = Math.floor(a.ms / tf) * tf;
@@ -569,7 +578,7 @@ $('panelC').onclick = async (e) => {
 // clic sobre el gráfico → la señal más cercana en esa vela
 g.subscribeClick((p) => {
   if (!p || !p.time || !datos || !corta()) return;
-  const cand = datos.senales.map((s) => { const k = Math.floor((s.ms - 1) / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); return v ? { s, t: tNY(v[0] - (v[5] - k) * 60000) } : null; }).filter(Boolean);
+  const cand = datos.senales.filter((s) => s.noche || est.senal.dia).map((s) => { const k = Math.floor((s.ms - 1) / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); return v ? { s, t: tNY(v[0] - (v[5] - k) * 60000) } : null; }).filter(Boolean);
   // 1-dic (Guillermo: "dos bajistas, una de 15 min y otra de 5 min en la misma vela, no me deja aprobar la de 5"): todas las
   // señales de esa vela van al panel y se elige cuál aprobar
   const cerca = cand.filter((c) => Math.abs(c.t - p.time) <= tf * 60);
