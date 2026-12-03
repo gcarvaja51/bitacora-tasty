@@ -57,6 +57,9 @@ const CONFIG = {
   // puntos. 15 minutos profit a 8 puntos, se cierra la mitad, los otros buscan cierre a 12"): la mitad (redondeo hacia arriba, 3 de 6)
   // se cierra en mitadPorTT y el resto en metaPorTT. 5m: +5 / +10 ($75 + $150 = $225 con 6 MES) · 15m: +8 / +12 ($120 + $180 = $300).
   // El stop sigue igual (20 pts que siguen al mejor precio). Ninguna entrada de A ni B había nacido con las reglas previas del día.
+  // 3-dic (Guillermo: "cierra la b5+1" · "solo esta vez"): cierre a mano ÚNICO de la venta B5 +1 de B (entrada 5:34, minuto de
+  // sesión 694), al cierre de la vela de 1 min del MES de las 6:25 am ET (7.363). No es una función: A y B no tienen cierre manual.
+  cierresUnicosAB: [{ cuenta: 'B', fecha: '2026-12-03', desde: 694, at: 385, precio: 7363 }],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
   // manuales) nacen con 6 MES (se puede cambiar en cada una) y take profit a +10 pts; stop 20 igual. La meta se congela en cada
@@ -244,7 +247,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       if (v.m === ultMin && !completo) return;
     }
   };
-  for (const s of lista) {
+  for (let s of lista) {   // let: el cierre único de B le cuelga "manual"
     if (res.quemada) break;
     avanzar(s.fin);
     if (res.quemada) break;
@@ -262,6 +265,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
     const tts = s.tt ?? tt;
+    const cu = cuenta.modo !== 'validada' && C.cierresUnicosAB.find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
+    if (cu) s = { ...s, manual: { fin: msDeReal(cu.at) + 1, precio: cu.precio } };
     const mt = reglaAB ? (C.reglaAB.metaPorTT[tts] ?? C.reglaAB.metaPts) : s.metaPts != null ? s.metaPts : metaDe(fecha);   // C: meta congelada en la decisión
     pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}) });
   }
