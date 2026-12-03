@@ -753,6 +753,20 @@ function gammaPorVela(horas) {
   }
   return out;
 }
+// 3-dic (Guillermo: "no veo EMA 10 ni EMA 20 en el gráfico" → "sí"): en modo SPX el gráfico arranca con las últimas velas del día
+// anterior (precio y medias), como TradingView: a primera hora las EMAs eran un trazo de 15 min pegado al borde, bajo las barras de gamma
+const COLA_VELAS = 24;
+function colaPrevia() {
+  if (esMes() || esLargo() || !fecha || !velasPrevias.length) return [];
+  const out = [];
+  for (const v of velasPrevias) {
+    if (v.dia >= fecha || String(v.hora).slice(0, 5) >= '16:15') continue;   // la vela suelta de las 16:15 abría una vela extra
+    const hm = balde(v.hora), u = out[out.length - 1];
+    if (u && u.dia === v.dia && u.hora === hm) { u.h = Math.max(u.h, v.h); u.l = Math.min(u.l, v.l); u.spx = v.c; }
+    else out.push({ dia: v.dia, hora: hm, o: v.o, h: v.h, l: v.l, spx: v.c });
+  }
+  return out.slice(-COLA_VELAS).map((x) => ({ ...x, time: ts(x.dia, x.hora) }));
+}
 let lineasNivel = [], ayudaNiveles = [], etiquetas = [];   // etiquetas: {p, txt, color} de cada nivel, agrupadas por strike en el lienzo   // ayudaNiveles: [precio, título] de cada línea horizontal, para la ayuda memoria
 function redibujar() {
   if (!fecha) return;
@@ -778,9 +792,10 @@ function redibujar() {
     sVwapH.setData(est.vol.on && est.vol.vwap && !esLargo() ? vm.map((x) => { const val = vw.get(x.k + '|' + Math.round(x.ses / 3600000)); return val != null ? { time: x.time, value: Math.round(val * 100) / 100 } : null; }).filter(Boolean) : []);
   } else {
     sVwapH.setData([]); sVolH.setData([]);
-    sBase.setData(conVacios(baseSpx, horas));
-    sVelas.setData(conVacios(velasP.map((x) => ({ time: t(x), open: x.o, high: x.h, low: x.l, close: x.spx })), horas));
-    sLinea.setData(conVacios(velasP.map((x) => ({ time: t(x), value: x.spx })), horas));
+    const cola = colaPrevia();
+    sBase.setData([...cola.map((x) => ({ time: x.time, value: x.spx })), ...conVacios(baseSpx, horas)]);
+    sVelas.setData([...cola.map((x) => ({ time: x.time, open: x.o, high: x.h, low: x.l, close: x.spx })), ...conVacios(velasP.map((x) => ({ time: t(x), open: x.o, high: x.h, low: x.l, close: x.spx })), horas)]);
+    sLinea.setData([...cola.map((x) => ({ time: x.time, value: x.spx })), ...conVacios(velasP.map((x) => ({ time: t(x), value: x.spx })), horas)]);
   }
   pintarMedias();
   pintarDer();
@@ -1200,7 +1215,7 @@ function pintarMedias() {
   const p0 = velasPrevias.length ? velasPrevias[0].dia : fecha;
   const largas = tf >= 15 && tf % 15 === 0 ? velasLargas.filter((v) => v.dia < p0) : [];
   const todas = [...largas, ...velasPrevias, ...velasDia.map((v) => ({ ...v, dia: fecha }))];
-  const cierres = [];
+  const cierres = [], colaT = new Set(colaPrevia().map((x) => x.time));
   for (const v of todas) {
     if (String(v.hora).slice(0, 5) >= '16:15') continue;   // TVC:SPX llega hasta ~16:08: la vela suelta de las 16:15 abría una vela extra de 15m/2m
     const m = +v.hora.slice(0, 2) * 60 + +v.hora.slice(3, 5), k = 570 + Math.floor((m - 570) / tf) * tf, clave = v.dia + ' ' + hmDe(k);
@@ -1215,7 +1230,7 @@ function pintarMedias() {
       let v;
       if (x.tipo === 'SMA') { ventana.push(c.c); suma += c.c; if (ventana.length > x.p) suma -= ventana.shift(); v = ventana.length === x.p ? suma / x.p : null; }
       else { ema = ema == null ? c.c : a * c.c + (1 - a) * ema; v = ema; }   // ta.ema de Pine: arranca en el primer valor
-      if (c.dia === fecha && v != null) out.push({ time: ts(fecha, c.hora), value: Math.round(v * 100) / 100 });
+      if (v != null && (c.dia === fecha || colaT.has(ts(c.dia, c.hora)))) out.push({ time: ts(c.dia, c.hora), value: Math.round(v * 100) / 100 });
     }
     s.setData(out); s.applyOptions({ visible: true, color: x.color, lineWidth: x.w, title: '' });
     mediasHoy[i] = out;
