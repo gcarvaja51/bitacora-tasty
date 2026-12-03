@@ -65,7 +65,30 @@ const CONFIG = {
   // manuales) nacen con 6 MES (se puede cambiar en cada una) y take profit a +10 pts; stop 20 igual. La meta se congela en cada
   // decisión (d.metaPts), así las anteriores siguen con su regla (sin meta, mitad a +20 y runner). La línea de TP se puede arrastrar.
   cuentaC: { contratos: 6, metaPts: 10 },
+  // 3-dic, 9:26 am (Guillermo: "si hay una posición abierta antes de la apertura de NY, Asia o Londres, debemos cerrar la posición
+  // unos 5 minutos antes de esa apertura, para evitarnos ese impacto de volatilidad" · "empecemos desde ya"): las tres cuentas
+  // cierran todo a apertura − 5 min (al precio de apertura de esa vela de 1 min) y no abren nada nuevo hasta la apertura. Aperturas
+  // en su propia zona (el horario de verano se ajusta solo): Tokio 9:00 (7 pm de NY en invierno, la víspera), Londres 8:00 (3 am)
+  // y NY 9:30. Rige desde la apertura de NY del 3-dic (minuto de sesión 925 = 9:25 am).
+  aperturas: { antesMin: 5, desdeDia: '2026-12-03', desdeMs: 925,
+    bolsas: [['Asia', 'Asia/Tokyo', '09:00', -1], ['Londres', 'Europe/London', '08:00', 0], ['NY', 'America/New_York', '09:30', 0]] },
 };
+// minuto de NY (0–1439) en que abre una bolsa (hora local hhmm en su zona) el día de calendario fechaISO
+function minNYDe(zona, hhmm, fechaISO) {
+  const [y, mo, d] = fechaISO.split('-').map(Number);
+  const reloj = (tz, ms) => { const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)); const g = (k) => +p.find((x) => x.type === k).value; return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')); };
+  let t = Date.UTC(y, mo - 1, d, +hhmm.slice(0, 2), +hhmm.slice(3, 5));
+  t -= reloj(zona, t) - t;
+  const ny = new Date(reloj('America/New_York', t));
+  return ny.getUTCHours() * 60 + ny.getUTCMinutes();
+}
+// ventanas [apertura − 5, apertura) en minutos de sesión del día de MFFU `fecha` (Asia abre la víspera a la noche)
+function ventanasApertura(fecha) {
+  const A = CONFIG.aperturas; if (fecha < A.desdeDia) return [];
+  const dia = (k) => new Date(Date.parse(fecha + 'T12:00:00Z') + k * 86400000).toISOString().slice(0, 10);
+  return A.bolsas.map(([nombre, zona, h, k]) => { const ab = msDeReal(minNYDe(zona, h, dia(k))); return [ab - A.antesMin, ab, nombre]; })
+    .filter(([a]) => fecha > A.desdeDia || a >= A.desdeMs);
+}
 const rigeReglaAB = (fecha, ms) => fecha > CONFIG.reglaAB.desdeDia || (fecha === CONFIG.reglaAB.desdeDia && ms >= CONFIG.reglaAB.desdeMs);
 const metaDe = (fecha) => CONFIG.metaPorDia[fecha] ?? CONFIG.metaPts;   // null = sin meta (runner)
 const CUENTAS = [
@@ -159,6 +182,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const enFondeada = estado.fase === 'FONDEADA';
   const noticias = enFondeada ? (C.noticiasT1[fecha] || []).map((h) => [msDeReal(mm(h)) - 2, msDeReal(mm(h)) + 2]) : [];
   const enNoticia = (m) => noticias.find(([a, b]) => m >= a && m <= b);
+  const aperturas = ventanasApertura(fecha);
+  const enApertura = (m) => aperturas.find(([a, b]) => m >= a && m < b);
   const multiples = !!(cuenta.multiples ?? CUENTAS.find((c) => c.id === cuenta.id)?.multiples);
   let pos = [], saldo = estado.saldo;
   const enEval = estado.fase === 'EVALUACION';
@@ -201,6 +226,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       const vivas2 = pos.filter((p) => v.m >= p.desde); vivas.length = 0; vivas.push(...vivas2);
       if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre ' + hmS(flat)); continue; }
       if (enNoticia(v.m)) { for (const p of vivas) cerrar(p, v.o, v.m, 'noticia T1'); continue; }   // plano a T−2 min
+      { const ap = enApertura(v.m); if (ap) { for (const p of vivas) cerrar(p, v.o, v.m, 'antes de la apertura de ' + ap[2]); continue; } }   // 3-dic: plano 5 min antes de Asia, Londres y NY
       // 1-dic (Guillermo: "dame la opción de mover la línea de stop loss y take profit"): ajustes manuales de la cuenta C, desde el
       // minuto siguiente al cambio. Un stop movido a mano fija la nueva distancia del stop móvil; un TP cierra todo lo que quede.
       for (const p of vivas) for (const aj of p.ajustes || []) {
@@ -255,6 +281,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
+    { const ap = enApertura(s.fin); if (ap) { res.saltadas.push({ ...key, motivo: `5 min antes de la apertura de ${ap[2]}` }); continue; } }
     if (pos.length && !multiples) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
     if (pos.length && pos[0].lado !== s.lado) { res.saltadas.push({ ...key, motivo: 'contraria a la abierta (MFFU no permite cobertura)' }); continue; }
     const enUso = pos.reduce((a, p) => a + p.contratos, 0);
@@ -504,6 +531,7 @@ class FondeoDemo {
     const pasaron = msDeReal(at) - msDeReal(+fin);
     if (decision === 'aprobar' && pasaron > VENCE_MIN) return { ok: false, error: `pasaron ${pasaron} min desde la señal (vence a los ${VENCE_MIN})` };
     if (decision === 'aprobar' && msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
+    { const ap = ventanasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (decision === 'aprobar' && ap) return { ok: false, error: `no se abre en los 5 min antes de la apertura de ${ap[2]}` }; }
     const ctr = Math.round(+contratos);
     if (contratos != null && contratos !== '' && !(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
     const d = { fecha, tt: +tt, lado, fin: +fin, decision, contratos: ctr >= 1 ? ctr : CONFIG.cuentaC.contratos, ...(decision === 'aprobar' ? { metaPts: CONFIG.cuentaC.metaPts } : {}), nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
@@ -534,6 +562,7 @@ class FondeoDemo {
     if (!['C', 'V'].includes(lado)) return { ok: false, error: 'lado inválido' };
     if (msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
     if (!this.cal.esDiaDeMercado(new Date(hoy + 'T17:00:00Z'))) return { ok: false, error: 'no hay sesión hoy' };
+    { const ap = ventanasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (ap) return { ok: false, error: `no se abre en los 5 min antes de la apertura de ${ap[2]}` }; }
     const ctr = Math.round(+contratos);
     if (!(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
     const { precio, fuente } = this.ultimoPrecio(hoy);
@@ -600,4 +629,4 @@ class FondeoDemo {
   }
 }
 
-module.exports = { FondeoDemo, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };
+module.exports = { FondeoDemo, ventanasApertura, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };
