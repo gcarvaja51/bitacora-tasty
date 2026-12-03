@@ -50,7 +50,10 @@ const CONFIG = {
   // cuenta A y B, la C yo defino la cantidad de contratos"): A y B entran con 6 MES y take profit a +10 pts (6 × 10 × $5 = $300
   // brutos); el stop sigue en 20 pts que siguen al mejor precio. Rige desde el minuto de sesión 700 (5:40 am ET) del 3-dic: lo que
   // A y B ya habían abierto esa madrugada sigue con la regla anterior (2 MES, sin meta, mitad a +20 y runner). C no cambia.
-  reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10 },
+  // 3-dic, 6:10 am (Guillermo: "en entradas de 5 minutos pongamos un profit de 150 dólares y en entradas de 15 minutos un profit de
+  // 300 dólares en A y en B"): con 6 MES ($30 por punto) son +5 pts en las de 5m y +10 pts en las de 15m. Ninguna entrada de A ni
+  // de B había nacido todavía con la regla de las 5:40, así que se cambia sin corte nuevo.
+  reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 5, 15: 10 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
   // manuales) nacen con 6 MES (se puede cambiar en cada una) y take profit a +10 pts; stop 20 igual. La meta se congela en cada
   // decisión (d.metaPts), así las anteriores siguen con su regla (sin meta, mitad a +20 y runner). La línea de TP se puede arrastrar.
@@ -254,7 +257,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.pausa || (C.limiteDiario && res.pnl <= -C.limiteDiario)) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
-    const mt = reglaAB ? C.reglaAB.metaPts : s.metaPts != null ? s.metaPts : metaDe(fecha);   // C: meta congelada en la decisión
+    const tts = s.tt ?? tt;
+    const mt = reglaAB ? (C.reglaAB.metaPorTT[tts] ?? C.reglaAB.metaPts) : s.metaPts != null ? s.metaPts : metaDe(fecha);   // C: meta congelada en la decisión
     pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}) });
   }
   avanzar(24 * 60);
