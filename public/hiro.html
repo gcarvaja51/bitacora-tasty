@@ -2002,7 +2002,7 @@ function pintarCuentaC(c) {
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
     html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt || 'manual'}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
-      + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="beC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" data-p="${a.entrada}" title="Llevar el stop al precio de entrada">stop a empate</button><button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
+      + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
     // 1-dic (Guillermo): stop, take profit y mitad se ARRASTRAN con el mouse (↕); sin take profit, una línea tenue a 40 pts para ponerlo
     const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt || 'M'} entrada`, 0, 1, null],
       [a.stop - baseMes, '#f23645', `↕ C${a.tt || 'M'} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}`, 2, 2, 'stop'],
@@ -2066,8 +2066,6 @@ $('panelC').addEventListener('click', async (ev) => {
     $('mMsg').innerHTML = r.ok ? ` <b style="color:#22c55e">✓ ${r.decision.lado === 'C' ? 'compra' : 'venta'} de ${r.decision.contratos} MES en ${r.decision.precio}</b>` : ` <b style="color:#ef4444">${r.error || 'no se pudo'}</b>`;
     setTimeout(cargarDecisiones, 800); return;
   }
-  const be = ev.target.closest('.beC');
-  if (be) { be.disabled = true; be.textContent = '…'; const r = await ajustarC({ a: { tt: be.dataset.tt, lado: be.dataset.l }, fin: be.dataset.fin }, { stop: +be.dataset.p }); be.textContent = r.ok ? '✓ stop en la entrada' : 'stop a empate'; be.disabled = false; return; }
   const b = ev.target.closest('.xC'); if (!b) return;
   b.disabled = true; b.textContent = '…';
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
