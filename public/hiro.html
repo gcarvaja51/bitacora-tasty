@@ -2055,15 +2055,19 @@ let decisionesHoy = new Map(), venceMin = 10;
 const claveDec = (tt, lado, fin) => `${tt}|${lado}|${fin}`;
 const nyAhora = () => new Date().toLocaleString('en-CA', { timeZone: 'America/New_York', hour12: false });
 const esHoyVivo = () => corte == null && (fecha === nyAhora().slice(0, 10) || (esMes() && mesData.sesionEnCurso && fechaSesion() === mesData.sesionEnCurso.dia && (!new URLSearchParams(location.search).get('fecha'))));
+// 3-dic: el día de la cuenta que corresponde a la sesión del gráfico. `hoy` queda en null cuando el día se asienta (4:10 pm)
+// y entonces las ejecuciones de la tarde desaparecían; los días cerrados (y las fechas pasadas) salen de `dias`
+const diaCuenta = (c) => { if (!c) return null; const f = fechaSesion(); if (c.hoy && (!c.hoy.fecha || c.hoy.fecha === f)) return c.hoy; return (c.dias || []).find((d) => d.fecha === f) || null; };
 async function cargarDecisiones() {
-  if (!esHoyVivo()) return;
+  const vivo = esHoyVivo();
+  if (!vivo && !esMes()) return;
   const j = await fetch('/api/fondeo-demo').then((r) => r.json()).catch(() => null);
   if (!j || !j.ok) return;
   venceMin = (j.config && j.config.venceMin) || 10;
-  decisionesHoy = new Map((j.decisiones || []).filter((d) => d.fecha === fechaSesion()).map((d) => [claveDec(d.tt, d.lado, d.fin), d]));
+  decisionesHoy = vivo ? new Map((j.decisiones || []).filter((d) => d.fecha === fechaSesion()).map((d) => [claveDec(d.tt, d.lado, d.fin), d])) : new Map();
   baseMes = j.base || 0;   // 1-dic: la cuenta C opera al precio del MES; en este gráfico (SPX) se dibuja restando la base
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
-  ejecucionesAB = ['A', 'B'].flatMap((id) => { const h = ((j.cuentas || []).find((c) => c.id === id) || {}).hoy || {}; return [...(h.trades || []).map((t) => ({ ...t, cuenta: id })), ...(h.abiertas || []).map((t) => ({ ...t, cuenta: id, abierta: true }))]; });
+  ejecucionesAB = ['A', 'B'].flatMap((id) => { const h = diaCuenta((j.cuentas || []).find((c) => c.id === id)) || {}; return [...(h.trades || []).map((t) => ({ ...t, cuenta: id })), ...(h.abiertas || []).map((t) => ({ ...t, cuenta: id, abierta: true }))]; });
   pedirLienzo();
 }
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
@@ -2071,7 +2075,7 @@ let lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC =
 function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;
   // 1-dic (Guillermo: "que haya una marca fucsia en la vela en que entro para saber cuál es"): entradas de C de la sesión
-  { const vistas = new Map(); for (const t of [...((c && c.hoy && c.hoy.trades) || []), ...((c && c.hoy && c.hoy.abiertas) || [])]) { const k = t.hora + t.lado + t.entrada; if (!vistas.has(k)) vistas.set(k, { hora: t.hora, lado: t.lado, entrada: t.entrada, tt: t.tt, contratos: t.contratos }); } entradasC = [...vistas.values()]; }
+  { const vistas = new Map(); const dC = diaCuenta(c) || {}; for (const t of [...(dC.trades || []), ...(dC.abiertas || [])]) { const k = t.hora + t.lado + t.entrada; if (!vistas.has(k)) vistas.set(k, { hora: t.hora, lado: t.lado, entrada: t.entrada, tt: t.tt, contratos: t.contratos }); } entradasC = [...vistas.values()]; }
   if (arrastreC) return;   // no se redibuja mientras se arrastra una línea
   for (const [sr, l] of lineasC) { try { sr.removePriceLine(l); } catch {} }
   lineasC = []; arrastrablesC = [];

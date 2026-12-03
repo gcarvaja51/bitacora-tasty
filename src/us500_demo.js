@@ -23,7 +23,7 @@ const path = require('path');
 const { senalAlejandro, esMaduraTT } = require('../public/senal_alejandro.js');
 
 const CONFIG = {
-  capital: 10000, inicio: '2026-12-03', usdPunto: 5, comision: 1.9, contratos: 6, stopPts: 20, trailingPts: 20,
+  capital: 10000, inicio: '2026-12-04', usdPunto: 5, comision: 1.9, contratos: 6, stopPts: 20, trailingPts: 20,
   mitadPorTT: { 5: 5, 15: 8 }, metaPorTT: { 5: 10, 15: 12 }, plano: '15:55', cierreAntesMin: 5,
 };
 const SUBCUENTAS = [{ id: '15m', TT: 15 }, { id: '5m', TT: 5 }];
@@ -103,7 +103,8 @@ class Us500Demo {
     this.estado = this.leer(); this.vivo = null; this._ocupado = false;
   }
   leer() {
-    try { const e = JSON.parse(fs.readFileSync(this.file, 'utf8')); e.dias = e.dias || []; return e; } catch { /* primera vez */ }
+    // si CONFIG.inicio cambia, el libro arranca de cero (4-dic-2026: Guillermo reinició los $10.000 tras el −$550 del 3-dic)
+    try { const e = JSON.parse(fs.readFileSync(this.file, 'utf8')); e.dias = e.dias || []; if (e.inicio === CONFIG.inicio) return e; } catch { /* primera vez */ }
     return { creado: new Date().toISOString(), inicio: CONFIG.inicio, dias: [] };
   }
   guardar() { try { fs.writeFileSync(this.file, JSON.stringify(this.estado)); } catch (e) { this.log('[us500] no se pudo guardar: ' + e.message); } }
@@ -134,7 +135,7 @@ class Us500Demo {
       }
       if (cambio) this.guardar();
       this.vivo = null;
-      if (this.cal.esDiaDeMercado(new Date(hoy + 'T17:00:00Z')) && !this.estado.dias.some((d) => d.fecha === hoy) && ahora >= 570) {
+      if (this.cal.esDiaDeMercado(new Date(hoy + 'T17:00:00Z')) && hoy >= this.estado.inicio && !this.estado.dias.some((d) => d.fecha === hoy) && ahora >= 570) {
         const velas = await this.velasDe(hoy), previas = velas.length ? await this.previas(hoy) : null;
         if (velas.length && previas) this.vivo = { fecha: hoy, sub: this.simularTodo(hoy, velas, previas, false) };
       }

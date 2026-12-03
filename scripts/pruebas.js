@@ -2611,6 +2611,13 @@ seccion('Libro US500 futuros (src/us500_demo.js, 2026-12-03)');
     { fecha: '2026-12-03', sub: '5m', hora: '11:20', lado: 'C', entrada: 7390, contratos: 6, usd: 30, stop: 7370, mitad: 7395, meta: 7400, senal: '11:18', estado: 'abierta' }] });
   chequear('US500: filas para las hojas (cerrada con neto y comisión; abierta con latente y sin neto)',
     f[0].estado === 'cerrado' && f[0].neto === -473.4 && f[0].comisiones === 11.4 && f[0].cerradaAt === '2026-12-03T16:00:00.000Z' && f[1].estado === 'abierto' && f[1].neto === null && f[1].latente === 30);
+  // 4-dic: reiniciado de cero. Un archivo guardado con otro inicio se descarta
+  const fs2 = require('fs'), os2 = require('os'), path2 = require('path');
+  const dir = fs2.mkdtempSync(path2.join(os2.tmpdir(), 'us500-'));
+  fs2.writeFileSync(path2.join(dir, 'us500_demo.json'), JSON.stringify({ inicio: '2026-12-03', dias: [{ fecha: '2026-12-03', sub: {} }] }));
+  const { Us500Demo } = require('../src/us500_demo');
+  const u = new Us500Demo({ calendario: {}, dataDir: dir, velasDe: async () => [], previas: async () => null, log: () => {} });
+  chequear('US500: arranca de cero el 4-dic con $10.000 (lo guardado con otro inicio se descarta)', CONFIG.inicio === '2026-12-04' && CONFIG.capital === 10000 && u.estado.dias.length === 0 && u.estado.inicio === '2026-12-04');
 }
 
 seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 2026-12-01)');
