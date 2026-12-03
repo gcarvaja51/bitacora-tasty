@@ -1829,7 +1829,7 @@ const AY = {
       + `Estructura 15m: ${d.hl ? (c ? 'Higher-Low' : 'Lower-High') : 'sin ' + (c ? 'Higher-Low' : 'Lower-High')} · <b>${d.ptsE}</b><br>`
       + `EMAs 15m inclinadas y no extendidas (${(d.ext * 100).toFixed(2)} % de la EMA) · <b>${d.ptsA}</b><br>`
       + `<span class="g">Gamma (informativa, no suma): ${d.txtG}${d.txtG.startsWith('sin') ? '' : d.ptsG ? ' · a favor' : ' · en contra'}</span><br>`
-      + `Impulso: <b>${s.n}º</b> (se cuenta un retroceso cada vez que una vela de 15 min toca la EMA 10)${s.maduro ? ' <span class="neg">(maduro: no se persigue)</span>' : ''} · Stop sugerido: ${d.stop ? fP(d.stop.toFixed(2)) + ' (último fractal de 15m)' : '—'}`,
+      + `Impulso: <b>${s.nTT ?? s.n}º</b> (contado en la temporalidad de la señal: un retroceso cada vez que una de sus velas toca su EMA 10; A y B toman hasta el 5.º en 5 min y el 3.º en 15 min) · Stop sugerido: ${d.stop ? fP(d.stop.toFixed(2)) + ' (último fractal de 15m)' : '—'}`,
       s.fuerte ? 'Más de 80/100: señal completa. Objetivo: la siguiente zona de liquidez (Call/Put Wall, POC, máximo o mínimo anterior). Sin pullback no hay entrada.' : '80/100 o menos: señal débil (solo borde). Falta la estructura de 15m o EMAs sanas (inclinadas y no extendidas).');
   }).join(SEP_AY),
   gpCompl: (k, v, at) => caja('Cálculo propio · strike fuera de la pantalla de GexBot', v < 0 ? '#ef4444' : '#22c55e',

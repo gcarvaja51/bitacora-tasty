@@ -120,6 +120,11 @@ function senalAlejandro(velas, opts = {}) {
     // en venta) que llega después de al menos una vela despegada cierra un impulso y abre el siguiente. Antes: fractales de 15m.
     let n = 1, lejos = false;
     for (const y of vI) { const o = orden(y); if (o <= inicioFase - TT) continue; if (o > t) break; if (lado === 'C' ? y.l <= y.e10 : y.h >= y.e10) { if (lejos) { n++; lejos = false; } } else lejos = true; }
+    // 3-dic (Guillermo: "5 impulsos en 5 minutos, contados en temporalidad de 5 minutos, y 3 impulsos en temporalidad de 15 minutos
+    // contados en 15 minutos; en esos impulsos entramos con A y B de manera automática"): nTT = el mismo conteo sobre las velas de la
+    // PROPIA temporalidad de la señal (toques de su EMA10). En 15m da lo mismo que n; en 5m se cuenta en 5m.
+    let nTT = 1; lejos = false;
+    for (const y of v15) { const o = orden(y); if (o <= inicioFase - TT) continue; if (o > t) break; if (lado === 'C' ? y.l <= y.e10 : y.h >= y.e10) { if (lejos) { nTT++; lejos = false; } } else lejos = true; }
     if (x.fin < desde || x.fin > hasta) continue;   // 30 min después de la apertura y nada nuevo después de las 3 pm (29-nov, Guillermo: "ampliemos hasta las 3 pm como la última entrada viable"; antes 2 pm)
     const orden_ = lado === 'C' ? ++nC : ++nV;   // 1 = entrada; 2, 3… = re-entradas (piramidar) en pullbacks nuevos
     // puntaje SOLO de acción de precio (29-nov, Guillermo: "quitemos la gamma de la acción de precio"):
@@ -140,7 +145,7 @@ function senalAlejandro(velas, opts = {}) {
     const ptsA = pend && ext <= 0.015 ? 20 : 0;
     const pts = 60 + ptsE + ptsA;
     const stop = lado === 'C' ? (bajos[1] ? bajos[1].p : null) : (altos[1] ? altos[1].p : null);
-    out.push({ dia: x.dia, hm: hm(x.k), fin: x.fin, lado, gatillo: gat, n, pts, fuerte: pts > 80, maduro: n > MAX_IMP, reentrada: orden_ > 1, orden: orden_,
+    out.push({ dia: x.dia, hm: hm(x.k), fin: x.fin, lado, gatillo: gat, n, nTT, reloj: ini === 0 ? 'mes' : 'spx', pts, fuerte: pts > 80, maduro: n > MAX_IMP, reentrada: orden_ > 1, orden: orden_,
       c: x.c, det: { e10_2: x.e10, e20_2: x.e20, atr, e10_15: m15.e10, e20_15: m15.e20, vela15: hm(m15.k), ptsG, txtG, ptsE, hl: lado === 'C' ? hl : lh, ptsA, ext, pend, stop, retroceso: lado === 'C' ? arm.min : arm.max, hmRetroceso: hm(lado === 'C' ? arm.kMin : arm.kMax), hmDesde: hm(arm.desde), cruzo: arm.cruzo, dist15, a15 } });
   }
   out.estado = estado;
@@ -149,5 +154,13 @@ function senalAlejandro(velas, opts = {}) {
 // ¿señal de tendencia madura? (la regla no la cuenta: se ve en gris, A y B no la toman, C puede aprobarla)
 // 15 min: desde la 4.ª señal de la fase o desde el 4.º impulso. 5 min (2-dic, Guillermo: "en 5 minutos hablemos de 5 entradas en la
 // misma dirección, la sexta la marcamos como madura; en 15 minutos mantenemos 3 impulsos"): desde la 6.ª señal de la fase.
-function esMaduraTT(s, tt) { return tt === 5 ? !!(s.reentrada && s.orden > 5) : !!(s.maduro || (s.reentrada && s.orden > 3)); }
+// 3-dic: desde la sesión de día del 3-dic (señales del SPX desde las 9:30; las de noche desde la noche siguiente) la madurez se mide
+// SOLO por impulsos de la propia temporalidad: 5m madura desde el 6.º impulso de 5m, 15m desde el 4.º impulso de 15m. Lo anterior
+// (por número de señal) queda para las señales previas, para no reescribir lo ya operado.
+const IMP_MAX_TT = { 5: 5, 15: 3 };
+const reglaImpulsosTT = (s) => s.nTT != null && (s.dia > '2026-12-03' || (s.dia === '2026-12-03' && s.reloj === 'spx'));
+function esMaduraTT(s, tt) {
+  if (reglaImpulsosTT(s)) return s.nTT > (IMP_MAX_TT[tt] || 3);
+  return tt === 5 ? !!(s.reentrada && s.orden > 5) : !!(s.maduro || (s.reentrada && s.orden > 3));
+}
 if (typeof module !== 'undefined' && module.exports) module.exports = { senalAlejandro, esMaduraTT };
