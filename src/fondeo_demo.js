@@ -120,7 +120,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
 // calculan sobre el SPX (velasDia), pero la entrada, el stop, la meta y los cierres se miden sobre el MES (opts.mes, velas de 1 min
 // con su minuto de sesión ms), que es lo que se opera en MFFU. Todos los minutos internos son de SESIÓN (0 = 6 pm de la víspera).
 // Sin velas del MES (días viejos, pruebas) se ejecuta sobre el SPX, como antes.
-function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes, mesPrevias }) {
+function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes, mesPrevias, cierresAB }) {
   const C = CONFIG;
   const spx = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
   const velas = (mes && mes.length ? mes.map((v) => ({ ...v, m: v.ms })) : spx.map((v) => ({ ...v, m: v.m + 360 }))).sort((a, b) => a.m - b.m);
@@ -233,7 +233,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       if (v.m === ultMin && !completo) return;
     }
   };
-  for (const s of lista) {
+  for (let s of lista) {   // let: el cierre a mano de A/B le cuelga "manual"
     if (res.quemada) break;
     avanzar(s.fin);
     if (res.quemada) break;
@@ -251,6 +251,9 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
     const mt = reglaAB ? C.reglaAB.metaPts : metaDe(fecha);
+    // 3-dic (Guillermo: "cierra la posición actual"): cierre a mano de una posición de A o B, al precio guardado en el estado
+    const ca = cuenta.modo !== 'validada' && (cierresAB || []).find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
+    if (ca) s = { ...s, manual: { fin: msDeReal(ca.at) + 1, precio: ca.precio } };
     pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}) });
   }
   avanzar(24 * 60);
@@ -424,7 +427,7 @@ class FondeoDemo {
           if (!terminado) break;
           const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
           if (!velas.length || !previas) break;   // sin datos todavía: se reintenta en el próximo tick
-          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones, mes: this.velasMes(f), mesPrevias: this.mesPrevias(f) }));
+          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones, mes: this.velasMes(f), mesPrevias: this.mesPrevias(f), cierresAB: this.estado.cierresAB }));
           cambio = true;
           if (cta.estado === 'QUEMADA') break;
         }
@@ -440,7 +443,7 @@ class FondeoDemo {
         const previas = velas.length ? await this.hiro.velasPrevias(hoy) : [];
         if ((velas.length && previas) || mes.length) for (const cta of this.estado.cuentas) {
           if (cta.estado === 'QUEMADA' || cta.dias.some((d) => d.fecha === hoy)) continue;
-          this.vivo[cta.id] = simularDia(cta, hoy, previas || [], velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones, mes, mesPrevias: this.mesPrevias(hoy) });
+          this.vivo[cta.id] = simularDia(cta, hoy, previas || [], velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones, mes, mesPrevias: this.mesPrevias(hoy), cierresAB: this.estado.cierresAB });
         }
       }
     } catch (e) { this.log('[fondeo-demo] ' + e.message); } finally { this._ocupado = false; }
@@ -478,6 +481,7 @@ class FondeoDemo {
     // minutos en hora real de NY; el día es el de sesión de MFFU (desde las 6 pm, el del día siguiente)
     const hoy = this.sesionAhora().dia, ahora = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de la sesión en curso' };
+    if (decision === 'cerrar' && ['A', 'B'].includes(arguments[0].cuenta)) return this.cerrarAB({ fecha, cuenta: arguments[0].cuenta, at: arguments[0].at });
     if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
     if (decision === 'excluir') return this.excluir({ fecha, tt, lado, fin, nota });
     if (decision === 'manual') return this.entradaManual({ fecha, lado, contratos, nota });
@@ -495,6 +499,32 @@ class FondeoDemo {
     else this.estado.decisiones.push(d);
     this.guardar(); this.tick();
     return { ok: true, decision: d };
+  }
+  // 3-dic (Guillermo: "cierra la posición actual"): cierre a mano de lo que A o B tengan abierto, al cierre de la vela de 1 min del
+  // MES del minuto pedido (at, hora real de NY; por defecto el último precio). Se guarda en estado.cierresAB y la simulación lo
+  // aplica en ese minuto, como el cierre manual de C. Contamina la comparación de A/B contra C: queda marcado 'cierre manual'.
+  cerrarAB({ fecha, cuenta, at }) {
+    const hoy = this.sesionAhora().dia;
+    if (fecha !== hoy) return { ok: false, error: 'solo se cierra lo de la sesión en curso' };
+    const vivo = this.vivo[cuenta], abiertas = (vivo && vivo.abiertas) || [];
+    if (!abiertas.length) return { ok: false, error: `la cuenta ${cuenta} no tiene posición abierta` };
+    let minuto = this.cal.minutosET(), { precio, fuente } = this.ultimoPrecio(hoy);
+    if (at != null && at !== '') {
+      const a = Math.round(+at), v = this.velasMes(hoy).find((x) => x.ms === msDeReal(a));
+      if (!v || msDeReal(a) > msDeReal(minuto)) return { ok: false, error: 'no hay vela del MES en ese minuto' };
+      minuto = a; precio = r2(v.c); fuente = 'MES';
+    }
+    if (precio == null) return { ok: false, error: 'sin precio' };
+    this.estado.cierresAB = this.estado.cierresAB || [];
+    const hechos = [];
+    for (const p of abiertas) {
+      if (msDeReal(minuto) < p.desde) continue;
+      this.estado.cierresAB.push({ cuenta, fecha, desde: p.desde, at: minuto, precio, fuente, cuando: new Date().toISOString() });
+      hechos.push({ entrada: p.entrada, lado: p.lado, contratos: p.contratos, salida: precio });
+    }
+    if (!hechos.length) return { ok: false, error: 'la posición se abrió después de ese minuto' };
+    this.guardar(); this.tick();
+    return { ok: true, cerradas: hechos };
   }
   // 1-dic: cierre a mano de una entrada aprobada de la cuenta C, al precio del minuto actual
   cerrarManual({ fecha, tt, lado, fin }) {
