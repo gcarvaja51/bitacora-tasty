@@ -46,7 +46,13 @@ const CONFIG = {
     B: { TT: 5, atrMin: 6, excluir: [['20:00', '02:00'], ['08:00', '09:30']] } },
   // 30-nov (Guillermo): "gestionémoslas como scalping, profit muy corto y salimos" · "solo por hoy, después ajustamos" → meta 7 pts SOLO ese día
   metaPorDia: { '2026-11-30': 7 },
+  // 3-dic (Guillermo: "hagamos entradas por default de 6 contratos y 10 puntos de tp, mantenemos 20 puntos de stop loss... esto para
+  // cuenta A y B, la C yo defino la cantidad de contratos"): A y B entran con 6 MES y take profit a +10 pts (6 × 10 × $5 = $300
+  // brutos); el stop sigue en 20 pts que siguen al mejor precio. Rige desde el minuto de sesión 700 (5:40 am ET) del 3-dic: lo que
+  // A y B ya habían abierto esa madrugada sigue con la regla anterior (2 MES, sin meta, mitad a +20 y runner). C no cambia.
+  reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10 },
 };
+const rigeReglaAB = (fecha, ms) => fecha > CONFIG.reglaAB.desdeDia || (fecha === CONFIG.reglaAB.desdeDia && ms >= CONFIG.reglaAB.desdeMs);
 const metaDe = (fecha) => CONFIG.metaPorDia[fecha] ?? CONFIG.metaPts;   // null = sin meta (runner)
 const CUENTAS = [
   { id: 'A', nombre: 'Señal principal 15m / 2m', modo: 'principal' },
@@ -238,12 +244,13 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (pos.length && !multiples) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
     if (pos.length && pos[0].lado !== s.lado) { res.saltadas.push({ ...key, motivo: 'contraria a la abierta (MFFU no permite cobertura)' }); continue; }
     const enUso = pos.reduce((a, p) => a + p.contratos, 0);
-    const ctr = s.contratos || C.contratos;
+    const reglaAB = cuenta.modo !== 'validada' && rigeReglaAB(fecha, s.fin);   // 3-dic: A y B → 6 MES y meta +10
+    const ctr = s.contratos || (reglaAB ? C.reglaAB.contratos : C.contratos);
     if (enUso + ctr > C.maxContratos) { res.saltadas.push({ ...key, motivo: `máximo de MFFU (${C.maxContratos} MES)` }); continue; }
     if (res.pausa || (C.limiteDiario && res.pnl <= -C.limiteDiario)) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
-    const mt = metaDe(fecha);
+    const mt = reglaAB ? C.reglaAB.metaPts : metaDe(fecha);
     pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}) });
   }
   avanzar(24 * 60);
