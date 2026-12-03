@@ -175,6 +175,9 @@
   #divisor::before { content:''; width:46px; height:3px; border-radius:2px; background:#444; }
   .sinHiro #secHiro, .sinHiro #divisor { display:none; }
   footer { padding:6px 16px 10px; font-size:11px; color:var(--suave); line-height:1.5; }
+  /* 3-dic (Guillermo: "los comentarios de la parte baja, pongámoslos en una capa ocultable para que no me quiten espacio"): ocultos por defecto */
+  body:not(.verNotas) footer { display:none; }
+  .restablecer.on { color:#ddd; border-color:#777; }
   .punto { display:inline-block; width:8px; height:8px; border-radius:50%; background:#666; margin-right:6px; vertical-align:middle; }
   .punto.vivo { background:var(--verde); box-shadow:0 0 6px var(--verde); }
   @media (max-width:700px) { .tick { margin-left:0; } #zona { min-height:72vh; } }
@@ -232,6 +235,7 @@
   <button class="bRepro" id="bCap" disabled title="Captura original de Discord a la hora que se está viendo (solo días subidos con subir_capturas.py)">📷 Capturas</button>
 <div id="boleta" title="Entrada manual de la cuenta C, al precio del MES de este momento (primer clic: confirmar; segundo clic: ejecutar)"><button class="bV" data-l="V"><span>VENDER</span><b id="bolV">—</b></button><div class="ctr"><i data-d="-1">−</i><input id="bolCtr" type="number" min="1" max="30"><i data-d="1">+</i></div><button class="bC" data-l="C"><span>COMPRAR</span><b id="bolC">—</b></button></div>
   <button class="restablecer" id="bReset" title="Volver al esquema inicial">↺ Esquema inicial</button>
+  <button class="restablecer" id="bNotas" title="Mostrar u ocultar las notas de abajo (estado del colector y cómo leer las capas)">ⓘ Notas</button>
 </div>
 <div id="repro">
   <button id="rInicio" title="Ir a la apertura (9:30)">⏮</button>
@@ -504,6 +508,9 @@ for (const [b, cl] of [['bMovCapas', 'movCapas'], ['bMovInfo', 'movInfo']]) {
   $(b).classList.toggle('on', document.body.classList.contains(cl));
   $(b).onclick = () => { const on = document.body.classList.toggle(cl); localStorage.setItem('hiro_' + cl, on ? '1' : '0'); $(b).classList.toggle('on', on); };
 }
+{ const pintar = (v) => { document.body.classList.toggle('verNotas', v); $('bNotas').classList.toggle('on', v); };
+  pintar(!!leer('hiroNotas', false));
+  $('bNotas').onclick = () => { const v = !document.body.classList.contains('verNotas'); guardar('hiroNotas', v); pintar(v); }; }
 $('bReset').onclick = () => { est = copia(DEFECTO); guardar('hiroCapas', est); armarBarra(); redibujar(); };
 // el eje del precio muestra el precio real del MES en modo MES 24h (las velas van en escala SPX: se le suma la base)
 // 1-dic (Guillermo: "en alguna parte pongamos cuánto le falta a la vela para cerrarse"): contador como el de TradingView, debajo
