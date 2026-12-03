@@ -1780,20 +1780,22 @@ function lienzoEntradasC(ctx, W, H) {
 const COLOR_CTA = { A: '56,189,248', B: '245,158,11' };   // celeste, ámbar (C es fucsia)
 function lienzoEjecucionesAB(ctx, W, H) {
   if (!esMes() || esLargo() || !ejecucionesAB.length) return;
-  const vm = velasMesTf(mesData.velas), porK = new Map(vm.map((x) => [x.k, x])), b = baseVista();
+  // vela por (día de sesión de MFFU, minuto de sesión): el día de sesión = fecha de NY 7 h después de su arranque (6 pm → 1 am)
+  const diaDeSes = (ses) => new Date(tNYh(ses + 7 * 3600000) * 1000).toISOString().slice(0, 10);
+  const vm = velasMesTf(mesData.velas), porK = new Map(vm.map((x) => [diaDeSes(x.ses) + '|' + x.k, x])), b = baseVista();
   const ancho = W - gM.priceScale('right').width(), ult = vm[vm.length - 1];
-  const velaDe = (hm) => { if (!hm) return null; const m = +hm.slice(0, 2) * 60 + +hm.slice(3, 5); return porK.get(Math.floor(msDeRealH(m) / tf) * tf) || null; };
+  const velaDe = (hm, dia) => { if (!hm) return null; const m = +hm.slice(0, 2) * 60 + +hm.slice(3, 5); return porK.get((dia || fechaSesion()) + '|' + Math.floor(msDeRealH(m) / tf) * tf) || null; };
   const X = (v) => (v ? gM.timeScale().timeToCoordinate(v.time) : null), Y = (p) => sBase.priceToCoordinate(+p - b);
   // una entrada puede tener varias salidas (la mitad y el resto): se agrupan por cuenta + hora + lado + precio
   const grupos = new Map();
-  for (const t of ejecucionesAB) { const k = t.cuenta + t.hora + t.lado + t.entrada; if (!grupos.has(k)) grupos.set(k, { ...t, salidas: [] }); const g = grupos.get(k); if (t.abierta) g.abierta = t; else g.salidas.push(t); }
+  for (const t of ejecucionesAB) { const k = t.cuenta + t.dia + t.hora + t.lado + t.entrada; if (!grupos.has(k)) grupos.set(k, { ...t, salidas: [] }); const g = grupos.get(k); if (t.abierta) g.abierta = t; else g.salidas.push(t); }
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 10px Inter, system-ui';
   for (const g of grupos.values()) {
-    const col = COLOR_CTA[g.cuenta], ve = velaDe(g.hora), xe = X(ve), ye = Y(g.entrada), compra = g.lado === 'C';
+    const col = COLOR_CTA[g.cuenta], ve = velaDe(g.hora, g.dia), xe = X(ve), ye = Y(g.entrada), compra = g.lado === 'C';
     if (xe == null || ye == null) continue;
     const fin = g.salidas.length ? g.salidas : [];
     for (const s of fin) {   // raya entrada → salida y ✕ en la salida
-      const xs = X(velaDe(s.horaSalida)), ys = Y(s.salida); if (xs == null || ys == null) continue;
+      const xs = X(velaDe(s.horaSalida, s.dia)), ys = Y(s.salida); if (xs == null || ys == null) continue;
       ctx.strokeStyle = `rgba(${col},.8)`; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(xe, ye); ctx.lineTo(xs, ys); ctx.stroke(); ctx.setLineDash([]);
       ctx.lineWidth = 2; ctx.strokeStyle = s.pts >= 0 ? '#22c55e' : '#ef4444'; ctx.beginPath(); ctx.moveTo(xs - 4, ys - 4); ctx.lineTo(xs + 4, ys + 4); ctx.moveTo(xs + 4, ys - 4); ctx.lineTo(xs - 4, ys + 4); ctx.stroke();
       zona(xs - 6, ys - 6, 12, 12, caja(`Salida · cuenta ${g.cuenta}`, `rgb(${col})`, `${s.horaSalida} en <span class="v">${fP(s.salida)}</span> (MES) · ${s.motivo}${s.parcial ? ' (la mitad)' : ''}<br>${s.pts >= 0 ? '+' : ''}${s.pts} pts · <b class="${s.usd >= 0 ? 'pos' : 'neg'}">${s.usd >= 0 ? '+' : '−'}$${Math.abs(Math.round(s.usd))}</b> con ${s.contratos} MES`));
@@ -2067,7 +2069,13 @@ async function cargarDecisiones() {
   decisionesHoy = vivo ? new Map((j.decisiones || []).filter((d) => d.fecha === fechaSesion()).map((d) => [claveDec(d.tt, d.lado, d.fin), d])) : new Map();
   baseMes = j.base || 0;   // 1-dic: la cuenta C opera al precio del MES; en este gráfico (SPX) se dibuja restando la base
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
-  ejecucionesAB = ['A', 'B'].flatMap((id) => { const h = diaCuenta((j.cuentas || []).find((c) => c.id === id)) || {}; return [...(h.trades || []).map((t) => ({ ...t, cuenta: id })), ...(h.abiertas || []).map((t) => ({ ...t, cuenta: id, abierta: true }))]; });
+  // 3-dic: en MES se dibujan las ejecuciones de TODOS los días que trae la cuenta (el gráfico muestra días previos): a las 6 pm
+  // arranca la sesión siguiente y, leyendo solo la del día, las de la sesión anterior desaparecían de las velas que siguen a la vista
+  ejecucionesAB = ['A', 'B'].flatMap((id) => {
+    const c = (j.cuentas || []).find((x) => x.id === id); if (!c) return [];
+    const dias = [...(c.dias || [])]; if (c.hoy && !dias.some((d) => d.fecha === c.hoy.fecha)) dias.push(c.hoy);
+    return dias.flatMap((h) => [...(h.trades || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha })), ...(h.abiertas || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha, abierta: true }))]);
+  });
   pedirLienzo();
 }
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
