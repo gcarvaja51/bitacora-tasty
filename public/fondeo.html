@@ -69,7 +69,9 @@
 <div class="nota">Comisión estimada por contrato (ida y vuelta) incluida. Si en una misma vela de 1 min se tocan el stop y la meta, cuenta el stop. A y B: una posición a la vez. C: el número de contratos lo eliges al aprobar (1 a 30 MES). Cada día se recalcula desde las velas de 1 min, así que un reinicio del servidor no pierde nada.</div>
 <script>
 const $ = (id) => document.getElementById(id);
-const usd = (x) => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+// 3-dic (Guillermo: "quita el segundo decimal de todos los valores de la hoja... solo un decimal")
+const usd = (x) => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+const p1 = (x) => (x == null || x === '' || !isFinite(+x) ? (x ?? '—') : String(Math.round(+x * 10) / 10));   // precios y puntos con un decimal
 // 1-dic (Guillermo: "marca en alguna parte que es un cierre manual")
 const motivoTxt = (m) => m === 'cierre manual' ? '<b style="color:#f5a623">✋ cierre manual</b>' : m === 'límite diario' ? '<b class="neg">⏸ límite diario</b>' : m;
 const sg = (x) => `<span class="${x > 0 ? 'pos' : x < 0 ? 'neg' : 'dim'}">${x > 0 ? '+' : ''}${usd(x)}</span>`;
@@ -105,10 +107,10 @@ function tarjeta(c, cfg) {
   html += curva(c, cfg);
   if (c.hoy) {
     const h = c.hoy;
-    html += `<div class="hoy"><b>Hoy</b> ${h.tt ? `· tendencia en ${h.tt}m${h.r30 != null ? ` (rango 9:30–10:00 = ${h.r30} pts)` : ''}` : c.modo === 'sombra' ? '· se elige la temporalidad a las 10:00' : ''} · P&amp;L ${sg(h.pnl)}`;
-    for (const a of (h.abiertas || (h.abierta ? [h.abierta] : []))) { html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${a.entrada} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad} · ahora ${a.actual} (${sg(a.usd)})${c.modo === 'validada' && !a.manual ? ` <button class="bCerrar" data-f="${h.fecha}" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}">✕ Cerrar</button>` : a.manual ? ' <span class="dim">(cerrándose…)</span>' : ''}`; }
-    for (const t of h.trades) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.entrada} → ${t.horaSalida} ${t.salida} · ${motivoTxt(t.motivo)} · ${sg(t.usd)}`;
-    for (const t of h.saltadas) html += `<br><span class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.precio} no se tomó: ${t.motivo}</span>`;
+    html += `<div class="hoy"><b>Hoy</b> ${h.tt ? `· tendencia en ${h.tt}m${h.r30 != null ? ` (rango 9:30–10:00 = ${p1(h.r30)} pts)` : ''}` : c.modo === 'sombra' ? '· se elige la temporalidad a las 10:00' : ''} · P&amp;L ${sg(h.pnl)}`;
+    for (const a of (h.abiertas || (h.abierta ? [h.abierta] : []))) { html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${p1(a.entrada)} · stop ${p1(a.stop)}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + p1(a.meta) : a.parcialHecho ? 'runner' : 'mitad en ' + p1(a.mitad)} · ahora ${p1(a.actual)} (${sg(a.usd)})${c.modo === 'validada' && !a.manual ? ` <button class="bCerrar" data-f="${h.fecha}" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}">✕ Cerrar</button>` : a.manual ? ' <span class="dim">(cerrándose…)</span>' : ''}`; }
+    for (const t of h.trades) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.entrada)} → ${t.horaSalida} ${p1(t.salida)} · ${motivoTxt(t.motivo)} · ${sg(t.usd)}`;
+    for (const t of h.saltadas) html += `<br><span class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</span>`;
     if (!(h.abiertas || []).length && !h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
     html += '</div>';
   }
@@ -118,8 +120,8 @@ function tarjeta(c, cfg) {
     const k = c.id + d.fecha;
     html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${d.tt ? d.tt + 'm' : '—'}</td><td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
     if (abiertos[k]) {
-      for (const t of d.trades) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''} ${t.contratos} MES en ${t.entrada} → ${t.horaSalida} en ${t.salida} · ${motivoTxt(t.motivo)} · ${t.pts > 0 ? '+' : ''}${t.pts} pts · ${sg(t.usd)}</td></tr>`;
-      for (const t of d.saltadas) html += `<tr class="det"><td colspan="5" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.precio} no se tomó: ${t.motivo}</td></tr>`;
+      for (const t of d.trades) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''} ${t.contratos} MES en ${p1(t.entrada)} → ${t.horaSalida} en ${p1(t.salida)} · ${motivoTxt(t.motivo)} · ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}</td></tr>`;
+      for (const t of d.saltadas) html += `<tr class="det"><td colspan="5" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</td></tr>`;
       if (!d.trades.length && !d.saltadas.length) html += `<tr class="det"><td colspan="5" class="dim">Sin señales ese día.</td></tr>`;
     }
   }
@@ -142,7 +144,7 @@ function tablaDecisiones(ds, cfg) {
     const b = d.bot, r = res(d);
     html += `<tr><td>${d.fecha.slice(5)} ${hm(d.fin)}</td><td>${d.tt}m</td><td>${d.lado === 'C' ? '<span class="pos">▲ compra</span>' : '<span class="neg">▼ venta</span>'}</td>`
       + `<td>${d.decision === 'aprobar' ? '<span class="pos">✓ aprobada</span>' : '<span class="neg">✕ rechazada</span>'} ${hm(d.at)}</td>`
-      + `<td>${d.decision === 'aprobar' && d.precio ? d.precio.toFixed(2) : '<span class="dim">—</span>'}</td>`
+      + `<td>${d.decision === 'aprobar' && d.precio ? d.precio.toFixed(1) : '<span class="dim">—</span>'}</td>`
       + `<td>${b ? (r == null ? `<span class="dim">${b.motivo}</span>` : `${b.motivo} ${sg(usdP(r))}`) : '<span class="dim">—</span>'}</td>`
       + `<td class="dim">${(d.nota || '').replace(/</g, '&lt;')}</td></tr>`;
   }
@@ -186,11 +188,11 @@ function pintarTablero(cfg) {
   const ops = Object.fromEntries(Object.keys(cta).map((id) => [id, operaciones(cta[id])]));
   const m = (id, f = () => true) => metricas((ops[id] || []).filter(f));
   const mc = m('C'), ma = m('A'), mb = m('B'), dist = distMinima(cta.C, cfg);
-  const pf = (x) => (x == null ? '—' : x === Infinity ? '∞' : x.toFixed(2).replace('.', ','));
+  const pf = (x) => (x == null ? '—' : x === Infinity ? '∞' : x.toFixed(1).replace('.', ','));
   const crit = [
     ['Muestra', `${mc.n} de ${CRIT.n} operaciones`, mc.n >= CRIT.n ? 'v' : mc.n >= CRIT.n / 2 ? 'a' : 'r', 'Sin muestra no hay conclusión: tu norma de ~30'],
     ['Rentabilidad', `neto ${usd(mc.neto)} (comisiones incluidas)`, mc.n === 0 ? 'g' : mc.neto > 0 ? 'v' : 'r', 'Lo básico: que deje plata'],
-    ['Calidad', `cada $1 perdido devuelve $${pf(mc.pf)}`, mc.pf == null ? 'g' : mc.pf >= CRIT.pf ? 'v' : mc.pf >= 1 ? 'a' : 'r', `Meta: $${CRIT.pf.toFixed(2).replace('.', ',')} o más. Con menos, unas malas rachas lo borran`],
+    ['Calidad', `cada $1 perdido devuelve $${pf(mc.pf)}`, mc.pf == null ? 'g' : mc.pf >= CRIT.pf ? 'v' : mc.pf >= 1 ? 'a' : 'r', `Meta: $${CRIT.pf.toFixed(1).replace('.', ',')} o más. Con menos, unas malas rachas lo borran`],
     ['Riesgo', `lo más cerca que estuvo del piso: ${usd(dist)}`, dist >= CRIT.distMin ? 'v' : dist >= CRIT.distMin / 2 ? 'a' : 'r', 'Nunca a menos de $1.000 de los $2.000 que quema MFFU'],
     ['Tu criterio aporta', `C ${usd(mc.neto)} · A ${usd(ma.neto)} · B ${usd(mb.neto)}`, mc.n === 0 ? 'g' : mc.neto > Math.max(ma.neto, mb.neto) ? 'v' : mc.neto > Math.min(ma.neto, mb.neto) ? 'a' : 'r', 'Si C no le gana a A y B, conviene dejar que entre el sistema solo'],
   ];
@@ -218,7 +220,7 @@ function pintar() {
   $('decisiones').innerHTML = modo === 'vivo' ? tablaDecisiones(datos.decisiones || [], cfg) : '';
   $('reglas').innerHTML = [
     `Cuenta de ${usd(cfg.saldoInicial)} · meta <b>+${usd(cfg.meta)}</b> · drawdown máximo <b>${usd(cfg.drawdown)}</b> EOD: el piso sube solo con el saldo de cierre y se rompe en cualquier momento del día contando lo no realizado y la comisión de salida (lectura estricta: MFFU no publica si mira lo no realizado)`,
-    `Consistencia ${Math.round(cfg.consistencia * 100)} %: el mejor día no puede pasar del ${Math.round(cfg.consistencia * 100)} % de la ganancia · mínimo ${cfg.diasMin} días operados · si un día pasa del 30 %, la meta sube (ganancia ≥ mejor día ÷ 0,30) · al menos 1 trade cada ${cfg.inactividadDias} días o la cuenta se pierde`,
+    `Consistencia ${Math.round(cfg.consistencia * 100)} %: el mejor día no puede pasar del ${Math.round(cfg.consistencia * 100)} % de la ganancia · mínimo ${cfg.diasMin} días operados · si un día pasa del 30 %, la meta sube (ganancia ≥ mejor día ÷ 0,3) · al menos 1 trade cada ${cfg.inactividadDias} días o la cuenta se pierde`,
     cfg.reglaAB ? `Desde el 3-dic (5:40 am): <b>${cfg.reglaAB.contratos} MES</b> por entrada en A y B · <b>take profit</b> ${cfg.reglaAB.mitadPorTT ? `entradas de 5m: la mitad se cierra a <b>+${cfg.reglaAB.mitadPorTT[5]} pts</b> y el resto a <b>+${cfg.reglaAB.metaPorTT[5]}</b> · entradas de 15m: la mitad a <b>+${cfg.reglaAB.mitadPorTT[15]}</b> y el resto a <b>+${cfg.reglaAB.metaPorTT[15]}</b> (la mitad redondea hacia arriba: 3 de 6)` : `<b>+${cfg.reglaAB.metaPts} pts</b> (${usd(cfg.reglaAB.contratos * cfg.reglaAB.metaPts * cfg.usdPunto)} brutos)`} · stop de ${cfg.stopPts} pts que sube con el precio (siempre ${cfg.trailingPts} pts detrás del mejor precio) · C (entradas nuevas desde el 3-dic): arranca en ${cfg.cuentaC ? cfg.cuentaC.contratos : 6} MES, que puedes cambiar en cada entrada, con take profit a +${cfg.cuentaC ? cfg.cuentaC.metaPts : 10} pts y el mismo stop` : '',
     `Antes del 3-dic: ${cfg.contratos} MES por entrada en A y B (${usd(cfg.usdPunto)} por punto y contrato) · <b>sin meta fija</b>: stop inicial ${cfg.stopPts} pts que sube con el precio (siempre ${cfg.trailingPts} pts detrás del mejor precio) · a +${cfg.parcialPts} pts (${usd(cfg.parcialPts * cfg.usdPunto)} por contrato) se cierra la mitad y el resto sigue de <b>runner</b> con el stop ya en la entrada · antes del 2-dic: meta fija de 11 pts (el 30-nov, 7) · comisión ${usd(cfg.comision)} por contrato ida y vuelta (tarifa publicada por MFFU)`,
     `Límite diario de pérdida ${usd(cfg.limiteDiario)} (add-on DLL): al tocarlo, contando lo no realizado, se cierra todo y no se abre nada más ese día (pausa, no quema la cuenta) · en evaluación, tope diario de ganancia +${usd(cfg.topeDiario)} para cuidar la consistencia`,
@@ -243,7 +245,7 @@ document.addEventListener('click', async (ev) => {
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fecha: b.dataset.f, tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) })
     .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
-  b.textContent = r.ok ? `cerrada en ${r.decision.cierre.precio}` : `no se pudo: ${r.error}`;
+  b.textContent = r.ok ? `cerrada en ${p1(r.decision.cierre.precio)}` : `no se pudo: ${r.error}`;
   setTimeout(cargar, 3000);
 });
 cargar(); setInterval(() => { if (modo === 'vivo') cargar(); }, 30000);
