@@ -1,6 +1,7 @@
 // Señal 15m / 2m (Alejandro): función ÚNICA compartida por la hoja Discord data (navegador) y el servidor (prueba de fondeo demo).
 // 29-nov: se sacó de hiro.html para que el servidor ejecute exactamente la misma fórmula. Cualquier cambio de la señal va AQUÍ.
 const MARGEN20_ATR = 0.3, MARGEN20_DESDE = '2026-12-04';   // margen del toque de la EMA20 de 2m (ver Paso 3)
+const CRUCE2M_DESDE = '2026-12-07';   // desde este día el gatillo exige las EMAs de 2m cruzadas a favor (ver Paso 4)
 function senalAlejandro(velas, opts = {}) {
   const { gammaEn = () => null, desde = 600, hasta = 900, cerrada = null, MAX_IMP = 3, TOQUE15 = 3, TOL15 = 0.25, EXT15 = 1, filtro15 = true, ANULA = 2, ini = 570, fin: finSes = 960 } = opts;
   // 1-dic: ini / fin = sesión en minutos del reloj de las velas (por defecto 9:30–16:00 del SPX). El MES de noche usa un reloj de
@@ -91,8 +92,13 @@ function senalAlejandro(velas, opts = {}) {
     let lado = null, gat = null;
     // 2-dic (Guillermo, venta 5m de las 10:38: "el precio no ha superado las dos EMAs"): el retroceso tiene que TOCAR la EMA20 de 2m
     // (compra: mínimo ≤ EMA20; venta: máximo ≥ EMA20). Antes bastaba acercarse a la EMA10 y un rebote corto contaba como pullback.
-    if (fase === 2 && armC && armC.t20 && armC.desde < x.k && x.c > x.e10 && ((x.c > x.o && x.c > p.c) || (x.l <= x.e10 && x.c > Math.max(x.e10, x.e20))) && x.c - x.e10 <= 1 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
-    if (fase === 4 && armV && armV.t20 && armV.desde < x.k && x.c < x.e10 && ((x.c < x.o && x.c < p.c) || (x.h >= x.e10 && x.c < Math.min(x.e10, x.e20))) && x.e10 - x.c <= 1 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
+    // 4-dic (Guillermo: "hay que exigir que las EMAs se crucen"; viernes, norma 2): desde el día 2026-12-07 (en el MES, la sesión que
+    // arranca a las 6 pm del domingo 6-dic) el gatillo exige además la EMA10 de 2m del lado de la señal (compra: EMA10 > EMA20; venta:
+    // EMA10 < EMA20) en la vela del gatillo; si no, el pullback sigue armado y se espera el cruce. Los días anteriores no cambian.
+    // Estudio previo (scripts/estudio_cruce_2m.js, 20-nov a 4-dic): las señales sin cruce dieron mejor resultado; decisión de Guillermo.
+    const cruce = x.dia >= CRUCE2M_DESDE;
+    if (fase === 2 && armC && armC.t20 && armC.desde < x.k && (!cruce || x.e10 > x.e20) && x.c > x.e10 && ((x.c > x.o && x.c > p.c) || (x.l <= x.e10 && x.c > Math.max(x.e10, x.e20))) && x.c - x.e10 <= 1 * atr) { lado = 'C'; gat = p.c < p.e10 ? 'cruce' : 'rechazo'; }
+    if (fase === 4 && armV && armV.t20 && armV.desde < x.k && (!cruce || x.e10 < x.e20) && x.c < x.e10 && ((x.c < x.o && x.c < p.c) || (x.h >= x.e10 && x.c < Math.min(x.e10, x.e20))) && x.e10 - x.c <= 1 * atr) { lado = 'V'; gat = p.c > p.e10 ? 'cruce' : 'rechazo'; }
     if (!lado) continue;
     // 29-nov (Guillermo: "en 15 minutos la salida debe ser también saliendo de la EMA para así evitar que se devuelva"):
     // 15m también tiene que venir de su EMA10: alguna de las últimas TOQUE15 velas cerradas de 15m, o la que se está formando,

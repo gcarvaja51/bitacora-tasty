@@ -969,7 +969,14 @@ hecho una mariposa neutral esos mismos días.
 
 ## Anotaciones diarias — sin propuesta todavía (lun–jue se anota)
 
-### 2026-12-04 · ¿exigir el cruce de EMAs de 2 min en el gatillo? — NO, los datos dicen lo contrario
+### 2026-12-04 · exigir el cruce de EMAs de 2 min en el gatillo — APLICADO desde el 7-dic por decisión de Guillermo
+
+Guillermo, tras ver el estudio de abajo: *"hay que exigir que las EMAs se crucen"*. Aplicado el viernes 4-dic (norma 2) desde el
+día 2026-12-07 (`CRUCE2M_DESDE` en `public/senal_alejandro.js`; no retroactivo, para no borrar la venta 15m de las 12:06 abierta en
+A y B). Mismo estudio con la regla nueva aplicada desde el 20-nov: 15m n=18, 9 ganan, −$91 (antes 21 señales, +$667); 5m n=73,
+41 ganan, −$1.547 (antes 76, +$273). **A vigilar**: revisar el viernes 11-dic con los días nuevos; volver atrás = mover la fecha.
+
+#### Estudio previo: ¿exigir el cruce? — los datos decían que no
 
 Pregunta de Guillermo (venta 15m de las 12:06 con la EMA10 de 2m todavía sobre la EMA20): *"en 2 minutos no veo cruce de emas"*.
 La regla no pide cruce de medias: pide que la vela de 2 min cierre fuera de las dos EMAs tras el retroceso a la EMA20.
