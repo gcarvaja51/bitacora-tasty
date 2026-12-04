@@ -969,6 +969,27 @@ hecho una mariposa neutral esos mismos días.
 
 ## Anotaciones diarias — sin propuesta todavía (lun–jue se anota)
 
+### 2026-12-04 · filtro de noche de A y B (ATR y horario) — EN ESPERA, decisión de Guillermo
+
+Pregunta de Guillermo: *"las entradas que están filtradas por el ATR, ¿cómo les ha ido?"*. Simulación aislada de cada señal de
+noche del MES (7 noches, 25-nov → 4-dic 7 am; regla de A/B: 6 MES, stop 20 móvil, mitad +8/+5 y resto +12/+10, plano antes de
+las aperturas, comisión incluida). Script: `node scripts/estudio_filtro_noche.js <fechas>`.
+
+| Señales | n | ganan | total | por trade |
+|---|---|---|---|---|
+| 15m tomadas (A) | 12 | 10 | +$2.612 | +$218 |
+| 15m frenadas por ATR | 37 | 19 | −$1.372 | −$37 |
+| 5m tomadas (B) | 24 | 20 | +$3.604 | +$150 |
+| 5m frenadas solo por ATR | 42 | 31 | +$1.287 | +$31 |
+| 5m frenadas solo por la hora (20–02 / 08–09:30) | 22 | 17 | +$2.790 | +$127 |
+| 5m frenadas por ATR y hora | 52 | 34 | −$1.311 | −$25 |
+
+- El ATR acierta en 15m y casi no deja nada en 5m. Lo que cuesta es la **exclusión 20–02 de B** con ATR 5m ≥ 6, pero la noche
+  del 25-nov sola aporta 10 de 22 y +$2.068; sin ella, 12 trades y +$722 (+$60).
+- Aislado: ignora "una posición a la vez" y cuenta el mismo movimiento varias veces.
+- Propuesta en espera: quitarle a B la exclusión 20:00–02:00 (mantener ATR ≥ 6 y 08:00–09:30). Guillermo: **"esperemos"**:
+  repetir el estudio el viernes 11-dic con una semana más de noches.
+
 ### 2026-12-03 (bis) · revisión SEMANAL del jueves, 27-nov a 3-dic — SIN PROPUESTA
 
 2.751 evaluaciones contra 2.233 en la previa. ⚠️ **La previa está recortada** (el log arranca el
