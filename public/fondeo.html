@@ -73,7 +73,7 @@ const $ = (id) => document.getElementById(id);
 const usd = (x) => (x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 const p1 = (x) => (x == null || x === '' || !isFinite(+x) ? (x ?? '—') : String(Math.round(+x * 10) / 10));   // precios y puntos con un decimal
 // 1-dic (Guillermo: "marca en alguna parte que es un cierre manual")
-const motivoTxt = (m) => m === 'cierre manual' ? '<b style="color:#f5a623">✋ cierre manual</b>' : m === 'límite diario' ? '<b class="neg">⏸ límite diario</b>' : m;
+const motivoTxt = (m) => m === 'cierre manual' ? '<b style="color:#f5a623">✋ cierre manual</b>' : m === 'límite diario' ? '<b class="neg">⏸ límite diario</b>' : String(m ?? '').replace(/([+-]?)(\d+\.\d{2,})/g, (_, sg, n) => sg + p1(n));   // el motivo trae números del servidor ("mitad +5.25")
 const sg = (x) => `<span class="${x > 0 ? 'pos' : x < 0 ? 'neg' : 'dim'}">${x > 0 ? '+' : ''}${usd(x)}</span>`;
 let modo = 'vivo', datos = null, abiertos = {};
 $('t-vivo').onclick = () => { modo = 'vivo'; $('t-vivo').classList.add('on'); $('t-sim').classList.remove('on'); cargar(); };
