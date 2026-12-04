@@ -55,6 +55,15 @@
   /* 2-dic: fuera de la bitácora (abierta suelta, p. ej. en el celular) aparece arriba un botón para volver */
   #volver { display:none; gap:8px; margin:0 0 10px; } #volver.ver { display:flex; } #volver a { background:#1c1c1f; border:1px solid #3a3a3e; color:#ddd; border-radius:8px; padding:6px 12px; text-decoration:none; font-size:13px; }
   #volver { margin:6px 10px; }
+  /* 4-dic (Guillermo: "en el celular, cuando veo SPX, hay una posibilidad de ocultar las capas, hagamos lo mismo con MES"): como en
+     Discord data, en pantallas angostas las capas quedan escondidas detrás de un botón; el estado queda guardado */
+  #bMovCapas { display:none; }
+  @media (max-width: 720px) {
+    #bMovCapas { display:inline-block; }
+    #barra > #capas, #barra > #bReset, #barra > .dim { display:none; }
+    body.movCapas #barra > #capas { display:flex; } body.movCapas #barra > #bReset { display:inline-block; } body.movCapas #barra > .dim { display:inline; }
+    #bMovCapas.on { background:#23272f; color:#fff; border-color:#555; }
+  }
 </style>
 </head>
 <body>
@@ -72,6 +81,7 @@
 </header>
 <div id="grafico"></div>
 <div id="barra">
+  <button id="bMovCapas" title="Mostrar u ocultar las capas">☰ Capas</button>
   <div class="capas" id="capas"></div>
   <button id="bReset" title="Volver al esquema inicial de capas">↺ Esquema inicial</button>
   <span class="dim" style="width:100%">Pasa el mouse por cualquier línea, nivel o señal para ver qué es y cómo leerlo. Clic sobre una señal para aprobarla en la cuenta C; las líneas <b>↕</b> de stop y take profit se arrastran.</span>
@@ -89,6 +99,9 @@
 const $ = (id) => document.getElementById(id);
 const leer = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+{ const b = $('bMovCapas'), pintar = (on) => { document.body.classList.toggle('movCapas', on); b.classList.toggle('on', on); };
+  pintar(localStorage.getItem('mes_movCapas') === '1');
+  b.onclick = () => { const on = !document.body.classList.contains('movCapas'); localStorage.setItem('mes_movCapas', on ? '1' : '0'); pintar(on); }; }
 const f2 = (x) => (x == null ? '—' : (+x).toFixed(2));
 const hmDe = (m) => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const msDeReal = (m) => (m >= 1080 ? m - 1080 : m + 360);
