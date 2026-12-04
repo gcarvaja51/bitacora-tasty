@@ -1,5 +1,6 @@
 // Señal 15m / 2m (Alejandro): función ÚNICA compartida por la hoja Discord data (navegador) y el servidor (prueba de fondeo demo).
 // 29-nov: se sacó de hiro.html para que el servidor ejecute exactamente la misma fórmula. Cualquier cambio de la señal va AQUÍ.
+const MARGEN20_ATR = 0.3, MARGEN20_DESDE = '2026-12-04';   // margen del toque de la EMA20 de 2m (ver Paso 3)
 function senalAlejandro(velas, opts = {}) {
   const { gammaEn = () => null, desde = 600, hasta = 900, cerrada = null, MAX_IMP = 3, TOQUE15 = 3, TOL15 = 0.25, EXT15 = 1, filtro15 = true, ANULA = 2, ini = 570, fin: finSes = 960 } = opts;
   // 1-dic: ini / fin = sesión en minutos del reloj de las velas (por defecto 9:30–16:00 del SPX). El MES de noche usa un reloj de
@@ -53,6 +54,10 @@ function senalAlejandro(velas, opts = {}) {
     x.r15 = m15.e10;   // EMA10 de la última vela CERRADA de 15m cuando cerró esta vela de 2m (para ver toques de 15m vela a vela)
     if (fase !== faseAnt) { nC = 0; nV = 0; armC = null; armV = null; impC = null; impV = null; ultC = null; ultV = null; faseAnt = fase; inicioFase = orden(m15); }   // el impulso de 2m (okC/okV) NO se borra: puede venir de antes de que 15m confirme la fase (19-nov 10:40–11:00)
     const atr = x.atr || 1, zona = 0.8 * atr;
+    // 3-dic, noche (Guillermo: "pongámoslo a 0.3 ATR"): el retroceso cuenta como toque de la EMA20 de 2m si llega a 0,3 ATR o menos
+    // de ella (20:12 del 3-dic: le faltaron 0,94 pts y no hubo compra). Desde el día 2026-12-04 (en el MES, la sesión que arranca a
+    // las 6 pm del 3-dic); los días anteriores conservan el toque exacto para no reescribir lo ya simulado.
+    const m20 = x.dia >= MARGEN20_DESDE ? MARGEN20_ATR * atr : 0;
     // Paso 3: el retroceso (compra) / rebote (venta) hasta la EMA10 de 2m arma el gatillo
     // 29-nov (Guillermo: "sin pullback no hay entrada"): retroceso = la vela ya NO hace máximos nuevos (su máximo queda bajo
     // el de las 5 velas anteriores) y llega a la zona de la EMA10 (a menos de 0,8 ATR). Espejo para la venta.
@@ -67,8 +72,8 @@ function senalAlejandro(velas, opts = {}) {
     const ant5 = v2.slice(Math.max(0, i - 5), i), maxA = Math.max(...ant5.map((y) => y.h)), minA = Math.min(...ant5.map((y) => y.l));
     if (ant5.length >= 2 && x.c > Math.max(x.e10, x.e20) && x.h > maxA && (impC == null || x.h > impC)) { okC = true; impC = null; }
     if (ant5.length >= 2 && x.c < Math.min(x.e10, x.e20) && x.l < minA && (impV == null || x.l < impV)) { okV = true; impV = null; }
-    if (fase === 2 && okC) { if (retrocede && x.l <= x.e10 + zona) armC = armC || { desde: x.k, cruzo: false, min: x.l, kMin: x.k }; if (armC) { armC.cruzo = armC.cruzo || x.c < x.e10; armC.t20 = armC.t20 || x.l <= x.e20; if (x.l < armC.min) { armC.min = x.l; armC.kMin = x.k; } } }
-    if (fase === 4 && okV) { if (rebota && x.h >= x.e10 - zona) armV = armV || { desde: x.k, cruzo: false, max: x.h, kMax: x.k }; if (armV) { armV.cruzo = armV.cruzo || x.c > x.e10; armV.t20 = armV.t20 || x.h >= x.e20; if (x.h > armV.max) { armV.max = x.h; armV.kMax = x.k; } } }
+    if (fase === 2 && okC) { if (retrocede && x.l <= x.e10 + zona) armC = armC || { desde: x.k, cruzo: false, min: x.l, kMin: x.k }; if (armC) { armC.cruzo = armC.cruzo || x.c < x.e10; armC.t20 = armC.t20 || x.l <= x.e20 + m20; if (x.l < armC.min) { armC.min = x.l; armC.kMin = x.k; } } }
+    if (fase === 4 && okV) { if (rebota && x.h >= x.e10 - zona) armV = armV || { desde: x.k, cruzo: false, max: x.h, kMax: x.k }; if (armV) { armV.cruzo = armV.cruzo || x.c > x.e10; armV.t20 = armV.t20 || x.h >= x.e20 - m20; if (x.h > armV.max) { armV.max = x.h; armV.kMax = x.k; } } }
     // 2-dic (Guillermo, MES 8:00–8:12: "a las 8:15 hubo una entrada clarísima"): la caída de 8:00 cerró a más de 2 ATR bajo la EMA20 de
     // 2m pero rebotó justo en la EMA10 de 15 min (retroceso de libro) y la regla borró la entrada. Ahora el quiebre solo anula si el cierre
     // queda TAMBIÉN del otro lado de la EMA10 de la última vela cerrada de 15 min.
