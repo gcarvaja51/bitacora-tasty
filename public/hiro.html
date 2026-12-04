@@ -374,8 +374,11 @@ const gH = LightweightCharts.createChart($('gHiro'), { ...base, rightPriceScale:
 
 // Serie base invisible con el SPX: sostiene el eje de precio y los niveles aunque el precio esté apagado.
 let nivelesCercanos = [];
+// 4-dic (Guillermo: "no veo el take profit y el stop loss en el celular"): la escala incluye SIEMPRE entrada, stop, take profit
+// y mitad de las posiciones abiertas de C (nivelesC, solo MES 24h), aunque estén lejos: en el celular el gráfico es bajo y quedaban fuera
+let nivelesC = [];
 const autoscale = (b) => { const r = b(); if (!r) return r; const lo = r.priceRange.minValue, hi = r.priceRange.maxValue;
-  const c = nivelesCercanos.filter((v) => v >= lo - 40 && v <= hi + 40);
+  const c = [...nivelesCercanos.filter((v) => v >= lo - 40 && v <= hi + 40), ...nivelesC];
   return { priceRange: { minValue: Math.min(lo, ...c) - 4, maxValue: Math.max(hi, ...c) + 4 } }; };
 const sBase = gM.addLineSeries({ color: 'rgba(0,0,0,0)', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: autoscale });
 const sVelas = gM.addCandlestickSeries({ upColor: '#26a69a', downColor: '#ef5350', borderVisible: false, wickUpColor: '#26a69a', wickDownColor: '#ef5350', priceLineVisible: false, autoscaleInfoProvider: autoscale });
@@ -2101,7 +2104,7 @@ function pintarCuentaC(c) {
   { const vistas = new Map(); const dC = diaCuenta(c) || {}; for (const t of [...(dC.trades || []), ...(dC.abiertas || [])]) { const k = t.hora + t.lado + t.entrada; if (!vistas.has(k)) vistas.set(k, { hora: t.hora, lado: t.lado, entrada: t.entrada, tt: t.tt, contratos: t.contratos }); } entradasC = [...vistas.values()]; }
   if (arrastreC) return;   // no se redibuja mientras se arrastra una línea
   for (const [sr, l] of lineasC) { try { sr.removePriceLine(l); } catch {} }
-  lineasC = []; arrastrablesC = [];
+  lineasC = []; arrastrablesC = []; nivelesC = [];
   if (!h || !esHoyVivo()) { el.className = ''; $('panelC').style.visibility = 'hidden'; return; }
   $('panelC').style.visibility = '';
   const sg = (v) => `<b class="${v >= 0 ? 'v' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v))}</b>`;
@@ -2127,6 +2130,7 @@ function pintarCuentaC(c) {
       [a.stop - baseMes, '#f23645', `↕ C${a.tt || 'M'} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}`, 2, 2, 'stop'],
       a.meta != null ? [a.meta - baseMes, '#22c55e', `↕ C${a.tt || 'M'} take profit`, 2, 2, 'meta'] : [a.entrada + (a.lado === 'C' ? 40 : -40) - baseMes, 'rgba(34,197,94,0.45)', `↕ C${a.tt || 'M'} take profit: arrástrala para ponerlo`, 2, 1, 'meta'],
       ...(!a.parcialHecho && a.mitad != null ? [[a.mitad - baseMes, '#089981', `↕ C${a.tt || 'M'} mitad`, 1, 2, 'mitad']] : [])];
+    if (esMes()) nivelesC.push(...ls.filter((x) => x[1] !== 'rgba(34,197,94,0.45)').map((x) => +x[0]));   // la línea tenue de TP sin poner no estira la escala
     for (const sr of series) for (const [p, color, title, st, w, campo] of ls) {
       const l = sr.createPriceLine({ price: +p, color, lineWidth: w, lineStyle: st, axisLabelVisible: true, title });
       lineasC.push([sr, l]);

@@ -162,11 +162,15 @@ const g = LightweightCharts.createChart($('grafico'), { layout: { background: { 
   timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2a2a2a', rightOffset: 8 }, rightPriceScale: { borderColor: '#2a2a2a' }, crosshair: { mode: 0 }, autoSize: true });
 const sNY = g.addHistogramSeries({ priceScaleId: 'ny', priceLineVisible: false, lastValueVisible: false });
 g.priceScale('ny').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
-const sV = g.addCandlestickSeries({ upColor: '#089981', downColor: '#f23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#f23645' });
+// 4-dic (Guillermo: "no veo el take profit y el stop loss en el celular"): la escala incluye SIEMPRE entrada, stop, take profit y
+// mitad de las posiciones abiertas de C (nivelesC): en el celular el gráfico es bajo y el take profit quedaba debajo del borde
+let nivelesC = [];
+const escC = (b) => { const r = b(); if (!r || !nivelesC.length) return r; return { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, ...nivelesC) - 3, maxValue: Math.max(r.priceRange.maxValue, ...nivelesC) + 3 } }; };
+const sV = g.addCandlestickSeries({ upColor: '#089981', downColor: '#f23645', borderVisible: false, wickUpColor: '#089981', wickDownColor: '#f23645', autoscaleInfoProvider: escC });
 const linea = (color, w = 1, st = 0) => g.addLineSeries({ color, lineWidth: w, lineStyle: st, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 const sF10 = linea('#fb923c', 1, 2), sF20 = linea('#c084fc', 1, 2);
 const sMedias = DEFECTO.kgs.medias.map(() => linea('#888'));   // una serie por casilla de Medias (KGS)
-const sLinea = g.addLineSeries({ color: '#e8e8e8', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: true });
+const sLinea = g.addLineSeries({ color: '#e8e8e8', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: true, autoscaleInfoProvider: escC });
 const VELAS_ON = { upColor: '#089981', downColor: '#f23645', wickUpColor: '#089981', wickDownColor: '#f23645' };
 const VELAS_OFF = { upColor: 'rgba(0,0,0,0)', downColor: 'rgba(0,0,0,0)', wickUpColor: 'rgba(0,0,0,0)', wickDownColor: 'rgba(0,0,0,0)' };
 // medias sobre una lista de velas {c}: EMA como ta.ema de TradingView, SMA simple
@@ -367,6 +371,7 @@ function nivelesYPosiciones() {
   const c = fondeo && fondeo.cuentas && fondeo.cuentas.find((x) => x.id === 'C'), h = c && c.hoy;
   const abiertas = enCurso && h ? (h.abiertas || []) : [];
   $('panelC').style.display = ver('cta', 'panel') ? '' : 'none';
+  nivelesC = (ver('cta', 'lineas') ? abiertas : []).flatMap((a) => [+a.entrada, +a.stop, ...(a.meta != null ? [+a.meta] : []), ...(!a.parcialHecho && a.mitad != null ? [+a.mitad] : [])]).filter(Number.isFinite);
   for (const a of (ver('cta', 'lineas') ? abiertas : [])) {
     regLinea(+a.entrada, AY.cta('entrada', a)); regLinea(+a.stop, AY.cta('stop', a)); if (a.meta != null) regLinea(+a.meta, AY.cta('tp', a)); if (!a.parcialHecho && a.mitad != null) regLinea(+a.mitad, AY.cta('mitad', a));
     lineasPrecio.push(sV.createPriceLine({ price: +a.entrada, color: '#a78bfa', lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: `C${a.tt || 'M'} entrada` }));
