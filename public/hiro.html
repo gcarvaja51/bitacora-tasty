@@ -1081,12 +1081,16 @@ function accionPrecio() {
     if (u && u.clave === clave) u.c = v.c; else cierres.push({ clave, c: v.c });
   }
   if (cierres.length < 21) return null;
-  let e10 = null, e20 = null; const a10 = 2 / 11, a20 = 2 / 21;
-  for (const x of cierres) { e10 = e10 == null ? x.c : a10 * x.c + (1 - a10) * e10; e20 = e20 == null ? x.c : a20 * x.c + (1 - a20) * e20; }
-  // 3-dic (Guillermo: "para todo lo que sea TTD calculado por nosotros"): por fase, como el TTD de fases — verde = EMA10 > EMA20
-  // y cierre sobre las dos (fase 2), rojo = EMA10 < EMA20 y cierre bajo las dos (fase 4), blanco = transición (fase 1 o 3)
+  // 3-dic (Guillermo: "para todo lo que sea TTD calculado por nosotros" · "solo rojo o verde"): por fase, como el TTD de fases —
+  // verde desde que se confirma la fase 2 (EMA10 > EMA20 y cierre sobre las dos), rojo desde la fase 4; en la transición
+  // (fase 1 o 3) queda el color de la última confirmada. Sin ninguna confirmada, decide el cruce
+  let e10 = null, e20 = null, lado = null; const a10 = 2 / 11, a20 = 2 / 21;
+  for (const x of cierres) {
+    e10 = e10 == null ? x.c : a10 * x.c + (1 - a10) * e10; e20 = e20 == null ? x.c : a20 * x.c + (1 - a20) * e20;
+    if (e10 > e20 && x.c > e10 && x.c > e20) lado = 'V'; else if (e10 < e20 && x.c < e10 && x.c < e20) lado = 'R';
+  }
   const c = cierres[cierres.length - 1].c, f2 = e10 > e20 && c > e10 && c > e20, f4 = e10 < e20 && c < e10 && c < e20;
-  return { c: f2 ? 'V' : f4 ? 'R' : 'B', ob: `${f2 ? 'fase 2' : f4 ? 'fase 4' : e10 > e20 ? 'fase 3' : 'fase 1'} · EMA10 ${e10.toFixed(2)} ${e10 > e20 ? '>' : '<'} EMA20 ${e20.toFixed(2)} · cierre ${c.toFixed(2)}` };
+  return { c: lado || (e10 > e20 ? 'V' : 'R'), ob: `${f2 ? 'fase 2' : f4 ? 'fase 4' : e10 > e20 ? 'fase 3' : 'fase 1'} · EMA10 ${e10.toFixed(2)} ${e10 > e20 ? '>' : '<'} EMA20 ${e20.toFixed(2)} · cierre ${c.toFixed(2)}` };
 }
 function filasTTD() {
   const spx = spxActual(), F = [];
@@ -1169,10 +1173,12 @@ function htmlFases() {
   // 24-nov (Guillermo): "no le pongas nombre a TTD, solamente colores" · "solo se establecen 2 colores: rojo o verde...
   // alcista o bajista, nada más" · "que decida solo el cruce de las emas" → verde = EMA10 sobre EMA20; rojo = debajo
   // 3-dic (Guillermo: "EMA 10 sobre la 20 y el precio por arriba de ambos... similar a las fases que manejamos"): verde = fase 2
-  // (EMA10 > EMA20 y cierre sobre las dos), rojo = fase 4 (EMA10 < EMA20 y cierre bajo las dos), blanco = transición (fase 1 o 3)
-  const colorFase = { 2: 'V', 4: 'R', 1: 'B', 3: 'B' }, nomFase = { 1: 'fase 1 (base)', 2: 'fase 2 (alcista)', 3: 'fase 3 (techo)', 4: 'fase 4 (bajista)' };
-  const filas = ttdFases.map((x) => `<tr title="${x.fase ? `${nomFase[x.fase]} · EMA10 ${x.ema10} · EMA20 ${x.ema20} · cierre ${x.close}` : 'sin datos suficientes'}">`
-    + `<td class="pl">${x.tf}</td><td><span class="pt ${colorFase[x.fase] || 'N'}"></span></td></tr>`).join('');
+  // (EMA10 > EMA20 y cierre sobre las dos), rojo = fase 4 (EMA10 < EMA20 y cierre bajo las dos). "Blanco no aplica... solo rojo o
+  // verde": en la transición (fase 1 o 3) queda el color de la última fase confirmada (`lado`, lo calcula el servidor)
+  const nomFase = { 1: 'fase 1 (base)', 2: 'fase 2 (alcista)', 3: 'fase 3 (techo)', 4: 'fase 4 (bajista)' };
+  const filas = ttdFases.map((x) => { const c = x.fase ? x.lado || (x.ema10 > x.ema20 ? 'V' : 'R') : 'N';
+    return `<tr title="${x.fase ? `${nomFase[x.fase]}${x.fase === 1 || x.fase === 3 ? ` · sigue ${c === 'V' ? 'verde (última confirmada: fase 2)' : 'rojo (última confirmada: fase 4)'}` : ''} · EMA10 ${x.ema10} · EMA20 ${x.ema20} · cierre ${x.close}` : 'sin datos suficientes'}">`
+    + `<td class="pl">${x.tf}</td><td><span class="pt ${c}"></span></td></tr>`; }).join('');
   return `<table>${filas}</table>`;
 }
 function pintarTTD() {

@@ -17203,7 +17203,17 @@ function ttdFase(closes) {
   if (e10 == null || e20 == null) return null;
   const arriba = c > e10 && c > e20, abajo = c < e10 && c < e20;
   const fase = e10 > e20 ? (arriba ? 2 : 3) : e10 < e20 ? (abajo ? 4 : 1) : 1;
-  return { fase, close: +c.toFixed(2), ema10: +e10.toFixed(2), ema20: +e20.toFixed(2) };
+  // 3-dic (Guillermo: "EMA 10 sobre la 20 y el precio por arriba de ambos" · "blanco no aplica... solo rojo o verde"): el color
+  // es la ÚLTIMA fase confirmada — verde desde que se cumple la fase 2, rojo desde la fase 4; en las transiciones (1 y 3) no cambia.
+  // Sin ninguna confirmada en la serie, decide el cruce. Mismas EMAs que calcEMA (semilla = media simple del período).
+  let m10 = closes.slice(0, 10).reduce((a, b) => a + b, 0) / 10, m20 = null, lado = null;
+  for (let i = 10; i < closes.length; i++) {
+    const x = closes[i]; m10 = x * (2 / 11) + m10 * (9 / 11);
+    if (i === 19) m20 = closes.slice(0, 20).reduce((a, b) => a + b, 0) / 20; else if (i > 19) m20 = x * (2 / 21) + m20 * (19 / 21);
+    if (m20 == null) continue;
+    if (m10 > m20 && x > m10 && x > m20) lado = 'V'; else if (m10 < m20 && x < m10 && x < m20) lado = 'R';
+  }
+  return { fase, lado: lado || (e10 > e20 ? 'V' : 'R'), close: +c.toFixed(2), ema10: +e10.toFixed(2), ema20: +e20.toFixed(2) };
 }
 // 1-dic (Guillermo: "la Confluencia TTD, revisa para que funcione con SPX y también con MES"): ?mercado=MES calcula las mismas fases
 // con las velas del MES (dxLink): 2m a 4h del contrato vigente, diario y semanal del continuo (el SPX sale de Yahoo, como antes)
