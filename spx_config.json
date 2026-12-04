@@ -1,12 +1,12 @@
 {
   "minScore": 80,
   "weights": {
-    "fase_weinstein": 45,
-    "regimen_institucional": 10,
-    "patrones_estructurales": 20,
-    "ema_10_20_alineadas": 10,
+    "fase_weinstein": 55,
+    "regimen_institucional": 15,
+    "patrones_estructurales": 15,
+    "ema_10_20_alineadas": 15,
     "volumen_rompimiento": 0,
-    "macd_cruce_pendiente": 15,
+    "macd_cruce_pendiente": 0,
     "confirmacion_algoritmica": 0
   },
   "trading": {

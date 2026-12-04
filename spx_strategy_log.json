@@ -1,5 +1,45 @@
 [
  {
+  "timestamp": "2026-12-01T15:30:06.262Z",
+  "strategyFamily": "PREMERCADO",
+  "stage": "NEUTRAL_LEJOS_DEL_PIN",
+  "passed": false,
+  "etTime": "10:30",
+  "reason": "Precio a 31.9 pts del pin 7400; maximo 8",
+  "snapshot": {
+   "spxPrice": 7368.14,
+   "velas15mCerradas": 4,
+   "gex": {
+    "regime": "POSITIVO",
+    "callWall": 7350,
+    "putWall": 7300,
+    "gammaFlip": 7280,
+    "maxPain": 7370
+   },
+   "escenario": null
+  }
+ },
+ {
+  "timestamp": "2026-11-30T15:30:07.443Z",
+  "strategyFamily": "PREMERCADO",
+  "stage": "NEUTRAL_LEJOS_DEL_PIN",
+  "passed": false,
+  "etTime": "10:30",
+  "reason": "Precio a 21.9 pts del pin 7300; maximo 8",
+  "snapshot": {
+   "spxPrice": 7321.85,
+   "velas15mCerradas": 4,
+   "gex": {
+    "regime": "POSITIVO",
+    "callWall": 7350,
+    "putWall": 7300,
+    "gammaFlip": 7280,
+    "maxPain": 7370
+   },
+   "escenario": null
+  }
+ },
+ {
   "timestamp": "2026-11-24T15:30:14.895Z",
   "strategyFamily": "PREMERCADO",
   "stage": "NINGUN_ESCENARIO",

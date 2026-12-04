@@ -324,3 +324,45 @@ Escribí `semanas\2026-11-23_cargada.json`, que marca la semana como hecha. No m
 [2026-11-24 11:04:39] parte a Guillermo: enviado
 [Tue 11/24/2026 11:04:40.49] Finalizado (codigo 0) 
  
+[Wed 11/25/2026 11:00:02.57] Iniciando calendario semanal 
+[2026-11-25 11:00:10] semana del 2026-11-23 ya cargada: nada que hacer
+[Wed 11/25/2026 11:00:10.91] Fase 1 termino con codigo 1 - NO se arranca Claude 
+ 
+[Mon 11/30/2026 11:00:01.42] Iniciando calendario semanal 
+[2026-11-30 11:02:07] no se pudo leer el grupo (intento 1): HTTPConnectionPool(host='127.0.0.1', port=3001): Read timed out. (read timeout=120)
+[2026-11-30 11:07:42] agenda encontrada (publicada 2026-11-30T13:04:25Z): 13 sesiones
+[Mon 11/30/2026 11:07:42.38] Fase 2, intento 1 de 3 
+Ya están en Google Calendar las 13 sesiones de la semana del 30 de noviembre al 6 de diciembre, en dorado, con hora del Este, sin invitados y sin notificaciones. Ninguna estaba antes, así que no hubo duplicados. El JSON coincide con el texto original.
+
+Dejé escrito `semanas\2026-11-30_cargada.json` para que la fase 3 mande el parte. Las horas van en hora Colombia, que en diciembre es la misma que la del Este.
+
+| Día | Hora | Sesión |
+|---|---|---|
+| Lun 30 | 9:15am | Sesión en Vivo con Gonza |
+| Lun 30 | 12:00pm | Sesión en Vivo con Rocío |
+| Mar 1 | 9:15am | Sesión en Vivo con Facu |
+| Mar 1 | 11:00am | Sigma Live en YouTube con Luis |
+| Mar 1 | 5:00pm | 🎓 Primeros Pasos en Sigma Club con Luis |
+| Mié 2 | 9:15am | Sesión en Vivo con Tarri |
+| Mié 2 | 12:00pm | Sesión en Vivo con Cristian |
+| Jue 3 | 9:15am | Sesión en Vivo con Gonza |
+| Jue 3 | 11:00am | Sigma Live en YouTube con Luis |
+| Jue 3 | 5:00pm | 💻 Primeros Pasos en Sigma Trade con Miroslaba |
+| Vie 4 | 9:15am | Sesión en Vivo con Luis |
+| Vie 4 | 12:00pm | Sesión en Vivo con Cristian |
+| Dom 6 | 6:30pm | Planeación Semanal |
+
+La agenda destaca las dos sesiones de Primeros Pasos (martes y jueves a las 5:00pm) para los miembros nuevos de Black Friday; lo dejé anotado en el archivo.
+[Mon 11/30/2026 11:09:43.38] Fase 2 terminada tras 1 intento(s) 
+[2026-11-30 11:09:44] aviso a Guillermo: OK
+[2026-11-30 11:09:44] parte a Guillermo: enviado
+[Mon 11/30/2026 11:09:44.62] Finalizado (codigo 0) 
+ 
+[Tue 12/01/2026 11:00:01.43] Iniciando calendario semanal 
+[2026-12-01 11:00:03] semana del 2026-11-30 ya cargada: nada que hacer
+[Tue 12/01/2026 11:00:04.03] Fase 1 termino con codigo 1 - NO se arranca Claude 
+ 
+[Wed 12/02/2026 13:20:01.36] Iniciando calendario semanal 
+[2026-12-02 13:20:02] semana del 2026-11-30 ya cargada: nada que hacer
+[Wed 12/02/2026 13:20:02.46] Fase 1 termino con codigo 1 - NO se arranca Claude 
+ 

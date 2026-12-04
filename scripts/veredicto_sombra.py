@@ -453,6 +453,47 @@ PROPUESTAS = [
         "instrumento": "executions.entryCallWall/entryPutWall",
         "espera": "detras de DIR-5 desde 2026-11-05 (fuera de muestra al reves); no se aplican las dos",
     },
+    {
+        "id": "MED-1", "familia": "MEDIODIA", "nivel": "alto",
+        "titulo": "MEDIODIA no abre si el spot ya esta a un ala o mas del centro",
+        "pregunta": ("¿No abrir la IB de las 12:30 cuando |spot - centro| >= REGLA.ala "
+                     "(15 pts) mejora el P&L por trade de la familia?"),
+        # Declarada el 2026-11-26 (revision semanal 20-26 nov). SUGERENCIAS
+        # propuesta 15. No toca el centro (promedio del MVS), ni el TP 20%, ni el
+        # cierre de las 15:30: solo veta el dia.
+        #
+        # El corte es el ala, no un numero elegido mirando los datos: con el spot a
+        # un ala o mas del centro, una corta nace ITM por el ala entera y la IB deja
+        # de ser neutral. Caso: 25-nov, centro 7025 (promedio de un MVS bimodal
+        # 7000/7100) con el spot en 7080,56 (55,6 pts).
+        #
+        # El numero, MEDIODIA comparables (resultadoOficial), 29-sep a 25-nov,
+        # 34 de 34 con mediodia.spot / mediodia.centro:
+        #   |spot-centro| >= 15  n=12  ganan 3   -$1,705  -$142.1/trade
+        #   |spot-centro| <  15  n=22  ganan 14  -$180    -$8.2/trade
+        # Sin el 25-nov (TP con valor bajo el intrinseco, bug aparte): n=11 -$96.4.
+        # Quitando cualquier dia: vetado -$179 a -$96; pasa -$20 a +$14.
+        # Mitades: 29sep-27oct n=3 -$286.7 vs n=13 -$31.2; 28oct-25nov n=9 -$93.9
+        # vs n=9 +$25.0. Vecinos: >=10 -$90.3 (15), >=12.5 -$124.6 (13), >=20
+        # -$202.5 (8). Bootstrap pasa-veta por trade IC95 [-$45, +$314], P(<=0) 7%:
+        # CRUZA EL CERO.
+        #
+        # CONFUNDIDO: el regimen de gamma de la tarde (19-nov: NEGATIVO n=11
+        # -$72.7/trade, POSITIVO n=7 -$0.7). MEDIODIA no sella entryGamma; partir
+        # por regimen exige el archivo gamma.
+        #
+        # Lo esperable de comparar() sobre win rate: MUESTRA INSUFICIENTE (12 < 30).
+        #
+        # INSTRUMENTO: el dato existe en cada ejecucion (mediodia.spot,
+        # mediodia.centro, mediodia.regla.ala, resultadoOficial). Falta juzgar_MED_1
+        # que parta las comparables por |spot-centro| >= ala y compare P&L POR
+        # TRADE con intervalo (bootstrap), no solo aciertos. Escribirlo es parte de
+        # la propuesta; sin el, evaluar() devuelve SIN INSTRUMENTO. Contraste
+        # disponible: /api/spx/ib-atm-sombra (12:30, ala 15, centro ATM).
+        "declarada": "2026-11-26",
+        "instrumento": "executions.mediodia.spot/centro",
+        "espera": "falta juzgar_MED_1 (P&L por trade con bootstrap)",
+    },
 ]
 
 

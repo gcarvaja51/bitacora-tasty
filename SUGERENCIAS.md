@@ -761,6 +761,12 @@ sigue primera. Lo esperable del Auditor mañana: `SIN INSTRUMENTO`.
 > entraron a menos de 10 pts del Call Wall y cargan −$920 de los −$985.** Los otros 33 dan
 > −$2,0 por trade. Si la 13 se aplica, la evidencia de esta se queda casi sin número.
 
+> **Actualizada el 2026-11-26 (revisión semanal, 20 a 26-nov): con el v2 (TP 75 % / SL 75 %) la
+> brecha sigue.** Del 11 al 25-nov, todas `b83c9784`: **Bull Put n=8, 3 ganan, −$750 (−$93,8 por
+> trade)**, las últimas 5 seguidas en pérdida; Bear Put n=14, 10 ganan, +$1.475 (+$105,4). No hay
+> Bull Call en el v2 para comparar alcista contra alcista. No se re-propone: v2 en 22 de ~30
+> (norma 3) y sigue sin instrumento.
+
 ---
 
 ### 13. Entrar pegado al muro: menos de 10 pts hasta el muro hacia el que va el trade — DIRECCIONAL, impacto ALTO
@@ -891,7 +897,168 @@ ser idénticos a los de Finviz. Mientras tanto la Rueda auto corre solo con
 
 ---
 
+### 15. MEDIODÍA no abre si el spot ya está a un ala o más del centro — MEDIODIA, impacto ALTO
+
+**Propuesta del jueves 2026-11-26** (revisión semanal, 20 a 26-nov) · **Declarada:** `MED-1` en
+`PROPUESTAS` · **Código:** `checkMediodia` (`server.js`) + `src/mediodia.js` (`REGLA.ala` = 15)
+
+**Qué se propone:** a las 12:30, si `|spot − centro| ≥ REGLA.ala` (hoy 15 pts), **no abrir** ese
+día (`MEDIODIA_CENTRO_LEJOS` en el log). El centro sigue saliendo del promedio del MVS; no se toca
+ni la estructura, ni el TP 20 %, ni el cierre de las 15:30.
+
+**Por qué el corte es el ala y no un número elegido:** con el spot a 15 pts o más del centro, una
+de las dos cortas nace dentro del dinero por el ancho entero del ala. La mariposa deja de ser
+neutral y pasa a ser una apuesta de que el precio vuelve al MVS en 3 horas. El 25-nov el centro
+salió 55,6 pts debajo del spot (promedio de un MVS bimodal 7000/7100): una apuesta bajista con
+el SPX subiendo a 7199.
+
+**El número** — MEDIODIA comparables (`resultadoOficial`), 29-sep a 25-nov, 34 de 34 con
+`mediodia.spot` y `mediodia.centro` grabados:
+
+| Distancia spot-centro al entrar | n | ganan | P&L | por trade |
+|---|---|---|---|---|
+| **≥ 15 pts (el veto)** | 12 | 3 (25 %) | **−$1.705** | **−$142,1** |
+| < 15 pts | 22 | 14 (64 %) | −$180 | −$8,2 |
+
+- **Sin el 25-nov** (el TP con valor bajo el intrínseco, bug aparte): vetadas n=11, −$1.060,
+  **−$96,4 por trade**. La brecha sigue.
+- **Quitando cualquier día:** el lado vetado queda entre −$179 y −$96 por trade; el que pasa,
+  entre −$20 y +$14.
+- **Las dos mitades del mismo lado:** 29-sep a 27-oct vetadas n=3 −$286,7 contra n=13 −$31,2;
+  28-oct a 25-nov vetadas n=9 −$93,9 contra n=9 **+$25,0**.
+- **Los vecinos del corte:** ≥10 −$90,3 (n=15) · ≥12,5 −$124,6 (13) · ≥15 y ≥17,5 iguales (no
+  hay ningún trade entre 14 y 18 pts) · ≥20 −$202,5 (8). Todos negativos; no es un corte afinado.
+- **Bootstrap** de la diferencia por trade (pasa − veta): IC 95 % [−$45, +$314]; P(≤0) = 7 %.
+  **Cruza el cero.** Ver abajo.
+
+**Qué se espera que pase, en magnitud:** ~**1,5 entradas menos por semana** (12 en 8,5 semanas,
+35 % de los días). Sobre la muestra, la familia pasa de **−$1.885 a −$180** (+$1.705, ~+$200 por
+semana), a cambio de perder 3 TP (+$695). **No vuelve positiva a la familia**: la deja cerca de
+cero. Es un techo: el veto no tiene trade de reemplazo, así que aquí el techo sí es el efecto
+completo, salvo por los días que cambian de lado según la lectura del MVS.
+
+**Qué podría moverse sin querer:**
+1. **El confundido es el régimen de gamma.** El 19-nov la tarde en NEGATIVO perdía −$72,7 por
+   trade (n=11) contra −$0,7 en POSITIVO (n=7). Los días lejos del MVS pueden ser los de gamma
+   negativo, y entonces el veto estaría midiendo el régimen con otra regla. MEDIODIA **no sella
+   `entryGamma`** (bug de completitud ya escalado): partirlo exige el archivo `gamma`.
+2. **El hueco de Sigma** reduce las lecturas del MVS (25-nov: 15 en vez de ~50) y empuja el
+   promedio hacia valores raros. El veto atrapa esos días, pero el problema de fondo (el promedio
+   de una distribución bimodal) no se arregla con él. **No es parte de esta propuesta** cambiar a
+   mediana o moda: con n=10 lecturas por día no hay número para eso.
+3. **Menos muestra** para la familia: 1,5 trades menos por semana alarga cualquier medición
+   futura de MEDIODIA.
+
+⚠️ **Lo que el Auditor va a decir, y está bien que lo diga:** el lado vetado tiene n=12 < 30.
+Con `comparar()` sobre win rate (3/12 contra 14/22) lo esperable es **MUESTRA INSUFICIENTE**. Se
+declara igual porque (a) el corte no salió de los datos, sale de la geometría de la mariposa;
+(b) la familia entera ya pasó los 30 trades (n=34) y pierde −$55 por trade; (c) la dirección se
+sostiene en las dos mitades y quitando cualquier día.
+
+**Instrumento: el dato existe, el juez no.** Cada ejecución trae `mediodia.spot`,
+`mediodia.centro`, `mediodia.regla.ala` y `resultadoOficial`. Falta `juzgar_MED_1` en
+`veredicto_sombra.py` que parta las comparables por `|spot − centro| ≥ ala` y compare **P&L por
+trade** con intervalo (bootstrap), no solo aciertos. **Escribirlo es parte de la propuesta**:
+mientras no exista, el Auditor devuelve `SIN INSTRUMENTO`. Como contraste, la sombra
+`/api/spx/ib-atm-sombra` (entrada de 12:30, ala 15, centrada en el ATM) puede decir qué habría
+hecho una mariposa neutral esos mismos días.
+
+**Única propuesta sobre MEDIODIA**; no hay otra ALTO abierta en la familia.
+
+---
+
 ## Anotaciones diarias — sin propuesta todavía (lun–jue se anota)
+
+### 2026-12-03 (bis) · revisión SEMANAL del jueves, 27-nov a 3-dic — SIN PROPUESTA
+
+2.751 evaluaciones contra 2.233 en la previa. ⚠️ **La previa está recortada** (el log arranca el
+20-nov 14:26 ET, faltan ~4,9 h de sesión): los «antes» van algo bajos. Semana de 5 sesiones (el
+27-nov fue medio día).
+
+**Propuestas por familia: ninguna.**
+
+| Familia | Propuesta | Por qué |
+|---|---|---|
+| TENDENCIA | **Ninguna** | Huella nueva `ebdab732` desde el 30-nov (pesos 55/15/15/15, MACD 0): **n=18 de ~30** (norma 3). Y hay dos bugs abiertos que tocan la misma familia (abajo): se arreglan primero |
+| REVERSION | **Ninguna** | Apertura: **0 trades llenos** en la semana (27 y 30-nov órdenes atascadas; 1 al 3-dic Tradier 401). Sigue en n=10 desde el 2-oct |
+| NEUTRAL | **Ninguna** | 1 trade (IC 1DTE 30-nov, $0). Desde el 1-dic el IC corre sobre Tradier y la cuenta da 401: 104 `ERROR` |
+| MEDIODIA | **Ninguna nueva** | 0 trades: 63 de 63 `MEDIODIA_SIN_MVS` (Sigma caído desde el 30-nov 9:59 ET). MED-1 sigue declarada y **sigue sin `juzgar_MED_1`**: mañana el Auditor va a devolver `SIN INSTRUMENTO` otra vez |
+
+**Hallazgo nuevo — POSIBLE BUG, se escala hoy: el conteo de impulsos no corre desde el 23-oct.**
+Las **150 ejecuciones de TENDENCIA** desde el 23-oct 10:26 ET traen `impulso.aplica: false`,
+«sin velas de 15m de la sesión en curso». La última que aplicó: 2026-10-23T14:26Z. Causa:
+`sigma_velas_15m.json` (y también el de 2m y el de 5m) tiene `updatedAt` **2026-10-23T17:00Z**
+(`GET /api/spx/sigma-velas?m=15`): desde ese día el daemon dejó de mandar velas en el POST de
+niveles, aunque los niveles sí siguieron llegando hasta el 30-nov. `velas15mSesionOHLC()` lee
+**solo** ese archivo, sin respaldo de Yahoo, así que devuelve `null` y la regla falla abierta.
+Qué dejó de aplicarse: el listón de 90 para alcista en impulso 3+ (rige con o sin v2) y, del 23-oct
+al 10-nov, la escalera de TP. Coincide con lo que el parte diario de hoy atribuyó a Sigma caído: no
+es eso, lleva 6 semanas. Lo que lea las velas de Sigma con respaldo (Reversión de apertura) cayó a
+Yahoo sin decirlo.
+
+**Bug del 3-dic (ya escalado en el diario):** 5 BEAR_CALL 7415/7425 con el POC congelado (7358) del
+lado ya roto; cierre por `TECHNICAL_STOP` a los 19–28 s. Sin commit al cierre del jueves.
+
+**TENDENCIA — notas para DIR-6 y para las reentradas (no se propone nada):**
+- Semana: n=20, 9 ganan. Bull Put n=14, 8 ganan, +$400; Bear Put n=1 −$340; el bucle del POC n=5
+  −$110. **DIR-6 se debilita:** el Bull Put del v2 acumulado (11-nov a 2-dic, dos huellas) queda en
+  n=22, −$350 (−$15,9 por trade); la semana pasada eran n=8 −$93,8. Bear Put n=15, +$1.135.
+- **Reentradas tras pérdida** (v2, las dos huellas, sin el bucle del POC): primero del día n=16
+  −$15,0 por trade · tras una ganancia n=9 +$108,9 · **tras una pérdida n=12 +$3,8**. La sospecha
+  de «reentradas en días de rango» no se sostiene con este número: se saca de la cola.
+
+**Calidad del dato:** spot n=1.286, mediana 4 s, p90 21 s, máx 160 s; 5 sobre 120 s (0,4 %, antes
+3,5 %). Mejoró porque **Sigma se cayó**: Yahoo 1.068 (4 s) y Sigma 218 (22 s), todas de antes del
+30-nov 9:59 ET. Desde entonces muros y gamma salen del cálculo interno (sesgo negativo medido) en
+todos los trades. Sellos 128 de 519, los de siempre. Libro: los 5 de siempre.
+`CIERRE_PRE_CLOSE_30MIN` sin cotización 18 de 21 (MEDIODIA). **Rojo** por el POC del 3-dic.
+
+**Embudo:** TENDENCIA `NO_PULLBACK_2M` 787 (1.057), 248 sin fase de 15m · `POSITION_OPEN` 163 (46)
+· `NO_STRIKES` delta 0,3: 43 (0) · `V2_BLOQUEA` 17 (33), todo freno del premercado, DIR-5 ya no
+aparece · `GATE_CREDITO_RIESGO` 16, entre 17,4 % y 17,9 %. REVERSION `SIN_ALEJAMIENTO` 675 (328),
+alejamientos de 0,03–0,06 % · `SCORE_FAIL` 174, 158 en 0 %. IRONBALLS «no se pudieron leer las
+patas» 9 (2) y cierres de Pipe sin posición 13 (2).
+
+### 2026-11-26 (bis) · revisión SEMANAL del jueves, 20 a 26-nov — 1 PROPUESTA (MED-1)
+
+2.817 evaluaciones contra 2.183 en la previa. ⚠️ **La previa está recortada** (el log arranca el
+17-nov 12:11 ET, faltan ~15,7 h de sesión): comparo por proporción. El 26-nov fue Thanksgiving
+(0 evaluaciones): la semana tiene 4 sesiones (20, 23, 24, 25-nov).
+
+**Resultado de la semana (comparables, `resultadoOficial`, bruto):** TENDENCIA n=6, 3 ganan, +$80
+(bajista n=4 +$480; alcista n=2 −$400, el 23-nov a favor del gap de +4,6 %). MEDIODIA n=4, 2
+ganan, −$440 (incluye el −$645 del TP con valor bajo el intrínseco del 25-nov). REVERSION apertura
+n=3, 2 ganan, +$250. NEUTRAL n=1 (IC 1DTE, −$45).
+
+**Propuestas por familia:**
+
+| Familia | Propuesta | Por qué |
+|---|---|---|
+| TENDENCIA | **Ninguna** | El v2 lleva **22 de ~30** trades (norma 3). Cualquier ALTO ahora se mezcla con él |
+| REVERSION | **Ninguna** | Apertura n=10 desde el 2-oct (4 ganan, −$30). El tope de gap tiene n=1 (23-nov) |
+| NEUTRAL | **Ninguna** | 1 trade en la semana; 59 de 76 `GATE_FAIL` por gamma negativo, como dice la regla |
+| MEDIODIA | **MED-1** (propuesta 15) | n=34; spot a ≥ un ala del centro: n=12, −$142 por trade, contra −$8 |
+
+**TENDENCIA — el v2 partido por instrumento** (11 a 25-nov, n=22, +$725, todas `b83c9784`): Bull
+Put (crédito, toda la mitad alcista) **n=8, 3 ganan, −$750 (−$93,8 por trade)**, las últimas 5
+seguidas en pérdida (−$1.080); Bear Put (débito) **n=14, 10 ganan, +$1.475 (+$105,4)**. Es la
+misma geometría de DIR-6 (propuesta 12): TP 75 % / SL 75 % no la arregló para el crédito. **No se
+propone**: v2 en 22 de 30 y el confundido de régimen de DIR-6 sigue sin instrumento. Se anota en
+DIR-6.
+
+**Calidad del dato:** spot n=1.199, mediana 12 s, p90 63 s, máx 180 s; 42 sobre 120 s (3,5 %,
+antes 3,7 %), ninguno pasó el tope de 180 s. Sigma (primaria) 24 s de mediana contra Yahoo 4 s:
+la primaria es más vieja que el respaldo, por la cadencia de 2 min del daemon. Sigma tuvo huecos
+de 71 min (20-nov), 22 min (24-nov) y quedó caído desde las 12:28 del 25-nov. Sellos 128 de 498
+(el atraso de siempre; lo nuevo viene sellado). Libro: los 5 de siempre. `CIERRE_PRE_CLOSE_30MIN`
+sin cotización 18 de 20 (es MEDIODIA, todos los días). **Rojo** por el TP de MEDIODIA del 25-nov
+(decidido con 10,10 bajo un intrínseco de 15), sin commit que lo corrija al 26-nov.
+
+**Embudo por proporción (previa recortada):** TENDENCIA `NO_PULLBACK_2M` 41,5 % (39,7 %), 433 sin
+fase de 15m; `SCORE_FAIL` 1,1 % (4,5 %), 26 de 30 por el listón tras pérdida; `V2_BLOQUEA` 61 (29),
+casi todo DIR-5 junto al Put Wall (34 el 20-nov, 22 el 24-nov); `META_DIA_ALCANZADA` 20 (68);
+`POSITION_OPEN` 76 (28). REVERSION `SIN_ALEJAMIENTO` 14,8 % (9,4 %); `SCORE_FAIL` 213, 203 en 0 %.
+NEUTRAL `POSITION_CHECK_MISMATCH` 67 (11), para la Torre.
 
 ### 2026-11-19 (bis) · revisión SEMANAL del jueves, 13 a 19-nov — SIN PROPUESTA
 
@@ -3051,6 +3218,25 @@ además se exige un **mínimo de puntos restantes** al objetivo: el 2-oct el obj
 1,96 pts al cierre de la vela, y un credit spread de delta 0,50 no recupera el cruce con 2 pts.
 `apertura.entrada.restantePtsAlEntrar` ya se graba en cada ejecución para medirlo.
 Cambia qué trades existen → es cambio de estrategia, no bug.
+
+### FONDEO-MES-1. Señales de día de A y B calculadas sobre el MES en vez del SPX — FONDEO, impacto ALTO (para el viernes 4-dic)
+
+Hoy, de 9:30 a 4 pm, A y B toman la señal 15m/2m calculada sobre el **SPX** y la ejecutan al
+precio del **MES**. Desde el 3-dic los gráficos están separados (SPX = sugerencia con Discord;
+MES 24h = ejecución), pero la regla sigue cruzando las dos series.
+
+Lo que lo motiva (3-dic, observación de Guillermo: *"el MES se adelanta al movimiento"*): ese
+día la fase 15m del MES pasó a **Fase 2 a las 10:15** y la del SPX seguía en **Fase 4 hasta las
+11:15** (neutral a las 11:30). No es que el MES adivine: sus EMAs de 15m ya digirieron la noche
+(caída hasta ~7.310 a las 8 am y rebote), mientras que las del SPX saltan del cierre de ayer a la
+apertura de hoy y arrastran ese hueco ~5 horas (la EMA20 de 15m). En días sin movimiento de
+noche las dos fases deberían coincidir casi siempre.
+
+Qué medir antes de decidir: con los días de MES que hay guardados (desde el 1-dic, dxLink da
+~6), comparar señal por señal (hora, lado, precio de entrada y resultado con stop/metas de A y
+B) la versión SPX contra la versión "todo MES". Separar días con gap/movimiento nocturno de días
+sin él. Con tan pocos días es probable que salga MUESTRA INSUFICIENTE: decidir igual si se junta
+muestra en sombra (calcular las dos y operar una).
 
 ## Decisiones pendientes (no son sugerencias, son cosas sin responder)
 

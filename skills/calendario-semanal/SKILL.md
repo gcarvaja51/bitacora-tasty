@@ -1,6 +1,6 @@
 ---
 name: calendario-semanal
-description: Rutina semanal que trae la "AGENDA SEMANAL – SIGMA CLUB" del grupo de WhatsApp "Notificaciones 5 de Opción Sigma" (cuenta usa) y carga las sesiones en el Google Calendar de Guillermo, en hora del Este. Se activa con "/calendario-semanal", "calendario semanal", "carga la agenda de Sigma", "pasa las sesiones de la semana al calendario", o los lunes a las 11:00am vía la Tarea Programada de Windows (martes si el lunes es festivo en NY).
+description: Rutina semanal que trae la "AGENDA SEMANAL – SIGMA CLUB" del grupo de WhatsApp "Notificaciones 5 de Opción Sigma" (cuenta usa) y carga las sesiones en el Google Calendar de Guillermo, en hora del Este. Se activa con "/calendario-semanal", "calendario semanal", "carga la agenda de Sigma", "pasa las sesiones de la semana al calendario", o los lunes a la 1:20pm vía la Tarea Programada de Windows (martes si el lunes es festivo en NY).
 ---
 
 # Calendario semanal de Sigma Club
@@ -10,7 +10,7 @@ de Guillermo (`guillermo.alu@gmail.com`). Creada el 2026-09-28.
 
 ## La regla, tal como la pidió Guillermo
 
-- **Todos los lunes a las 11:00am** (hora Colombia) se busca la agenda y se carga.
+- **Todos los lunes a la 1:20pm** (hora Colombia) se busca la agenda y se carga.
 - **Si a esa hora no está, se sigue mirando cada hora** hasta que la publiquen.
 - **Si el lunes es festivo en NY, la agenda la publican el martes**: ese lunes no
   se busca y se hace el martes. (Comprobado: la semana del 7-sep-2026, Labor Day,
