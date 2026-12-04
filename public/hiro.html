@@ -364,7 +364,7 @@ const fmtB = (v) => { const a = Math.abs(v); return (v < 0 ? '-' : '') + (a >= 1
 const base = {
   layout: { background: { color: '#141414' }, textColor: '#9a9a9a', fontSize: 11 },
   grid: { vertLines: { color: '#202020' }, horzLines: { color: '#202020' } },
-  timeScale: { borderColor: '#2a2a2a', timeVisible: true, secondsVisible: false, minimumHeight: matchMedia('(max-width: 720px)').matches ? 36 : 0 },   // 2-dic: en el celular el eje de horas más alto, para arrastrarlo con un dedo
+  timeScale: { borderColor: '#2a2a2a', timeVisible: true, secondsVisible: false, minimumHeight: matchMedia('(max-width: 720px)').matches ? 36 : 0, rightOffset: matchMedia('(max-width: 720px)').matches ? 12 : 0 },   // 4-dic: en el celular, espacio a la derecha para que los rótulos de las líneas no tapen las últimas velas   // 2-dic: en el celular el eje de horas más alto, para arrastrarlo con un dedo
   crosshair: { mode: 0 },
   handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: { time: true, price: true }, mouseWheel: true, pinch: true },
   handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
@@ -1405,14 +1405,23 @@ function luzColor(c) {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 function pedirLienzo() { if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; lienzo(); }); } }
+// 4-dic (Guillermo: "tampoco se ve la marca fucsia de la entrada"): las marcas de las entradas (C fucsia, A y B) se dibujan al
+// FINAL, encima de las etiquetas de nivel (POC, VAH, muros...): la entrada más reciente cae junto al eje y las etiquetas la tapaban
+let marcasLienzo = null;
 function lienzo() {
-  try { lienzoNiveles(); } finally { etiquetasNivel(); }
+  try { lienzoNiveles(); } finally { etiquetasNivel(); marcasArriba(); }
+}
+function marcasArriba() {
+  if (!marcasLienzo) return;
+  const { W, H, izq } = marcasLienzo, dpr = window.devicePixelRatio || 1, ctx = $('lienzo').getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, izq * dpr, 0);
+  try { lienzoEntradasC(ctx, W, H); lienzoEjecucionesAB(ctx, W, H); } catch {}
 }
 function lienzoNiveles() {
   // tamaño tomado del contenedor (no del lienzo: si no, el lienzo se agranda solo en cada redibujo)
   const cv = $('lienzo'), dpr = window.devicePixelRatio || 1, H = $('gMain').clientHeight; let W = $('gMain').clientWidth;
   if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
-  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); zonas = [];
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); zonas = []; marcasLienzo = null;
   // 28-nov: con "HIRO sobre el gráfico" hay eje a la izquierda: el panel empieza después de él
   let izq = 0; try { izq = capaOn('hiro') && est.hiro.sobre ? gM.priceScale('left').width() : 0; } catch { izq = 0; }   // 29-nov: antes del primer dibujo el eje izquierdo no existe ("Value is null")
   if (izq) { ctx.setTransform(dpr, 0, 0, dpr, izq * dpr, 0); W -= izq; }
@@ -1489,8 +1498,7 @@ function lienzoNiveles() {
   lienzoSenal(ctx, W, H);
   lienzoSesiones(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
-  lienzoEntradasC(ctx, W, H);
-  lienzoEjecucionesAB(ctx, W, H);
+  marcasLienzo = { W, H, izq };   // las marcas de entradas se dibujan después, en marcasArriba()
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
   // 76 % si está el de GexBot Classic, que va del 45 % hacia la derecha) y van más finas; la etiqueta sigue en el eje.
@@ -2121,20 +2129,21 @@ function pintarCuentaC(c) {
   // 3-dic (Guillermo: "sugerencia en SPX y ejecución en MES"): entrada, stop, meta y mitad son de la ejecución (precio del MES):
   // se dibujan solo en MES 24h. En el gráfico del SPX queda el panel de texto de la cuenta C.
   const series = esMes() ? [sBase] : [];
+  const bC = esMes() ? baseVista() : baseMes;   // 4-dic: la base del eje (mesData.base), no la de la cuenta: el stop 7340 salía como 7340,88
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
     html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt || 'manual'}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
       + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
     // 1-dic (Guillermo): stop, take profit y mitad se ARRASTRAN con el mouse (↕); sin take profit, una línea tenue a 40 pts para ponerlo
-    const ls = [[a.entrada - baseMes, '#a78bfa', `C${a.tt || 'M'} entrada`, 0, 1, null],
-      [a.stop - baseMes, '#f23645', `↕ C${a.tt || 'M'} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}`, 2, 2, 'stop'],
-      a.meta != null ? [a.meta - baseMes, '#22c55e', `↕ C${a.tt || 'M'} take profit`, 2, 2, 'meta'] : [a.entrada + (a.lado === 'C' ? 40 : -40) - baseMes, 'rgba(34,197,94,0.45)', `↕ C${a.tt || 'M'} take profit: arrástrala para ponerlo`, 2, 1, 'meta'],
-      ...(!a.parcialHecho && a.mitad != null ? [[a.mitad - baseMes, '#089981', `↕ C${a.tt || 'M'} mitad`, 1, 2, 'mitad']] : [])];
+    const ls = [[a.entrada - bC, '#a78bfa', `C${a.tt || 'M'} entrada`, 0, 1, null],
+      [a.stop - bC, '#f23645', `↕ C${a.tt || 'M'} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}`, 2, 2, 'stop'],
+      a.meta != null ? [a.meta - bC, '#22c55e', `↕ C${a.tt || 'M'} take profit`, 2, 2, 'meta'] : [a.entrada + (a.lado === 'C' ? 40 : -40) - bC, 'rgba(34,197,94,0.45)', `↕ C${a.tt || 'M'} take profit: arrástrala para ponerlo`, 2, 1, 'meta'],
+      ...(!a.parcialHecho && a.mitad != null ? [[a.mitad - bC, '#089981', `↕ C${a.tt || 'M'} mitad`, 1, 2, 'mitad']] : [])];
     if (esMes()) nivelesC.push(...ls.filter((x) => x[1] !== 'rgba(34,197,94,0.45)').map((x) => +x[0]));   // la línea tenue de TP sin poner no estira la escala
     for (const sr of series) for (const [p, color, title, st, w, campo] of ls) {
       const l = sr.createPriceLine({ price: +p, color, lineWidth: w, lineStyle: st, axisLabelVisible: true, title });
       lineasC.push([sr, l]);
-      if (campo && sr === sBase) arrastrablesC.push({ linea: l, a, campo, fin, base: baseMes });
+      if (campo && sr === sBase) arrastrablesC.push({ linea: l, a, campo, fin, base: bC });
     }
   }
   if (cerr) html += `<div class="filaC tit">Cerradas hoy: ${cerr}</div>`;

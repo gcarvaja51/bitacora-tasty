@@ -158,8 +158,9 @@ function aperturas(todas = false) {
 }
 const tNY = (t) => { let v = cacheNY.get(t); if (v == null) { const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value])); v = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) / 1000; cacheNY.set(t, v); } return v; };
 
+const MOVIL = matchMedia('(max-width: 720px)').matches;
 const g = LightweightCharts.createChart($('grafico'), { layout: { background: { color: '#0e0e10' }, textColor: '#c8c8d0' }, grid: { vertLines: { color: '#1a1a1e' }, horzLines: { color: '#1a1a1e' } },
-  timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2a2a2a', rightOffset: 8 }, rightPriceScale: { borderColor: '#2a2a2a' }, crosshair: { mode: 0 }, autoSize: true });
+  timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#2a2a2a', rightOffset: MOVIL ? 16 : 8 }, rightPriceScale: { borderColor: '#2a2a2a' }, crosshair: { mode: 0 }, autoSize: true });
 const sNY = g.addHistogramSeries({ priceScaleId: 'ny', priceLineVisible: false, lastValueVisible: false });
 g.priceScale('ny').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
 // 4-dic (Guillermo: "no veo el take profit y el stop loss en el celular"): la escala incluye SIEMPRE entrada, stop, take profit y
@@ -248,7 +249,7 @@ async function pintarLargo(ajustar) {
   g.applyOptions({ timeScale: { timeVisible: !diaria } });
   nivelesYPosiciones();
   $('estado').textContent = `${r.continuo ? 'MES continuo' : r.simbolo.replace(':XCME', '').replace('/', '')} · ${v.length} velas de ${tf} · las señales y el panel para aprobar están en 1m–15m`;
-  if (ajustar) g.timeScale().setVisibleLogicalRange({ from: Math.max(0, v.length - 150), to: v.length + 5 });
+  if (ajustar) g.timeScale().setVisibleLogicalRange({ from: Math.max(0, v.length - 150), to: v.length + (MOVIL ? 16 : 5) });
 }
 $('fecha').onchange = () => { fechaSel = $('fecha').value || null; cargar(true); };
 
@@ -291,7 +292,7 @@ function pintar(ajustar) {
   sNY.setData(v.filter(vis).map((x) => { const ms = x.k; return { time: tNY(x.t), value: 1, color: ab.has(ms) ? 'rgba(167,139,250,0.35)' : fondo && ms >= 930 && ms < 1320 ? 'rgba(120,120,140,0.10)' : 'rgba(0,0,0,0)' }; }));
   marcas();
   nivelesYPosiciones();
-  if (ajustar) { const tDesde = Number.isFinite(desde) ? tNY(desde) : Infinity, i0 = velas.findIndex((x) => x.time >= tDesde); g.timeScale().setVisibleLogicalRange({ from: Math.max(0, (i0 < 0 ? velas.length - 200 : i0) - 20), to: velas.length + 8 }); }
+  if (ajustar) { const tDesde = Number.isFinite(desde) ? tNY(desde) : Infinity, i0 = velas.findIndex((x) => x.time >= tDesde); const f0 = Math.max(0, (i0 < 0 ? velas.length - 200 : i0) - 20); g.timeScale().setVisibleLogicalRange({ from: f0, to: velas.length + (MOVIL ? Math.max(16, Math.ceil((velas.length - f0) * 0.3)) : 8) }); }   // 4-dic: en el celular más espacio a la derecha (los rótulos tapaban la marca de la entrada)
 }
 function decisionDe(s) { const ds = (fondeo && fondeo.decisiones) || []; return ds.find((d) => d.fecha === datos.fecha && d.tt === s.tt && d.lado === s.lado && d.fin === s.fin); }
 function marcas() {
