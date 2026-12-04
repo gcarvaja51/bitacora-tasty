@@ -1083,7 +1083,10 @@ function accionPrecio() {
   if (cierres.length < 21) return null;
   let e10 = null, e20 = null; const a10 = 2 / 11, a20 = 2 / 21;
   for (const x of cierres) { e10 = e10 == null ? x.c : a10 * x.c + (1 - a10) * e10; e20 = e20 == null ? x.c : a20 * x.c + (1 - a20) * e20; }
-  return { c: e10 > e20 ? 'V' : 'R', ob: `EMA10 ${e10.toFixed(2)} ${e10 > e20 ? '>' : '<'} EMA20 ${e20.toFixed(2)}` };
+  // 3-dic (Guillermo: "para todo lo que sea TTD calculado por nosotros"): por fase, como el TTD de fases — verde = EMA10 > EMA20
+  // y cierre sobre las dos (fase 2), rojo = EMA10 < EMA20 y cierre bajo las dos (fase 4), blanco = transición (fase 1 o 3)
+  const c = cierres[cierres.length - 1].c, f2 = e10 > e20 && c > e10 && c > e20, f4 = e10 < e20 && c < e10 && c < e20;
+  return { c: f2 ? 'V' : f4 ? 'R' : 'B', ob: `${f2 ? 'fase 2' : f4 ? 'fase 4' : e10 > e20 ? 'fase 3' : 'fase 1'} · EMA10 ${e10.toFixed(2)} ${e10 > e20 ? '>' : '<'} EMA20 ${e20.toFixed(2)} · cierre ${c.toFixed(2)}` };
 }
 function filasTTD() {
   const spx = spxActual(), F = [];
