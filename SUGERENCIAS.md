@@ -969,6 +969,24 @@ hecho una mariposa neutral esos mismos días.
 
 ## Anotaciones diarias — sin propuesta todavía (lun–jue se anota)
 
+### 2026-12-04 · ¿exigir el cruce de EMAs de 2 min en el gatillo? — NO, los datos dicen lo contrario
+
+Pregunta de Guillermo (venta 15m de las 12:06 con la EMA10 de 2m todavía sobre la EMA20): *"en 2 minutos no veo cruce de emas"*.
+La regla no pide cruce de medias: pide que la vela de 2 min cierre fuera de las dos EMAs tras el retroceso a la EMA20.
+`scripts/estudio_cruce_2m.js` recalcula las señales de día (SPX, regla actual, sin maduras) del 20-nov al 4-dic y simula cada una
+aislada con la regla de A/B (6 contratos, stop 20 con trailing, mitad +8/+5, resto +12/+10, neto de comisión):
+
+| | n | ganan | total | por señal |
+|---|---|---|---|---|
+| 15m con EMAs de 2m ya cruzadas | 11 | 4 (36 %) | −$925 | −$84 |
+| 15m **sin** cruce | 10 | 8 (80 %) | +$1.592 | +$159 |
+| 5m con EMAs cruzadas | 66 | 38 (58 %) | −$492 | −$7 |
+| 5m **sin** cruce | 10 | 6 (60 %) | +$765 | +$77 |
+
+Exigir el cruce habría quitado justo las mejores entradas: las sin cruce son las que entran temprano, apenas termina el retroceso.
+Muestra chica (10 por grupo, 10 días, precio del SPX, señales aisladas). No se cambia nada. Si alguna vez se quiere filtrar, la
+pista va al revés (EMAs muy separadas a favor = entrada tardía), y habría que medirlo con más días.
+
 ### 2026-12-04 · filtro de noche de A y B (ATR y horario) — EN ESPERA, decisión de Guillermo
 
 Pregunta de Guillermo: *"las entradas que están filtradas por el ATR, ¿cómo les ha ido?"*. Simulación aislada de cada señal de
