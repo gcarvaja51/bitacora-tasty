@@ -550,7 +550,7 @@ setInterval(() => {
     desarmar(); guardar('hiroCtrC', ctr);
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), lado, contratos: ctr, decision: 'manual' }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
     aviso(r.ok ? `<b style="color:#22c55e">✓ ${lado === 'C' ? 'Compra' : 'Venta'} de ${r.decision.contratos} MES en ${r.decision.precio}</b> · cuenta C` : `<b style="color:#ef4444">${r.error || 'no se pudo'}</b>`);
-    setTimeout(cargarDecisiones, 700);
+    cargarDecisiones();
   }));
   setInterval(() => {
     const p = (() => { if (esMes()) { const u = mesData.velas[mesData.velas.length - 1]; return u && Date.now() - u[0] < 5 * 60000 ? u[4] : null; } const u = velasDia[velasDia.length - 1]; return u && baseMes ? u.c + baseMes : null; })();
@@ -2143,7 +2143,7 @@ function pintarCuentaC(c) {
 async function ajustarC(z, cambios) {
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), tt: +z.a.tt, lado: z.a.lado, fin: +z.fin, decision: 'ajustar', ...cambios }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
   if (!r.ok) $('estado').textContent = '⚠ ' + (r.error || 'no se pudo mover la línea');
-  setTimeout(cargarDecisiones, 600);
+  cargarDecisiones();
   return r;
 }
 const yEnMain = (ev) => { const rc = $('gMain').getBoundingClientRect(), pt = ev.touches ? ev.touches[0] : ev; return pt.clientY - rc.top; };
@@ -2183,7 +2183,7 @@ $('panelC').addEventListener('click', async (ev) => {
     si.disabled = true; guardar('hiroCtrC', +si.dataset.c);
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), lado: si.dataset.l, contratos: +si.dataset.c, decision: 'manual' }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
     $('mMsg').innerHTML = r.ok ? ` <b style="color:#22c55e">✓ ${r.decision.lado === 'C' ? 'compra' : 'venta'} de ${r.decision.contratos} MES en ${r.decision.precio}</b>` : ` <b style="color:#ef4444">${r.error || 'no se pudo'}</b>`;
-    setTimeout(cargarDecisiones, 800); return;
+    cargarDecisiones(); return;
   }
   const b = ev.target.closest('.xC'); if (!b) return;
   b.disabled = true; b.textContent = '…';
@@ -2192,7 +2192,7 @@ $('panelC').addEventListener('click', async (ev) => {
     .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
   b.textContent = r.ok ? `cerrada en ${r.decision.cierre.precio}` : '✕';
   if (!r.ok) { b.disabled = false; b.title = 'No se pudo: ' + r.error; }
-  setTimeout(cargarDecisiones, 2000);
+  cargarDecisiones();   // 3-dic: el servidor responde con la cuenta ya recalculada: se refresca en el acto
 });
 setInterval(cargarDecisiones, 15000); setTimeout(cargarDecisiones, 4000);
 function marcaDecision(ctx, tt, s, x, yTop, w, h) {

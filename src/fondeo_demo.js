@@ -136,7 +136,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
     // 1-dic (Guillermo: "era más para saber que todo estuviera bien, esa no cuenta"): una entrada excluida no se simula ni cuenta
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && !d.excluida && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
       .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ...(d.metaPts != null ? { metaPts: d.metaPts } : {}), ...(d.mitadPts != null ? { mitadPts: d.mitadPts } : {}), ses: true,
-        manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + 1, precio: d.cierre.precio } : null }))
+        manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + (d.cierre.inmediato ? 0 : 1), m: msDeReal(d.cierre.at), precio: d.cierre.precio } : null }))
       .sort((a, b) => a.fin - b.fin);
     return { lista, tt: null, r30: null };
   }
@@ -224,7 +224,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       const vivas = pos.filter((p) => v.m >= p.desde);
       if (!vivas.length) continue;
       // 1-dic (Guillermo: "cerremos la que está abierta en profit"): cierre a mano al precio del minuto en que lo pidió
-      for (const p of vivas) if (p.manual && v.m >= p.manual.fin) cerrar(p, p.manual.precio, p.manual.fin - 1, 'cierre manual');
+      for (const p of vivas) if (p.manual && v.m >= p.manual.fin) cerrar(p, p.manual.precio, p.manual.m ?? p.manual.fin - 1, 'cierre manual');
       if (!pos.some((p) => v.m >= p.desde)) continue;
       const vivas2 = pos.filter((p) => v.m >= p.desde); vivas.length = 0; vivas.push(...vivas2);
       if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre ' + hmS(flat)); continue; }
@@ -301,6 +301,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : s.mitadPts != null ? r2(s.c + d * s.mitadPts) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}) });
   }
   avanzar(24 * 60);
+  // 3-dic: un cierre manual ya pedido se asienta en el acto, aunque la vela de su minuto todavía no haya llegado
+  for (const p of [...pos]) if (p.manual && p.manual.m != null && p.manual.fin === p.manual.m && !res.quemada && !res.pausa) cerrar(p, p.manual.precio, p.manual.m, 'cierre manual');
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
   // 1-dic (Guillermo: "muevo el stop pero no se queda, vuelve a donde estaba"): en vivo, un ajuste que todavía no rige (rige desde
   // el minuto siguiente al cambio) ya se muestra en la posición abierta, marcado pendiente. Solo presentación: cada minuto la
@@ -456,8 +458,12 @@ class FondeoDemo {
     return null;
   }
   // un tick por minuto: cierra los días pendientes y recalcula el de hoy
-  async tick() {
-    if (this._ocupado) return; this._ocupado = true;
+  // 3-dic (Guillermo: "después que le doy click para el cierre... se demora mucho... que sea automático e inmediato"): si llega una
+  // decisión mientras otro recálculo está corriendo, antes se perdía y esperaba al ciclo siguiente (60 s). Ahora se encadena otro
+  // recálculo al terminar, y quien lo pide puede esperarlo (la API responde con la cuenta ya recalculada).
+  tick() { if (this._ocupado) { this._otra = true; return this._promesa; } this._promesa = this._tick(); return this._promesa; }
+  async _tick() {
+    this._ocupado = true; this._otra = false;
     try {
       const { dia: hoy, ms: ahoraS } = this.sesionAhora();
       let cambio = false;
@@ -491,6 +497,7 @@ class FondeoDemo {
         }
       }
     } catch (e) { this.log('[fondeo-demo] ' + e.message); } finally { this._ocupado = false; }
+    if (this._otra) return this._tick();
   }
   // Simulación de un rango ya cerrado (p. ej. noviembre), en memoria, para ver cómo habría ido.
   async simular(desde, hasta) {
@@ -553,7 +560,7 @@ class FondeoDemo {
     if (d.cierre) return { ok: false, error: 'ya tenía cierre manual' };
     const { precio, fuente } = this.ultimoPrecio(hoy);
     if (precio == null) return { ok: false, error: 'sin precio' };
-    d.cierre = { at, precio, fuente, cuando: new Date().toISOString() };
+    d.cierre = { at, precio, fuente, inmediato: true, cuando: new Date().toISOString() };   // 3-dic: se asienta en su propio minuto, sin esperar la vela siguiente
     this.guardar(); this.tick();
     return { ok: true, decision: d };
   }

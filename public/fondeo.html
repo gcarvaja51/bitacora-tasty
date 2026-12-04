@@ -246,7 +246,7 @@ document.addEventListener('click', async (ev) => {
     body: JSON.stringify({ fecha: b.dataset.f, tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) })
     .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
   b.textContent = r.ok ? `cerrada en ${p1(r.decision.cierre.precio)}` : `no se pudo: ${r.error}`;
-  setTimeout(cargar, 3000);
+  cargar();   // 3-dic: el servidor responde con la cuenta ya recalculada
 });
 cargar(); setInterval(() => { if (modo === 'vivo') cargar(); }, 30000);
 </script>
