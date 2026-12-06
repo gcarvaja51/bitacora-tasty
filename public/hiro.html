@@ -2439,7 +2439,10 @@ async function cargar() {
     if (gj && gj.ok) { gpTodo = (inc ? gpTodo : []).concat(gj.lecturas || []); gpDe = fecha; }
   }
   $('selFecha').value = fecha; cargarCapturas();
-  $('fecha').textContent = new Date(fecha + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  {   // en MES el encabezado dice el día de la sesión del MES (desde las 6 pm de la víspera), no el último día del SPX
+    const fs = fechaSesion(), largo = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    $('fecha').textContent = esMes() && fs !== fecha ? largo(fs) + ' · sesión MES' : largo(fecha);
+  }
   aplicarCorte();
   if (primera) {
     irAHoy();   // modo MES: centrado en la sesión; SPX: el día completo
