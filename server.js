@@ -17408,6 +17408,15 @@ app.get('/api/mes', async (req, res) => {
       velas: velas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), previas: previas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), senales });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// 6-dic (Guillermo: "arriba en Discord data aparece el resultado de SPX, pon también el de MES"): último precio del MES y cierre
+// de la sesión anterior, liviano (la cabecera de Discord data lo pide cada 15 s también en la vista SPX; /api/mes pesa ~370 KB).
+app.get('/api/mes/ultimo', (req, res) => {
+  try {
+    const ses = fondeoDemo.sesionAhora(), velas = mes.sesion(ses.dia), previas = mes.previas(ses.dia, 1);
+    const u = velas[velas.length - 1] || previas[previas.length - 1] || null, p = velas.length ? previas[previas.length - 1] : null;
+    res.json({ ok: true, contrato: (contratoMes(ses.dia) || {}).simbolo || null, dia: ses.dia, precio: u ? u.c : null, t: u ? u.t : null, cierrePrevio: p ? p.c : null });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 // 1-dic: temporalidades largas del gráfico MES 24h (30m, 1h, 4h del contrato vigente; 1D, 1W, 1M del continuo). Solo lectura.
 app.get('/api/mes/historia', async (req, res) => {
   if (!['30m', '1h', '4h', '1D', '1W', '1M'].includes(String(req.query.tf))) return res.status(400).json({ ok: false, error: 'tf: 30m, 1h, 4h, 1D, 1W o 1M' });

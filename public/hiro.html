@@ -195,7 +195,7 @@
     body.movInfo #recuadros, body.movInfo #gpEstado { display:flex; }
     body.movInfo #gpEstado { display:block; }
     #recuadros { right:70px; } .rec { max-width:none; font-size:10.5px; padding:3px 6px; }
-    .fecha, #bDiv, header .logo span, .tick div:nth-child(n+2) { display:none; }
+    .fecha, #bDiv, header .logo span, .tick div:nth-child(n+3) { display:none; }
     .barra { gap:5px; padding:3px 6px; }
     .tf > button { padding:5px 4px; font-size:11.5px; } .seg > button { padding:5px 7px; font-size:11.5px; }
     .bRepro, .navFecha button, .navFecha input { padding:4px 6px; font-size:11.5px; }
@@ -215,6 +215,7 @@
   <div id="cuentaC" title="Cuenta C (las señales que tú apruebas) en vivo"></div>   <!-- 1-dic (Guillermo): arriba, junto al título, para ganar espacio -->
   <div class="tick">
     <div>^SPX <b id="tSpx">—</b><br><span id="tSpxCh">—</span></div>
+    <div title="Futuro MES (contrato vigente): último precio y cambio contra el cierre de la sesión anterior (5 pm de NY)"><span id="tMesNom" style="margin:0">MES</span> <b id="tMes">—</b><br><span id="tMesCh">—</span></div>
     <div class="soloSpx">Calls <b id="tC" style="color:var(--azul)">—</b><br><span style="font-size:11px;color:#888">HIRO acumulado</span></div>
     <div class="soloSpx">Puts <b id="tP" style="color:var(--naranja)">—</b><br><span style="font-size:11px;color:#888">HIRO acumulado</span></div>
   </div>
@@ -593,6 +594,18 @@ let fecha = null, filasHiro = [], velasDia = [], cierrePrevio = null, muros = nu
 // quedan a la altura de los niveles del SPX y TODAS las capas de Discord siguen alineadas sin tocarlas; el eje muestra el precio
 // real del MES (el formateador le suma la base). Las capas de Discord solo existen de 9:30 a 4 pm: de noche no dibujan nada.
 let mercado = leer('hiroMercado', 'SPX'), mesData = null;
+// 6-dic (Guillermo: "arriba en Discord data aparece el resultado de SPX, pon también el de MES"): cuadro del MES junto al ^SPX, en las
+// dos vistas, con el cambio contra el cierre de la sesión anterior. En gris si el último minuto tiene más de 5 min (mercado cerrado).
+async function tickMes() {
+  try {
+    const j = await fetch('/api/mes/ultimo').then((r) => r.json()); if (!j.ok || j.precio == null) return;
+    const viejo = !j.t || Date.now() - j.t > 5 * 60000;
+    $('tMesNom').textContent = 'MES' + (j.contrato ? ' ' + String(j.contrato).replace(/^\/?MES/, '').replace(/:.*/, '') : '');
+    $('tMes').textContent = j.precio.toFixed(2); $('tMes').style.color = viejo ? '#888' : '';
+    if (j.cierrePrevio) { const ch = j.precio - j.cierrePrevio; $('tMesCh').innerHTML = `<span class="${ch < 0 ? 'neg' : 'pos'}">${ch < 0 ? '↓' : '↑'} ${ch.toFixed(2)} (${(ch / j.cierrePrevio * 100).toFixed(2)}%)</span>${viejo ? ' <span style="color:#888">cerrado</span>' : ''}`; }
+  } catch (e) { /* sin conexión: queda el último valor */ }
+}
+tickMes(); setInterval(tickMes, 15000);
 const esMes = () => mercado === 'MES' && mesData && mesData.ok;
 // 3-dic (Guillermo: "separemos todo... el de SPX con todo el apoyo de Discord y MES con lo que tenemos y calculamos"): en MES 24h
 // no se dibuja nada que venga del SPX o de Discord (muros Sigma, gamma, GexBot, HIRO, Bola 8, Tradytics, option flow, TTD de
