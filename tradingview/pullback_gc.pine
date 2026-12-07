@@ -52,6 +52,10 @@ float meta5       = input.float(10, "5m · el resto a (pts)", group = "Orden")
 bool  alertaGris  = input.bool(false, "Alertar también las grises (maduras o filtradas)", group = "Alertas")
 bool  verEmas     = input.bool(true, "Ver EMAs 10/20 de 2m y EMA10 de la temporalidad", group = "Vista")
 bool  verHora     = input.bool(false, "Poner la hora (NY) en cada etiqueta", group = "Vista")
+bool  simCuenta   = input.bool(true, "Simular la cuenta (15m = A, 5m = B): vela de entrada fucsia, líneas y alerta solo cuando entra", group = "Cuenta")
+int   extraCtr    = input.int(2, "Extra de la 15 +1: contratos (solo 15m, una vez por posición)", minval = 0, group = "Cuenta")
+float extraMeta   = input.float(6, "Extra de la 15 +1: take profit (pts)", group = "Cuenta")
+float comision    = input.float(1.9, "Comisión por MES, ida y vuelta ($)", group = "Cuenta")
 
 // ── velas de la temporalidad, armadas con las de 1 min (alineadas al reloj, como en el servidor) ──
 type Agg
@@ -136,6 +140,62 @@ minLocal(int t, string tz) => hour(t, tz) * 60 + minute(t, tz)
 // día de sesión del MES (arranca a las 6 pm de NY): se corre la hora 6 h y se toma la fecha
 diaSesion(int t) => year(t + 6 * 3600000, NY) * 10000 + month(t + 6 * 3600000, NY) * 100 + dayofmonth(t + 6 * 3600000, NY)
 
+// ── la cuenta simulada (como simularDia de src/fondeo_demo.js, sin las reglas de MFFU ni las noticias) ──
+// Una posición a la vez; la 15 +1 del mismo lado con la posición abierta suma el extra (stop 20 propio que sigue, TP corto, sin
+// mitad). Minuto a minuto con las velas de 1 min: primero el stop vigente, después la meta o la mitad, y al final de la vela el
+// stop sigue al mejor precio a stopPts. Plano a las 3:55 pm y 5 min antes de Asia, Londres y NY, al precio de apertura del minuto.
+type Pos
+    int   lado    = 0
+    float ent     = na
+    float stop    = na
+    float stop0   = na
+    float mejor   = na
+    float meta    = na
+    float mitad   = na
+    int   ctr     = 0
+    bool  parcial = false
+    int   desde   = na
+    bool  extra   = false
+
+method salir(Pos p, float precio, int n, string motivo) =>
+    float pts = p.lado * (precio - p.ent)
+    float usd = pts * 5 * n - comision * n
+    string nom = (p.extra ? "extra " : "") + motivo
+    label.new(bar_index, precio, (usd >= 0 ? "+$" : "−$") + str.tostring(math.abs(usd), "#"), style = label.style_label_left, color = color.new(usd >= 0 ? #22c55e : #f23645, 25), textcolor = color.white, size = size.tiny, tooltip = nom + " · " + str.tostring(n) + " MES a " + str.tostring(precio) + " (" + (pts >= 0 ? "+" : "") + str.tostring(pts, "#.##") + " pts)")
+    p.ctr -= n
+    if p.ctr <= 0
+        p.lado := 0
+    usd
+
+method paso(Pos p, int t1, float o, float h, float l, bool forzar, string motivoF) =>
+    float usd = 0.0
+    if p.lado != 0 and t1 >= p.desde
+        int d = p.lado
+        if forzar
+            usd += p.salir(o, p.ctr, motivoF)
+        else if d > 0 ? l <= p.stop : h >= p.stop
+            usd += p.salir(p.stop, p.ctr, p.stop == p.stop0 ? "stop" : "stop móvil")
+        else
+            if not na(p.meta) and (d > 0 ? h >= p.meta : l <= p.meta)
+                usd += p.salir(p.meta, p.ctr, "meta")
+            else if not p.parcial and not na(p.mitad) and (d > 0 ? h >= p.mitad : l <= p.mitad)
+                int n = p.ctr > 1 ? int(math.ceil(p.ctr * 0.5)) : 0
+                if n >= 1
+                    usd += p.salir(p.mitad, n, "mitad")
+                p.parcial := true
+            if p.lado != 0
+                p.mejor := d > 0 ? math.max(p.mejor, h) : math.min(p.mejor, l)
+                float nuevo = math.round_to_mintick(p.mejor - d * stopPts)
+                if d > 0 ? nuevo > p.stop : nuevo < p.stop
+                    p.stop := nuevo
+    usd
+
+var Pos P = Pos.new()
+var Pos X = Pos.new()
+var float pnlDia = 0.0
+var int   opsDia = 0
+var int   skPnl = na
+
 var Agg gT = nuevoAgg(TT)
 var Agg g15 = nuevoAgg(15)
 [aT, aO, aH, aL, aC] = request.security_lower_tf(syminfo.tickerid, "1", [time, open, high, low, close])
@@ -156,6 +216,10 @@ var array<float> dR = array.new_float()
 var array<int>   dB = array.new_int()
 
 bool alertaC = false, bool alertaV = false
+bool entro = false
+int ladoEntro = 0
+var bool extraUsado = false
+const color FUCSIA = #ff00ff
 float maxA = ta.highest(high, 5)[1]   // las 5 velas de 2m anteriores, de cualquier día (impulso)
 float minA = ta.lowest(low, 5)[1]
 
@@ -178,6 +242,29 @@ if barstate.isconfirmed
     if TT != 15
         g15.cerrarHasta(time_close)
     Agg gI = TT == 15 ? gT : g15
+
+    // 1b) la cuenta avanza minuto a minuto por esta vela de 2m (lo abierto en velas anteriores)
+    bool estabaAbierta = P.lado != 0 or X.lado != 0
+    if simCuenta
+        int nVel = math.max(n1, 1)
+        for i = 0 to nVel - 1
+            int   t1 = n1 > 0 ? aT.get(i) : time
+            float o1 = n1 > 0 ? aO.get(i) : open
+            float h1 = n1 > 0 ? aH.get(i) : high
+            float l1 = n1 > 0 ? aL.get(i) : low
+            int s1 = diaSesion(t1)
+            if na(skPnl) or s1 != skPnl
+                skPnl := s1, pnlDia := 0.0, opsDia := 0
+            if P.lado != 0 or X.lado != 0
+                int m1 = minLocal(t1, NY), mT = minLocal(t1, "Asia/Tokyo"), mL = minLocal(t1, "Europe/London")
+                bool plano = m1 >= 955 and m1 < 1080
+                string ap = mT >= 535 and mT < 540 ? "Asia" : mL >= 475 and mL < 480 ? "Londres" : m1 >= 565 and m1 < 570 ? "NY" : ""
+                bool forzar = plano or ap != ""
+                string mf = plano ? "cierre 3:55 pm" : "antes de la apertura de " + ap
+                pnlDia += P.paso(t1, o1, h1, l1, forzar, mf)
+                pnlDia += X.paso(t1, o1, h1, l1, forzar, mf)
+    if estabaAbierta and P.lado == 0 and X.lado == 0
+        alert('{"estrategia":"pullback gc","ticker":"' + syminfo.ticker + '","action":"exit","price":' + str.tostring(close) + ',"tt":' + str.tostring(TT) + '}', alert.freq_once_per_bar_close)
 
     // 2) EMAs y ATR de 2m (como el servidor: la EMA arranca en el primer cierre, ATR de Wilder)
     float pc = close[1], pe10 = e10
@@ -304,17 +391,53 @@ if barstate.isconfirmed
                     string nom = (lado == 1 ? "C" : "V") + str.tostring(TT) + (orden > 1 ? " +" + str.tostring(orden - 1) : "") + (verHora ? " " + str.format_time(time, "MM-dd HH:mm", NY) : "")
                     color col = not pasa ? color.new(color.gray, 0) : lado == 1 ? color.new(#22c55e, 0) : color.new(#ef4444, 0)
                     string tip = (lado == 1 ? "COMPRA " : "VENTA ") + str.tostring(TT) + "m · " + gat + " · impulso " + str.tostring(nTT) + "\nEntrada " + str.tostring(close) + " · stop " + str.tostring(pStop) + "\nMitad " + str.tostring(pMit) + " · resto " + str.tostring(pMeta) + (pasa ? "" : "\nGris: " + porque)
-                    label.new(bar_index, lado == 1 ? low : high, nom, style = lado == 1 ? label.style_label_up : label.style_label_down, color = col, textcolor = color.white, size = size.small, tooltip = tip)
-                    if pasa or alertaGris
+                    // la cuenta: ¿entra, suma el extra de la 15 +1 o la salta?
+                    string queHizo = ""
+                    if simCuenta and pasa
+                        bool abierta = P.lado != 0 or X.lado != 0
+                        int ladoAb = P.lado != 0 ? P.lado : X.lado
+                        if not abierta
+                            P.lado := lado, P.ent := close, P.stop := pStop, P.stop0 := pStop, P.mejor := close, P.meta := pMeta, P.mitad := pMit, P.ctr := contratos, P.parcial := false, P.desde := time_close, P.extra := false
+                            X.lado := 0, extraUsado := false, entro := true, ladoEntro := lado, opsDia += 1
+                            queHizo := "ENTRA " + str.tostring(contratos) + " MES"
+                            alert('{"estrategia":"pullback gc","ticker":"' + syminfo.ticker + '","action":"' + (lado == 1 ? "buy" : "sell") + '","quantity":' + str.tostring(contratos) + ',"price":' + str.tostring(close) + ',"tt":' + str.tostring(TT) + ',"orden":' + str.tostring(orden) + ',"stopLoss":{"type":"stop","stopPrice":' + str.tostring(pStop) + '},"takeProfit":{"limitPrice":' + str.tostring(pMeta) + '},"mitad":{"quantity":' + str.tostring(int(math.ceil(contratos * 0.5))) + ',"limitPrice":' + str.tostring(pMit) + '},"trailingPts":' + str.tostring(stopPts) + '}', alert.freq_once_per_bar_close)
+                        else if TT == 15 and orden == 2 and ladoAb == lado and X.lado == 0 and not extraUsado and extraCtr > 0
+                            float xMeta = math.round_to_mintick(close + lado * extraMeta)
+                            X.lado := lado, X.ent := close, X.stop := pStop, X.stop0 := pStop, X.mejor := close, X.meta := xMeta, X.mitad := na, X.ctr := extraCtr, X.parcial := true, X.desde := time_close, X.extra := true
+                            extraUsado := true, entro := true, ladoEntro := lado, opsDia += 1
+                            queHizo := "EXTRA +" + str.tostring(extraCtr) + " MES (TP " + str.tostring(xMeta) + ")"
+                            alert('{"estrategia":"pullback gc","ticker":"' + syminfo.ticker + '","action":"' + (lado == 1 ? "buy" : "sell") + '","quantity":' + str.tostring(extraCtr) + ',"price":' + str.tostring(close) + ',"tt":' + str.tostring(TT) + ',"orden":2,"extra":true,"stopLoss":{"type":"stop","stopPrice":' + str.tostring(pStop) + '},"takeProfit":{"limitPrice":' + str.tostring(xMeta) + '},"trailingPts":' + str.tostring(stopPts) + '}', alert.freq_once_per_bar_close)
+                        else
+                            queHizo := ladoAb != lado ? "no entra: contraria a la abierta" : "no entra: posición abierta"
+                    tip += queHizo != "" ? "\n" + queHizo : ""
+                    label.new(bar_index, lado == 1 ? low : high, nom, style = lado == 1 ? label.style_label_up : label.style_label_down, color = queHizo != "" and str.startswith(queHizo, "no") ? color.new(col, 55) : col, textcolor = color.white, size = size.small, tooltip = tip)
+                    if entro
+                        label.new(bar_index, close, str.tostring(close), style = label.style_label_left, color = color.new(#0e0e12, 15), textcolor = FUCSIA, size = size.tiny)
+                    if not simCuenta and (pasa or alertaGris)
                         alertaC := lado == 1
                         alertaV := lado == -1
                         // mensaje para webhook (formato genérico tipo TradersPost; ajustar al ejecutor que se use)
                         string msg = '{"estrategia":"pullback gc","ticker":"' + syminfo.ticker + '","action":"' + (lado == 1 ? "buy" : "sell") + '","quantity":' + str.tostring(contratos) + ',"price":' + str.tostring(close) + ',"tt":' + str.tostring(TT) + ',"orden":' + str.tostring(orden) + ',"stopLoss":{"type":"stop","stopPrice":' + str.tostring(pStop) + '},"takeProfit":{"limitPrice":' + str.tostring(pMeta) + '},"mitad":' + str.tostring(pMit) + ',"gris":' + (pasa ? "false" : "true") + '}'
                         alert(msg, alert.freq_once_per_bar_close)
 
+alertaC := alertaC or ladoEntro == 1
+alertaV := alertaV or ladoEntro == -1
 alertcondition(alertaC, "Pullback GC · COMPRA", "Pullback GC: COMPRA {{ticker}} a {{close}}")
 alertcondition(alertaV, "Pullback GC · VENTA", "Pullback GC: VENTA {{ticker}} a {{close}}")
 
+barcolor(entro ? FUCSIA : na, title = "Vela de entrada")
+bool vivoP = simCuenta and P.lado != 0, bool vivoX = simCuenta and X.lado != 0
+plot(vivoP ? P.ent : na, "Entrada", #a78bfa, 1, plot.style_linebr)
+plot(vivoP ? P.stop : na, "Stop (sigue al mejor precio)", #f23645, 2, plot.style_linebr)
+plot(vivoP ? P.meta : na, "Take profit (el resto)", #22c55e, 2, plot.style_linebr)
+plot(vivoP and not P.parcial ? P.mitad : na, "Mitad", #089981, 1, plot.style_linebr)
+plot(vivoX ? X.stop : na, "Extra · stop", color.new(#f23645, 40), 1, plot.style_linebr)
+plot(vivoX ? X.meta : na, "Extra · take profit", color.new(#22c55e, 30), 1, plot.style_linebr)
+if barstate.islast and simCuenta
+    var table cta = table.new(position.bottom_right, 1, 2, bgcolor = color.new(#0e0e12, 15), border_width = 0)
+    float flot = (P.lado != 0 ? P.lado * (close - P.ent) * 5 * P.ctr : 0.0) + (X.lado != 0 ? X.lado * (close - X.ent) * 5 * X.ctr : 0.0)
+    table.cell(cta, 0, 0, "Pullback GC · cuenta " + (TT == 15 ? "A (15m)" : "B (5m)") + " · hoy " + (pnlDia >= 0 ? "+$" : "−$") + str.tostring(math.abs(pnlDia), "#") + " en " + str.tostring(opsDia) + " entrada" + (opsDia == 1 ? "" : "s"), text_color = pnlDia >= 0 ? #22c55e : #f23645, text_size = size.small)
+    table.cell(cta, 0, 1, P.lado != 0 or X.lado != 0 ? ((P.lado != 0 ? P.lado : X.lado) == 1 ? "▲ COMPRA " : "▼ VENTA ") + str.tostring(P.ctr + X.ctr) + " MES · " + (flot >= 0 ? "+$" : "−$") + str.tostring(math.abs(flot), "#") + " abierto" : "sin posición", text_color = color.white, text_size = size.small)
 plot(verEmas ? e10 : na, "EMA10 2m", color.new(#60a5fa, 0), 1)
 plot(verEmas ? e20 : na, "EMA20 2m", color.new(#f59e0b, 0), 1)
 plot(verEmas ? gT.e10 : na, "EMA10 de la temporalidad", color.new(#a78bfa, 0), 2, plot.style_stepline)
