@@ -17367,12 +17367,13 @@ app.get('/api/fondeo-demo/simulacion', (req, res) => {
 // 1-dic: gráfico del MES (public/mes.html). Sesión completa de MFFU (6 pm de la víspera → 5 pm) con las velas de 1 min del contrato
 // vigente; de 9:30 a 4 pm las señales de Discord data (calculadas sobre el SPX, la misma función) con el precio del MES de ese minuto;
 // fuera de ese horario, señales de precio y EMAs calculadas sobre el propio MES (ventana 6:30 pm – 9:30 am). Solo lectura.
-app.get('/api/mes', async (req, res) => {
-  try {
+// Señales 15m / 5m de una sesión del MES (noche sobre el MES, día sobre el SPX con el precio del MES). La usan /api/mes y los
+// avisos de ntfy para aprobar entradas de la cuenta C (6-dic).
+async function senalesSesionMes(fechaPedida) {
     const { senalAlejandro } = require('./public/senal_alejandro.js');
     const { esMaduraTT } = require('./public/senal_alejandro.js');
     const ses = fondeoDemo.sesionAhora();
-    const fecha = fechaValida(req.query.fecha) ? req.query.fecha : ses.dia;
+    const fecha = fechaPedida || ses.dia;
     const contrato = contratoMes(fecha);
     const velas = mes.sesion(fecha), previas = mes.previas(fecha, 5);   // 5 días previos: calientan las EMA y se ven en el gráfico
     const enCurso = fecha === ses.dia;
@@ -17397,9 +17398,14 @@ app.get('/api/mes', async (req, res) => {
         dia.push({ tt: TT, lado: x.lado, fin: x.fin, ms, hm: x.hm, c: precioEn(ms) ?? null, cSpx: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: false });
       }
     }
+    return { ses, fecha, contrato, velas, previas, senales: [...noche, ...dia].sort((a, b) => a.ms - b.ms) };
+}
+app.get('/api/mes', async (req, res) => {
+  try {
+    const { ses, fecha, contrato, velas, previas, senales } = await senalesSesionMes(fechaValida(req.query.fecha) ? req.query.fecha : null);
     const bf = fondeoDemo.baseConFuente();
     res.json({ ok: true, fecha, sesionEnCurso: ses, contrato, estado: mes.estado(), base: bf.base, baseFuente: bf.fuente,
-      velas: velas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), previas: previas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), senales: [...noche, ...dia].sort((a, b) => a.ms - b.ms) });
+      velas: velas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), previas: previas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), senales });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // 1-dic: temporalidades largas del gráfico MES 24h (30m, 1h, 4h del contrato vigente; 1D, 1W, 1M del continuo). Solo lectura.
@@ -17423,10 +17429,61 @@ app.post('/api/mes/velas', (req, res) => {
     res.json(mes.ingerir(String(simbolo), velas));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// ── 6-dic (Guillermo: "cuando tengamos opción de entradas en futuros en 5 min o en 15 min necesito que me llegue esa señal a mi
+// celular en NTFY para que me dé la opción de aprobar la entrada o no"): cada señal NUEVA de 15m o 5m llega por ntfy con dos
+// botones, Aprobar (6 MES en la cuenta C, a precio del momento del clic, lo mismo que el panel) y Rechazar, más "Ver gráfico".
+// Qué se avisa: de día (9:30–3:55) todas las de 15m y 5m; de noche solo las que pasan el filtro de A (15m) o B (5m): las grises
+// de noche son ~20 por sesión. No las maduras. Solo si la señal tiene ≤ 3 min (un reinicio no reenvía las viejas) y fuera de las
+// ventanas en que C no puede abrir (5 min antes de cada apertura, 15 min después de Asia y Londres). El registro de lo ya avisado
+// vive en DATA_DIR/fondeo_avisos_ntfy.json. Solo en producción (Railway): en local no avisa. Apagar con FONDEO_NTFY_APAGADO=1.
+// URL_PUBLICA ya está declarada más arriba
+const AVISOS_NTFY_FILE = path.join(DATA_DIR, 'fondeo_avisos_ntfy.json');
+let avisosNtfy = (() => { try { return JSON.parse(fs.readFileSync(AVISOS_NTFY_FILE, 'utf8')); } catch { return {}; } })();
+const ntfyFondeo = (cuerpo) => fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: 'bitacora_gcarvaja51', ...cuerpo }) }).catch(() => {});
+async function avisarSenalesFondeo() {
+  if (MODO_PRUEBAS || !IS_PRODUCTION || process.env.FONDEO_NTFY_APAGADO === '1') return;
+  try {
+    const { ventanasApertura, esperasApertura, CONFIG: CF } = require('./src/fondeo_demo');
+    const { ses, fecha, senales } = await senalesSesionMes(null);
+    if (!ses || fecha !== ses.dia) return;
+    const bloqueada = (ms) => [...ventanasApertura(fecha), ...esperasApertura(fecha)].some(([a, b]) => ms >= a && ms < b);
+    const hechos = new Set(avisosNtfy[fecha] || []);
+    let nuevos = false;
+    for (const x of senales) {
+      const clave = `${x.tt}|${x.lado}|${x.fin}`;
+      if (hechos.has(clave)) continue;
+      const edad = ses.ms - x.ms;
+      if (edad < 0 || edad > 3) continue;
+      hechos.add(clave); nuevos = true;
+      if (x.madura) continue;
+      if (x.noche && !((x.tt === 15 && x.pasaA) || (x.tt === 5 && x.pasaB))) continue;
+      if (!x.noche && x.fin >= 955) continue;
+      if (bloqueada(x.ms) || !Number.isFinite(x.c)) continue;
+      const compra = x.lado === 'C', ctr = CF.cuentaC.contratos, hm12 = (() => { const h = +x.hm.slice(0, 2), m = x.hm.slice(3, 5); return `${((h + 11) % 12) + 1}:${m} ${h < 12 ? 'am' : 'pm'}`; })();
+      const cuerpo = (decision) => JSON.stringify({ fecha, tt: x.tt, lado: x.lado, fin: x.fin, precio: x.c, decision, contratos: ctr, nota: 'desde ntfy' });
+      const accion = (label, decision) => ({ action: 'http', label, url: URL_PUBLICA + '/api/fondeo-demo/decision', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: cuerpo(decision), clear: true });
+      await ntfyFondeo({
+        title: `${compra ? '▲ COMPRA' : '▼ VENTA'} MES · señal ${x.tt}m${x.reentrada ? ' +' + (x.orden - 1) : ''}${x.noche ? ' (noche)' : ''}`,
+        message: `Precio MES ${x.c.toFixed(2)} · vela de las ${hm12} (NY)${x.pts != null ? ` · score ${x.pts}` : ''}.\nAprobar = ${ctr} MES en la cuenta C al precio del momento del clic (stop 20, mitad +${CF.cuentaC.mitadPts}, TP +${CF.cuentaC.metaPts}). Vence a los 10 min de la señal.`,
+        priority: 4, tags: [compra ? 'chart_with_upwards_trend' : 'chart_with_downwards_trend'],
+        actions: [accion(`✅ Aprobar ${ctr} MES`, 'aprobar'), accion('❌ Rechazar', 'rechazar'), { action: 'view', label: 'Ver gráfico', url: URL_PUBLICA + '/mes.html' }],
+      });
+    }
+    if (nuevos) {
+      avisosNtfy[fecha] = [...hechos];
+      for (const f of Object.keys(avisosNtfy).sort().slice(0, -5)) delete avisosNtfy[f];   // guarda los últimos 5 días
+      fs.writeFile(AVISOS_NTFY_FILE, JSON.stringify(avisosNtfy), () => {});
+    }
+  } catch (e) { console.error('[fondeo-ntfy]', e.message); }
+}
+if (!MODO_PRUEBAS) setInterval(avisarSenalesFondeo, 30000);
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")
 // 3-dic: la respuesta espera el recálculo de la cuenta (un cierre, una aprobación o un ajuste ya se ven al volver)
 app.post('/api/fondeo-demo/decision', async (req, res) => {
-  try { const b = req.body || {}; const r = fondeoDemo.decidir({ fecha: String(b.fecha || ''), tt: b.tt, lado: String(b.lado || ''), fin: b.fin, decision: String(b.decision || ''), nota: b.nota, precioSenal: b.precio, contratos: b.contratos, stop: b.stop, meta: b.meta, mitad: b.mitad }); if (r && r.ok) await Promise.race([fondeoDemo.tick(), new Promise((ok) => setTimeout(ok, 8000))]); res.json(r); }
+  try { const b = req.body || {}; const r = fondeoDemo.decidir({ fecha: String(b.fecha || ''), tt: b.tt, lado: String(b.lado || ''), fin: b.fin, decision: String(b.decision || ''), nota: b.nota, precioSenal: b.precio, contratos: b.contratos, stop: b.stop, meta: b.meta, mitad: b.mitad }); if (r && r.ok) await Promise.race([fondeoDemo.tick(), new Promise((ok) => setTimeout(ok, 8000))]);
+    // 6-dic: la respuesta a un botón de ntfy vuelve como otro aviso (el celular no muestra la respuesta del servidor)
+    if (b.nota === 'desde ntfy') ntfyFondeo({ title: r && r.ok ? (b.decision === 'aprobar' ? `✅ Aprobada: ${b.lado === 'C' ? 'compra' : 'venta'} ${b.contratos} MES (cuenta C)` : '❌ Rechazada') : '⚠️ No se pudo', message: r && r.ok ? (b.decision === 'aprobar' ? 'Entra al precio de este minuto. Stop, mitad y TP se ven en /mes.html y en Discord data.' : 'Queda anotada como rechazada.') : String((r && r.error) || 'error'), priority: 3, tags: [r && r.ok ? 'white_check_mark' : 'warning'] });
+    res.json(r); }
   catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 app.post('/api/fondeo-demo/reiniciar', (req, res) => {
