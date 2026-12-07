@@ -98,7 +98,11 @@ const CONFIG = {
   // noche, con los mismos horarios de A y B (3:55 pm, 5 min antes de cada apertura y la espera después). Backtest (velas de 5m del
   // MES, 7-oct → 7-dic): +$2.066 (oct→nov −$2.566, nov→dic +$4.632), 199 operaciones, 46 % de aciertos, peor racha −$3.885.
   // Rige desde las 10:15 am del día 2026-12-07 (no retroactivo).
-  cuentaD: { tfSenal: 5, tfTendencia: 15, atrLen: 1, atrMult: 2.5, contratos: 6, metaPts: 15, desdeDia: '2026-12-07', desdeMs: 975 },
+  // 7-dic, 9:50 am, antes de la primera entrada (Guillermo: "salir de la mitad de los contratos a mitad del camino"): la mitad (3 MES)
+  // se cierra a +7,5 y el resto sigue a +15; el stop fijo de 20 no cambia. Backtest de 2 meses: +$1.980 (sin mitad +$2.066),
+  // aciertos 55 % (antes 46 %), peor racha −$2.650 (antes −$3.885); oct→nov −$1.197 (antes −$2.566). Con el stop a la entrada
+  // después de la mitad daba solo +$491: no se usa.
+  cuentaD: { tfSenal: 5, tfTendencia: 15, atrLen: 1, atrMult: 2.5, contratos: 6, metaPts: 15, mitadPts: 7.5, desdeDia: '2026-12-07', desdeMs: 975 },
 };
 // minuto de NY (0–1439) en que abre una bolsa (hora local hhmm en su zona) el día de calendario fechaISO
 function minNYDe(zona, hhmm, fechaISO) {
@@ -175,7 +179,7 @@ function senalesCiar(fecha, mesPrev, mes, cerrada) {
     const antes = dir; dir = x.c > sp ? 1 : x.c < lp ? -1 : dir; ls = L; ss = S;
     if (i < 30 || dir === antes || x.dia !== fecha) continue;
     if (fecha < D.desdeDia || (fecha === D.desdeDia && x.fin < D.desdeMs)) continue;
-    out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts });
+    out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts, ...(D.mitadPts != null ? { mitadPts: D.mitadPts } : {}) });
   }
   return out;
 }
@@ -383,7 +387,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     const cu = cuenta.modo !== 'validada' && C.cierresUnicosAB.find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
     if (cu) s = { ...s, manual: { fin: msDeReal(cu.at) + 1, precio: cu.precio } };
     const mt = reglaAB ? (C.reglaAB.metaPorTT[tts] ?? C.reglaAB.metaPts) : s.metaPts != null ? s.metaPts : metaDe(fecha);   // C: meta congelada en la decisión
-    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : s.mitadPts != null ? r2(s.c + d * s.mitadPts) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}), ...(s.ciar ? { mitad: null, parcialHecho: true, stopFijo: true } : {}) });
+    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : s.mitadPts != null ? r2(s.c + d * s.mitadPts) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}), ...(s.ciar ? { stopFijo: true, ...(s.mitadPts == null ? { mitad: null, parcialHecho: true } : {}) } : {}) });
   }
   avanzar(24 * 60);
   // 3-dic: un cierre manual ya pedido se asienta en el acto, aunque la vela de su minuto todavía no haya llegado
