@@ -85,7 +85,11 @@ const CONFIG = {
     // quedó plano 5 min antes de la apertura. Rige desde el minuto de sesión 100 (7:40 pm) del día 2026-12-07: la venta B5 de las
     // 7:04 pm de esa noche, abierta antes de la norma, no se toca. Datos previos: 1 entrada de B (Londres 4-dic, −$154) y 1 de C
     // (Asia 4-dic, +$64) cayeron en esos 15 min.
-    espera: { min: 15, bolsas: ['Asia', 'Londres'], desdeDia: '2026-12-07', desdeMs: 100 } },
+    // 6-dic, 11:30 pm (Guillermo: "en NY hay que esperar hasta las 10 am para abrir posiciones"): NY entra a la espera con 30 min
+    // (9:30–10:00) desde el día 2026-12-07 (su primera apertura de NY es la mañana del lunes 7-dic). A, B y el libro US500 ya no
+    // tenían señales en esa media hora (las de noche llegan hasta las 9:30 y las de día empiezan a las 10:00, `desde` 600); lo que
+    // cambia es la cuenta C: ya no se puede aprobar ni entrar a mano de 9:30 a 10:00.
+    espera: { min: 15, minPor: { NY: 30 }, bolsas: ['Asia', 'Londres', 'NY'], desdeDia: '2026-12-07', desdeMs: 100 } },
 };
 // minuto de NY (0–1439) en que abre una bolsa (hora local hhmm en su zona) el día de calendario fechaISO
 function minNYDe(zona, hhmm, fechaISO) {
@@ -103,11 +107,11 @@ function ventanasApertura(fecha) {
   return A.bolsas.map(([nombre, zona, h, k]) => { const ab = msDeReal(minNYDe(zona, h, dia(k))); return [ab - A.antesMin, ab, nombre]; })
     .filter(([a]) => fecha > A.desdeDia || a >= A.desdeMs);
 }
-// ventanas [apertura, apertura + 15) de Asia y Londres en minutos de sesión: no se abre nada (6-dic)
+// ventanas [apertura, apertura + 15) de Asia y Londres y [apertura, apertura + 30) de NY en minutos de sesión: no se abre nada (6-dic)
 function esperasApertura(fecha) {
   const E = CONFIG.aperturas.espera; if (fecha < E.desdeDia) return [];
   const dia = (k) => new Date(Date.parse(fecha + 'T12:00:00Z') + k * 86400000).toISOString().slice(0, 10);
-  return CONFIG.aperturas.bolsas.filter(([n]) => E.bolsas.includes(n)).map(([nombre, zona, h, k]) => { const ab = msDeReal(minNYDe(zona, h, dia(k))); return [ab, ab + E.min, nombre]; })
+  return CONFIG.aperturas.bolsas.filter(([n]) => E.bolsas.includes(n)).map(([nombre, zona, h, k]) => { const ab = msDeReal(minNYDe(zona, h, dia(k))); return [ab, ab + ((E.minPor || {})[nombre] ?? E.min), nombre]; })
     .filter(([a]) => fecha > E.desdeDia || a >= E.desdeMs);
 }
 const rigeReglaAB = (fecha, ms) => fecha > CONFIG.reglaAB.desdeDia || (fecha === CONFIG.reglaAB.desdeDia && ms >= CONFIG.reglaAB.desdeMs);
@@ -305,7 +309,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     { const ap = enApertura(s.fin); if (ap) { res.saltadas.push({ ...key, motivo: `5 min antes de la apertura de ${ap[2]}` }); continue; } }
-    { const ep = enEspera(s.fin); if (ep) { res.saltadas.push({ ...key, motivo: `primeros ${CONFIG.aperturas.espera.min} min de ${ep[2]}` }); continue; } }
+    { const ep = enEspera(s.fin); if (ep) { res.saltadas.push({ ...key, motivo: `primeros ${ep[1] - ep[0]} min de ${ep[2]}` }); continue; } }
     if (pos.length && !multiples) {
       // 6-dic (Guillermo: "si tenemos un 15 +1 ... vamos a meter contratos adicionales aunque ya esté abierta la señal anterior,
       // porque la tendencia inicial se mantiene"; "2 contratos más pero con un take profit más corto"; "hagámoslo solo en 15 min"):
@@ -579,7 +583,7 @@ class FondeoDemo {
     if (decision === 'aprobar' && pasaron > VENCE_MIN) return { ok: false, error: `pasaron ${pasaron} min desde la señal (vence a los ${VENCE_MIN})` };
     if (decision === 'aprobar' && msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
     { const ap = ventanasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (decision === 'aprobar' && ap) return { ok: false, error: `no se abre en los 5 min antes de la apertura de ${ap[2]}` }; }
-    { const ep = esperasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (decision === 'aprobar' && ep) return { ok: false, error: `no se abre en los primeros ${CONFIG.aperturas.espera.min} min de ${ep[2]}` }; }
+    { const ep = esperasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (decision === 'aprobar' && ep) return { ok: false, error: `no se abre en los primeros ${ep[1] - ep[0]} min de ${ep[2]}` }; }
     const ctr = Math.round(+contratos);
     if (contratos != null && contratos !== '' && !(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
     const d = { fecha, tt: +tt, lado, fin: +fin, decision, contratos: ctr >= 1 ? ctr : CONFIG.cuentaC.contratos, ...(decision === 'aprobar' ? { metaPts: CONFIG.cuentaC.metaPts, mitadPts: CONFIG.cuentaC.mitadPts } : {}), nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
@@ -611,7 +615,7 @@ class FondeoDemo {
     if (msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
     if (!this.cal.esDiaDeMercado(new Date(hoy + 'T17:00:00Z'))) return { ok: false, error: 'no hay sesión hoy' };
     { const ap = ventanasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (ap) return { ok: false, error: `no se abre en los 5 min antes de la apertura de ${ap[2]}` }; }
-    { const ep = esperasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (ep) return { ok: false, error: `no se abre en los primeros ${CONFIG.aperturas.espera.min} min de ${ep[2]}` }; }
+    { const ep = esperasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (ep) return { ok: false, error: `no se abre en los primeros ${ep[1] - ep[0]} min de ${ep[2]}` }; }
     const ctr = Math.round(+contratos);
     if (!(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
     const { precio, fuente } = this.ultimoPrecio(hoy);
