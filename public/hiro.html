@@ -6,6 +6,7 @@
 <title>Discord data · SPX</title>
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <script src="/senal_alejandro.js"></script>
+<script src="/aperturas.js"></script>
 <style>
   :root { --bg:#141414; --panel:#1b1b1b; --borde:#2a2a2a; --txt:#d9d9d9; --suave:#8a8a8a; --azul:#3b82f6; --naranja:#f07a2a; --rojo:#ef4444; --verde:#22c55e; }
   * { box-sizing:border-box; }
@@ -1710,13 +1711,21 @@ function lienzoSesiones(ctx, W, H) {
       const k = Math.floor(v[5] / tf) * tf; marcas.push({ nombre, txt, time: tNYh(v[0] - (v[5] - k) * 60000) });
     }
   } else if (velasDia.length) marcas.push({ nombre: 'NY', txt: BOLSAS[2][3], time: ts(fecha, balde('09:30')) });
+  // 6-dic (Guillermo: "marquemos las sesiones de asia y londres con la línea punteada... siempre con 2 días hacia adelante...,
+  // también apertura de NY"): las aperturas de los próximos 2 días, en la zona vacía a la derecha de la última vela. En MES las
+  // tres bolsas; en SPX solo NY (el eje del SPX solo tiene 9:30–4 pm). Solo con la sesión en curso, no al mirar un día pasado.
+  const fut = aperturasAdelante();
+  if (fut) for (const a of fut.lista) {
+    const x = gM.timeScale().logicalToCoordinate(fut.logico + Math.floor((fut.r + a.min) / tf)); if (x == null) continue;
+    marcas.push({ nombre: a.nombre, txt: 'Próxima apertura: ' + Aperturas.rotuloNY(a.t) + '.<br>' + (BOLSAS.find((b) => b[0] === a.nombre) || [])[3], x, futura: true });
+  }
   // 2-dic (Guillermo: "no veo el inicio de las jornadas de New York, Asia y Londres"): la línea violeta punteada al 45 % casi no
   // se distinguía. Ahora cada sesión tiene su color, la línea es más gruesa y la etiqueta va rellena del color de la sesión.
   ctx.save(); ctx.font = 'bold 11px Inter, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const m of marcas) {
-    const x = gM.timeScale().timeToCoordinate(m.time); if (x == null || x < 0 || x > ancho) continue;
+    const x = m.x != null ? m.x : gM.timeScale().timeToCoordinate(m.time); if (x == null || x < 0 || x > ancho) continue;
     const col = COLOR_BOLSA[m.nombre] || '139,127,212', xr = Math.round(x) + 0.5;
-    ctx.strokeStyle = `rgba(${col},.75)`; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = `rgba(${col},${m.futura ? .55 : .75})`; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
     ctx.beginPath(); ctx.moveTo(xr, 18); ctx.lineTo(xr, H); ctx.stroke(); ctx.setLineDash([]);
     const w = ctx.measureText(m.nombre).width + 12, h = 16;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, 2, w, h, 3); else ctx.rect(x - w / 2, 2, w, h);
@@ -1725,6 +1734,24 @@ function lienzoSesiones(ctx, W, H) {
     zona(x - w / 2, 2, w, h, caja('Apertura de ' + m.nombre, `rgb(${col})`, m.txt));
   }
   ctx.restore();
+}
+// aperturas de los próximos 2 días contadas desde la última vela (se recalcula solo cuando llega una vela nueva o cambia la vista)
+let futCache = { clave: '', lista: [] };
+function aperturasAdelante() {
+  if (esLargo() || corte != null || new URLSearchParams(location.search).get('fecha')) return null;
+  let tReal, tGraf, r;
+  if (esMes() && mesData && mesData.velas && mesData.velas.length) {
+    const v = mesData.velas[mesData.velas.length - 1], k = Math.floor(v[5] / tf) * tf;
+    tReal = v[0]; r = v[5] - k; tGraf = tNYh(v[0] - r * 60000);
+  } else if (!esMes() && velasDia.length && fecha) {
+    const hm = String(velasDia[velasDia.length - 1].hora).slice(0, 5), m = +hm.slice(0, 2) * 60 + +hm.slice(3, 5);
+    tReal = Aperturas.utcDe('America/New_York', +fecha.slice(0, 4), +fecha.slice(5, 7), +fecha.slice(8, 10), hm); r = m - (570 + Math.floor((m - 570) / tf) * tf); tGraf = ts(fecha, balde(hm));
+  } else return null;
+  const xU = gM.timeScale().timeToCoordinate(tGraf); if (xU == null) return null;
+  const logico = Math.round(gM.timeScale().coordinateToLogical(xU)); if (!Number.isFinite(logico)) return null;
+  const clave = (esMes() ? 'MES' : 'SPX') + '|' + tReal;
+  if (futCache.clave !== clave) futCache = { clave, lista: Aperturas.aperturasFuturas(tReal, esMes() ? { dias: 5 } : { dias: 5, mercado: 'SPX', nombres: ['NY'] }).slice(0, esMes() ? 6 : 2) };   // 2 días de mercado: 6 aperturas en MES, 2 en SPX (un viernes salta el fin de semana)
+  return { lista: futCache.lista, logico, r };
 }
 function lienzoNocheMes(ctx, W, H) {
   if (!esMes() || !est.senal || !est.senal.on || esLargo()) return;

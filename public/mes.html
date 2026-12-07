@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MES 24h · prueba de fondeo</title>
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/aperturas.js"></script>
 <style>
   :root { --pos:#22c55e; --neg:#ef4444; --amar:#f5a623; --dim:#8a8a93; }
   * { box-sizing:border-box; }
@@ -87,7 +88,7 @@
   <span class="dim" style="width:100%">Pasa el mouse por cualquier línea, nivel o señal para ver qué es y cómo leerlo. Clic sobre una señal para aprobarla en la cuenta C; las líneas <b>↕</b> de stop y take profit se arrastran.</span>
 </div>
 <div id="leyendaVieja" style="display:none">
-  <span class="dim">Línea violeta tenue = apertura de Asia (Tokio), Londres y NY · Fondo gris = horario de la bolsa de NY (9:30–4 pm): señales de <b>Discord data</b> (D15 / D5, calculadas sobre el SPX). Fuera de ese horario: señales de <b>precio y EMAs del MES</b>; las que toman las cuentas automáticas van marcadas <b>A15</b> (ATR 15m ≥ 12) y <b>B5</b> (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am); las grises no pasan el filtro. Clic sobre una señal para aprobarla en la cuenta C.</span>
+  <span class="dim">Líneas punteadas = apertura de Asia (ámbar), Londres (celeste) y NY (violeta), también las de los próximos 2 días a la derecha · Fondo gris = horario de la bolsa de NY (9:30–4 pm): señales de <b>Discord data</b> (D15 / D5, calculadas sobre el SPX). Fuera de ese horario: señales de <b>precio y EMAs del MES</b>; las que toman las cuentas automáticas van marcadas <b>A15</b> (ATR 15m ≥ 12) y <b>B5</b> (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am); las grises no pasan el filtro. Clic sobre una señal para aprobarla en la cuenta C.</span>
   <span class="dim">Las líneas <b>↕</b> de stop y take profit de la cuenta C se pueden <b>arrastrar</b> con el mouse; también se ajustan en el panel de abajo.</span>
   <span class="dim"><b style="color:#f472b6">VWAP</b> de la sesión (desde las 6 pm) · <b style="color:#fbbf24">POC</b> y zona de valor (VAH/VAL, 70 % del volumen) de la sesión · <b style="color:#b45309">POC ayer</b></span>
   <span class="dim">Solo el MES: precio, medias, volumen, señales calculadas sobre el MES y las ejecuciones de las cuentas (<b style="color:#38bdf8">A</b> · <b style="color:#f59e0b">B</b> · <b style="color:#e040fb">C</b>). Las sugerencias de día y los muros están en Discord data (SPX).</span>
@@ -207,12 +208,14 @@ let firmaVista = '';
 function dibujarRelleno(forzar) {
   const cont = $('grafico'), W = cont.clientWidth, H = cont.clientHeight, dpr = window.devicePixelRatio || 1;
   const ts_ = g.timeScale(), rango = ts_.getVisibleLogicalRange(), ref = sV.priceToCoordinate(rellenoDatos.length ? rellenoDatos[rellenoDatos.length - 1].a : 0);
-  const firma = [W, H, rango && rango.from.toFixed(2), rango && rango.to.toFixed(2), ref && ref.toFixed(1), rellenoDatos.length].join('|');
+  const ult = datos && datos.velas && datos.velas.length ? datos.velas[datos.velas.length - 1][0] : 0;
+  const firma = [W, H, rango && rango.from.toFixed(2), rango && rango.to.toFixed(2), ref && ref.toFixed(1), rellenoDatos.length, ult, tf, ver('ses', 'marcas')].join('|');
   if (!forzar && firma === firmaVista) return; firmaVista = firma;
   if (lienzoR.width !== W * dpr || lienzoR.height !== H * dpr) { lienzoR.width = W * dpr; lienzoR.height = H * dpr; lienzoR.style.width = W + 'px'; lienzoR.style.height = H + 'px'; }
   const ctx = lienzoR.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-  if (rellenoDatos.length < 2) return;
   const anchoUtil = W - g.priceScale('right').width(), altoUtil = H - ts_.height();
+  try { lineasSesion(ctx, anchoUtil, altoUtil); } catch {}
+  if (rellenoDatos.length < 2) return;
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, anchoUtil, altoUtil); ctx.clip();
   const pts = [];
   for (const p of rellenoDatos) { const x = ts_.timeToCoordinate(p.time); if (x == null || x < -20 || x > anchoUtil + 20) continue; const ya = sV.priceToCoordinate(p.a), yb = sV.priceToCoordinate(p.b); if (ya != null && yb != null) pts.push([x, ya, yb]); }
@@ -221,6 +224,32 @@ function dibujarRelleno(forzar) {
     for (const p of pts) ctx.lineTo(p[0], p[1]);
     for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i][0], pts[i][2]);
     ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+// 6-dic (Guillermo: "marquemos las sesiones de asia y londres con la línea punteada... siempre con 2 días hacia adelante..., también
+// apertura de NY"): línea punteada de color en la apertura de cada bolsa (ámbar Asia, celeste Londres, violeta NY), en las velas
+// que hay y en los próximos 2 días de mercado, a la derecha de la última vela (con su rótulo arriba). Capa Sesiones → marcas.
+const COLOR_BOLSA = { Asia: '245,158,11', Londres: '56,189,248', NY: '167,139,250' };
+let futCache = { clave: '', lista: [] };
+function lineasSesion(ctx, ancho, alto) {
+  if (!corta() || !ver('ses', 'marcas') || !datos || !datos.velas || !datos.velas.length) return;
+  const ts_ = g.timeScale(), marcasS = [];
+  for (const a of aperturas(true)) { const k = Math.floor(a.ms / tf) * tf; marcasS.push({ nombre: a.nombre, x: ts_.timeToCoordinate(tNY(a.t - (a.ms - k) * 60000)) }); }
+  if (datos.fecha === datos.sesionEnCurso.dia) {   // solo con la sesión en curso, no al mirar un día pasado
+    const v = datos.velas[datos.velas.length - 1], k = Math.floor(v[5] / tf) * tf, r = v[5] - k;
+    const xU = ts_.timeToCoordinate(tNY(v[0] - r * 60000)), logico = xU == null ? null : Math.round(ts_.coordinateToLogical(xU));
+    if (futCache.clave !== String(v[0])) futCache = { clave: String(v[0]), lista: Aperturas.aperturasFuturas(v[0], { dias: 5 }).slice(0, 6) };   // 2 días de mercado = 6 aperturas
+    if (Number.isFinite(logico)) for (const a of futCache.lista) marcasS.push({ nombre: a.nombre, x: ts_.logicalToCoordinate(logico + Math.floor((r + a.min) / tf)), futura: true });
+  }
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, ancho, alto); ctx.clip();
+  ctx.font = 'bold 10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const m of marcasS) {
+    if (m.x == null || m.x < 0 || m.x > ancho) continue;
+    const col = COLOR_BOLSA[m.nombre] || '139,127,212', xr = Math.round(m.x) + 0.5;
+    ctx.strokeStyle = `rgba(${col},${m.futura ? .5 : .7})`; ctx.lineWidth = 1.2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(xr, m.futura ? 18 : 0); ctx.lineTo(xr, alto); ctx.stroke(); ctx.setLineDash([]);
+    if (m.futura) { const w = ctx.measureText(m.nombre).width + 10; ctx.fillStyle = `rgba(${col},.85)`; ctx.fillRect(m.x - w / 2, 3, w, 14); ctx.fillStyle = '#0e0e12'; ctx.fillText(m.nombre, m.x, 10.5); }
   }
   ctx.restore();
 }
@@ -288,8 +317,8 @@ function pintar(ajustar) {
   sVwap.setData(ver('vol', 'vwap') ? v.map((x) => { const val = vw.get(x.k + '|' + Math.round(x.dia / 3600000)); return val != null ? { time: tNY(x.t), value: val } : null; }).filter(Boolean) : []);
   // fondo del horario de NY
   // fondo del horario de NY y una línea vertical tenue en la vela donde abre cada bolsa
-  const ab = new Set(ver('ses', 'marcas') ? aperturas().map((a) => Math.floor(a.ms / tf) * tf) : []), fondo = ver('ses', 'fondo');
-  sNY.setData(v.filter(vis).map((x) => { const ms = x.k; return { time: tNY(x.t), value: 1, color: ab.has(ms) ? 'rgba(167,139,250,0.35)' : fondo && ms >= 930 && ms < 1320 ? 'rgba(120,120,140,0.10)' : 'rgba(0,0,0,0)' }; }));
+  const fondo = ver('ses', 'fondo');   // 6-dic: la apertura de cada bolsa ya no es una franja: es una línea punteada en el lienzo (lineasSesion)
+  sNY.setData(v.filter(vis).map((x) => { const ms = x.k; return { time: tNY(x.t), value: 1, color: fondo && ms >= 930 && ms < 1320 ? 'rgba(120,120,140,0.10)' : 'rgba(0,0,0,0)' }; }));
   marcas();
   nivelesYPosiciones();
   if (ajustar) { const tDesde = Number.isFinite(desde) ? tNY(desde) : Infinity, i0 = velas.findIndex((x) => x.time >= tDesde); const f0 = Math.max(0, (i0 < 0 ? velas.length - 200 : i0) - 20); g.timeScale().setVisibleLogicalRange({ from: f0, to: velas.length + (MOVIL ? Math.max(16, Math.ceil((velas.length - f0) * 0.3)) : 8) }); }   // 4-dic: en el celular más espacio a la derecha (los rótulos tapaban la marca de la entrada)
