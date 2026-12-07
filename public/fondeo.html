@@ -33,6 +33,13 @@
   .bCerrar { margin-left:6px; background:#2a1215; border:1px solid #f23645; color:#f8a; border-radius:4px; padding:2px 8px; cursor:pointer; font-size:12px; }
   /* 2-dic: fuera de la bitácora (abierta suelta, p. ej. en el celular) aparece arriba un botón para volver */
   #volver { display:none; gap:8px; margin:0 0 10px; } #volver.ver { display:flex; } #volver a { background:#1c1c1f; border:1px solid #3a3a3e; color:#ddd; border-radius:8px; padding:6px 12px; text-decoration:none; font-size:13px; }
+  /* 6-dic: comentarios por operación */
+  .bNota { background:none; border:1px solid #3a3a3e; border-radius:4px; color:#ddd; cursor:pointer; font-size:11.5px; padding:0 5px; margin-left:4px; }
+  .notaT { color:#fbbf24; font-size:12px; font-style:italic; margin:2px 0 4px 10px; white-space:pre-wrap; }
+  #editorNota { display:none; position:fixed; left:0; right:0; bottom:0; background:#1c1c1f; border-top:1px solid var(--azul); padding:10px 14px; z-index:50; box-shadow:0 -6px 20px #0008; }
+  #editorNota.ver { display:block; } #editorNota textarea { width:100%; min-height:90px; background:#111; color:var(--txt); border:1px solid var(--borde); border-radius:6px; padding:8px; font:inherit; }
+  #editorNota .bt { display:flex; gap:8px; margin-top:6px; justify-content:flex-end; } #editorNota button { background:#26262b; color:var(--txt); border:1px solid #3a3a3e; border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; }
+  #editorNota button.ok { border-color:var(--azul); color:var(--azul); }
   .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
   details.reglasBox > summary { cursor:pointer; font-weight:700; list-style:none; } details.reglasBox > summary::before { content:'▸ '; color:var(--dim); } details.reglasBox[open] > summary::before { content:'▾ '; }
   /* 2-dic (Guillermo: "ayúdame a mejorar la visual" en el celular): una columna, letra y márgenes más chicos, tablas que se
@@ -61,6 +68,9 @@
 <div class="tabs"><button id="t-vivo" class="on">En vivo</button><button id="t-sim">Simulación noviembre (2–27 nov)</button></div>
 <div id="cuentas" class="grid"></div>
 <div id="decisiones"></div>
+<div id="editorNota"><div style="font-size:12.5px;margin-bottom:6px"><b>Comentario</b> · <span id="enTit" class="dim"></span></div>
+  <textarea id="enTxt" maxlength="2000" placeholder="¿Qué pasó? ¿Qué error cometiste o qué hiciste bien? ¿Qué harías distinto?"></textarea>
+  <div class="bt"><span id="enEst" class="dim" style="margin-right:auto;font-size:12px"></span><button id="enBorrar">Borrar</button><button id="enCancelar">Cancelar</button><button id="enGuardar" class="ok">Guardar</button></div></div>
 <details class="card reglasBox" id="reglasBox" style="margin-top:14px" open>
   <summary>Reglas que aplica</summary>
   <ul class="reglas" id="reglas"></ul>
@@ -76,6 +86,13 @@ const p1 = (x) => (x == null || x === '' || !isFinite(+x) ? (x ?? '—') : Strin
 const motivoTxt = (m) => m === 'cierre manual' ? '<b style="color:#f5a623">✋ cierre manual</b>' : m === 'límite diario' ? '<b class="neg">⏸ límite diario</b>' : String(m ?? '').replace(/([+-]?)(\d+\.\d{2,})/g, (_, sg, n) => sg + p1(n));   // el motivo trae números del servidor ("mitad +5.25")
 const sg = (x) => `<span class="${x > 0 ? 'pos' : x < 0 ? 'neg' : 'dim'}">${x > 0 ? '+' : ''}${usd(x)}</span>`;
 let modo = 'vivo', datos = null, abiertos = {};
+// 6-dic (Guillermo: "quiero poner comentarios al trade... manuales y no manuales también"): un comentario por operación de A, B y C,
+// guardado en el servidor (/api/fondeo-demo/notas). La mitad y el resto de una misma entrada comparten el comentario.
+let notas = {}, editando = null, vistas = new Set();
+const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const claveOp = (c, fecha, t) => `${c.id}|${fecha}|${t.hora}|${t.lado}${t.extra ? 'x' : ''}`;
+const bNota = (k, tit) => { const n = notas[k], txt = n && !vistas.has(k) ? `<div class="notaT">📝 ${esc(n.texto)}</div>` : ''; vistas.add(k);
+  return ` <button class="bNota" data-k="${k}" data-tit="${esc(tit)}" title="${n ? 'Editar comentario' : 'Agregar comentario'}">${n ? '📝' : '💬'}</button>${txt}`; };
 $('t-vivo').onclick = () => { modo = 'vivo'; $('t-vivo').classList.add('on'); $('t-sim').classList.remove('on'); cargar(); };
 $('t-sim').onclick = () => { modo = 'sim'; $('t-sim').classList.add('on'); $('t-vivo').classList.remove('on'); cargar(); };
 function curva(c, cfg) {
@@ -109,7 +126,7 @@ function tarjeta(c, cfg) {
     const h = c.hoy;
     html += `<div class="hoy"><b>Hoy</b> ${h.tt ? `· tendencia en ${h.tt}m${h.r30 != null ? ` (rango 9:30–10:00 = ${p1(h.r30)} pts)` : ''}` : c.modo === 'sombra' ? '· se elige la temporalidad a las 10:00' : ''} · P&amp;L ${sg(h.pnl)}`;
     for (const a of (h.abiertas || (h.abierta ? [h.abierta] : []))) { html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${p1(a.entrada)} · stop ${p1(a.stop)}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + p1(a.meta) : a.parcialHecho ? 'runner' : 'mitad en ' + p1(a.mitad)} · ahora ${p1(a.actual)} (${sg(a.usd)})${c.modo === 'validada' && !a.manual ? ` <button class="bCerrar" data-f="${h.fecha}" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}">✕ Cerrar</button>` : a.manual ? ' <span class="dim">(cerrándose…)</span>' : ''}`; }
-    for (const t of h.trades) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.entrada)} → ${t.horaSalida} ${p1(t.salida)} · ${motivoTxt(t.motivo)} · ${sg(t.usd)}`;
+    for (const t of h.trades) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.entrada)} → ${t.horaSalida} ${p1(t.salida)} · ${motivoTxt(t.motivo)} · ${sg(t.usd)}${modo === 'vivo' ? bNota(claveOp(c, h.fecha, t), `${c.id} · ${h.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}`;
     for (const t of h.saltadas) html += `<br><span class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</span>`;
     if (!(h.abiertas || []).length && !h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
     html += '</div>';
@@ -118,9 +135,10 @@ function tarjeta(c, cfg) {
   if (c.hoy) html += `<tr class="dia"><td>${c.hoy.fecha} <span class="dim">(en curso desde las 6 pm de la víspera; se asienta a las 4:10 pm)</span></td><td>${c.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${c.hoy.tt ? c.hoy.tt + 'm' : '—'}</td><td>${c.hoy.trades.length}</td><td>${sg(c.hoy.pnl)}</td></tr>`;
   for (const d of [...c.dias].reverse()) {
     const k = c.id + d.fecha;
-    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${d.tt ? d.tt + 'm' : '—'}</td><td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
+    const conNota = modo === 'vivo' && d.trades.some((t) => notas[claveOp(c, d.fecha, t)]);
+    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${conNota ? ' 📝' : ''}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${d.tt ? d.tt + 'm' : '—'}</td><td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
     if (abiertos[k]) {
-      for (const t of d.trades) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''} ${t.contratos} MES en ${p1(t.entrada)} → ${t.horaSalida} en ${p1(t.salida)} · ${motivoTxt(t.motivo)} · ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}</td></tr>`;
+      for (const t of d.trades) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''} ${t.contratos} MES en ${p1(t.entrada)} → ${t.horaSalida} en ${p1(t.salida)} · ${motivoTxt(t.motivo)} · ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}${modo === 'vivo' ? bNota(claveOp(c, d.fecha, t), `${c.id} · ${d.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}</td></tr>`;
       for (const t of d.saltadas) html += `<tr class="det"><td colspan="5" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</td></tr>`;
       if (!d.trades.length && !d.saltadas.length) html += `<tr class="det"><td colspan="5" class="dim">Sin señales ese día.</td></tr>`;
     }
@@ -212,7 +230,8 @@ function pintarTablero(cfg) {
     <div style="margin-top:10px"><b>Comparación con las mismas reglas</b> <span class="dim">(una operación = una entrada; la mitad y el runner cuentan juntos; las abiertas todavía no cuentan)</span></div>${comp}</div>`;
 }
 function pintar() {
-  if (!datos) return;
+  if (!datos || editando) return;   // no se repinta con el editor abierto (el refresco de 30 s borraría lo que se escribe)
+  vistas = new Set();
   const cfg = datos.config;
   pintarTablero(cfg);
   $('cuentas').innerHTML = datos.cuentas.map((c) => tarjeta(c, cfg)).join('') + (datos.faltan && datos.faltan.length ? `<div class="nota">Días sin datos: ${datos.faltan.join(', ')}</div>` : '');
@@ -233,7 +252,8 @@ function pintar() {
 }
 async function cargar() {
   try {
-    const r = await fetch(modo === 'vivo' ? '/api/fondeo-demo' : '/api/fondeo-demo/simulacion').then((x) => x.json());
+    const [r, n] = await Promise.all([fetch(modo === 'vivo' ? '/api/fondeo-demo' : '/api/fondeo-demo/simulacion').then((x) => x.json()), fetch('/api/fondeo-demo/notas').then((x) => x.json()).catch(() => null)]);
+    if (n && n.ok) notas = n.notas || {};
     if (r.ok && r.calculando) { $('cuentas').innerHTML = '<div class="card dim">Calculando la simulación de noviembre (la primera vez tarda un poco)…</div>'; setTimeout(() => { if (modo === "sim") cargar(); }, 8000); }
     else if (r.ok) { datos = r; pintar(); } else $('cuentas').innerHTML = `<div class="card neg">${r.error || 'sin respuesta'}</div>`;
   } catch (e) { $('cuentas').innerHTML = `<div class="card neg">sin conexión con el servidor</div>`; }
@@ -248,6 +268,24 @@ document.addEventListener('click', async (ev) => {
   b.textContent = r.ok ? `cerrada en ${p1(r.decision.cierre.precio)}` : `no se pudo: ${r.error}`;
   cargar();   // 3-dic: el servidor responde con la cuenta ya recalculada
 });
+// editor de comentarios (fijo abajo de la pantalla)
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('.bNota'); if (!b) return;
+  ev.stopPropagation();
+  editando = b.dataset.k; $('enTit').textContent = b.dataset.tit; $('enTxt').value = (notas[editando] || {}).texto || ''; $('enEst').textContent = notas[editando] ? 'guardado ' + new Date(notas[editando].cuando).toLocaleString('es-CO') : '';
+  $('editorNota').classList.add('ver'); $('enTxt').focus();
+}, true);
+async function guardarNota(texto) {
+  $('enEst').textContent = 'guardando…';
+  const r = await fetch('/api/fondeo-demo/notas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clave: editando, texto }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+  if (!r.ok) { $('enEst').textContent = 'no se pudo: ' + r.error; return; }
+  if (r.nota) notas[editando] = r.nota; else delete notas[editando];
+  cerrarEditor();
+}
+function cerrarEditor() { editando = null; $('editorNota').classList.remove('ver'); pintar(); }
+$('enGuardar').onclick = () => guardarNota($('enTxt').value);
+$('enBorrar').onclick = () => guardarNota('');
+$('enCancelar').onclick = cerrarEditor;
 cargar(); setInterval(() => { if (modo === 'vivo') cargar(); }, 30000);
 </script>
 </body>

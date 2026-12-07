@@ -17486,6 +17486,24 @@ app.post('/api/fondeo-demo/decision', async (req, res) => {
     res.json(r); }
   catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// 6-dic (Guillermo: "hice un trade manual, cometí un error y salí por stop loss, quiero poner comentarios al trade... en este
+// trade y demás trades manuales y no manuales también"): un comentario libre por operación de A, B o C. Clave = cuenta|día de
+// sesión|hora de entrada|lado (+ 'x' si es el contrato extra del +1): la mitad y el resto de una misma entrada comparten el
+// comentario. Archivo aparte (DATA_DIR/fondeo_notas.json) para que reiniciar o recalcular la cuenta no lo borre. Solo anota: no
+// cambia nada de la simulación.
+const FONDEO_NOTAS = path.join(DATA_DIR, 'fondeo_notas.json');
+const leerNotasFondeo = () => { try { return JSON.parse(fs.readFileSync(FONDEO_NOTAS, 'utf8')); } catch { return {}; } };
+app.get('/api/fondeo-demo/notas', (req, res) => res.json({ ok: true, notas: leerNotasFondeo() }));
+app.post('/api/fondeo-demo/notas', (req, res) => {
+  try {
+    const b = req.body || {}, clave = String(b.clave || ''), texto = String(b.texto || '').trim().slice(0, 2000);
+    if (!/^[ABC]\|\d{4}-\d{2}-\d{2}\|\d{2}:\d{2}\|[CV]x?$/.test(clave)) return res.status(400).json({ ok: false, error: 'clave inválida' });
+    const notas = leerNotasFondeo();
+    if (texto) notas[clave] = { texto, cuando: new Date().toISOString() }; else delete notas[clave];
+    fs.writeFileSync(FONDEO_NOTAS, JSON.stringify(notas, null, 1));
+    res.json({ ok: true, clave, nota: notas[clave] || null });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.post('/api/fondeo-demo/reiniciar', (req, res) => {
   const id = String((req.body && req.body.id) || '');
   res.json({ ok: fondeoDemo.reiniciar(id) });
