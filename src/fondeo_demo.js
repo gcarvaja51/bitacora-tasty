@@ -90,6 +90,15 @@ const CONFIG = {
     // tenían señales en esa media hora (las de noche llegan hasta las 9:30 y las de día empiezan a las 10:00, `desde` 600); lo que
     // cambia es la cuenta C: ya no se puede aprobar ni entrar a mano de 9:30 a 10:00.
     espera: { min: 15, minPor: { NY: 30 }, bolsas: ['Asia', 'Londres', 'NY'], desdeDia: '2026-12-07', desdeMs: 100 } },
+  // 7-dic (lunes; Guillermo: "temporalidad mayor 15 minutos... menor 5 minutos... solo a favor de la tendencia" · "sí"; cuenta de
+  // seguimiento nueva, excepción a la norma 2 autorizada por él): cuenta D = señal Buy/Sell del CIAR v3 original de Alejandro
+  // (Chandelier Exit con cierres, ATR 1 × 2,5, como en su gráfico) en velas de 5m del MES, solo si va a favor de la tendencia de 15m
+  // (EMA10 sobre / bajo la EMA20 en la última vela de 15m cerrada). 6 MES, take profit +15 los seis juntos, stop FIJO 20 (no sigue
+  // al precio, sin mitad). Una posición a la vez; la señal contraria cierra la abierta y abre otra solo si pasa el filtro. Día y
+  // noche, con los mismos horarios de A y B (3:55 pm, 5 min antes de cada apertura y la espera después). Backtest (velas de 5m del
+  // MES, 7-oct → 7-dic): +$2.066 (oct→nov −$2.566, nov→dic +$4.632), 199 operaciones, 46 % de aciertos, peor racha −$3.885.
+  // Rige desde las 10:15 am del día 2026-12-07 (no retroactivo).
+  cuentaD: { tfSenal: 5, tfTendencia: 15, atrLen: 1, atrMult: 2.5, contratos: 6, metaPts: 15, desdeDia: '2026-12-07', desdeMs: 975 },
 };
 // minuto de NY (0–1439) en que abre una bolsa (hora local hhmm en su zona) el día de calendario fechaISO
 function minNYDe(zona, hhmm, fechaISO) {
@@ -123,6 +132,7 @@ const CUENTAS = [
   // la sombra todas las señales y después comparamos quién es más asertivo"): C solo opera lo que él aprueba, al precio del
   // minuto en que aprueba; la aprobación vence a los 10 min de la señal. A y B siguen tomando todo.
   { id: 'C', nombre: 'Validada por Guillermo', modo: 'validada', multiples: true },
+  { id: 'D', nombre: 'CIAR 5m a favor de la tendencia de 15m', modo: 'ciar' },
 ];
 const VENCE_MIN = 10;
 // ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
@@ -142,6 +152,33 @@ function senalesNoche(id, fecha, mesPrev, mes, cerrada) {
     .filter(visible(f.TT)).filter((s) => pasaFiltroNoche(id, s))
     .map((s) => ({ ...s, ses: true, noche: true, tt: f.TT, hm: hm(realDeMs(s.fin - 2)) }));
 }
+// 7-dic: señales de la cuenta D sobre las velas de 1 min del MES (las previas calientan las EMAs y el Chandelier). Las velas de 5m y
+// 15m se arman por reloj (t), como en TradingView. fin = minuto de sesión en que cierra la vela de 5m; se entra a su cierre.
+function senalesCiar(fecha, mesPrev, mes, cerrada) {
+  const D = CONFIG.cuentaD; if (!mes || !mes.length) return [];
+  const todas = [...(mesPrev || []), ...mes].sort((a, b) => a.t - b.t);
+  const barras = (tf) => { const g = [], L = tf * 60000; for (const v of todas) { const k = Math.floor(v.t / L), u = g[g.length - 1];
+    if (u && u.k === k) { u.h = Math.max(u.h, v.h); u.l = Math.min(u.l, v.l); u.c = v.c; } else g.push({ k, tFin: (k + 1) * L, dia: v.dia, fin: v.ms - (v.t - k * L) / 60000 + tf, o: v.o, h: v.h, l: v.l, c: v.c }); } return g; };
+  const b5 = barras(D.tfSenal).filter((b) => b.dia !== fecha || cerrada(b)), b15 = barras(D.tfTendencia);
+  const a10 = 2 / 11, a20 = 2 / 21; let e10 = null, e20 = null, j = 0, tend = 0;
+  const out = []; let atr = null, ls = null, ss = null, dir = 1;
+  for (let i = 0; i < b5.length; i++) {
+    const x = b5[i], pc = i ? b5[i - 1].c : null;
+    while (j < b15.length && b15[j].tFin <= x.tFin) { const c = b15[j++].c; e10 = e10 == null ? c : e10 + a10 * (c - e10); e20 = e20 == null ? c : e20 + a20 * (c - e20); tend = Math.sign(e10 - e20); }
+    const tr = pc == null ? x.h - x.l : Math.max(x.h - x.l, Math.abs(x.h - pc), Math.abs(x.l - pc));
+    atr = atr == null ? tr : atr + (tr - atr) / D.atrLen;
+    const win = b5.slice(Math.max(0, i - D.atrLen + 1), i + 1).map((y) => y.c);
+    let L = Math.max(...win) - D.atrMult * atr, S = Math.min(...win) + D.atrMult * atr;
+    const lp = ls ?? L, sp = ss ?? S;
+    if (pc != null && pc > lp) L = Math.max(L, lp);
+    if (pc != null && pc < sp) S = Math.min(S, sp);
+    const antes = dir; dir = x.c > sp ? 1 : x.c < lp ? -1 : dir; ls = L; ss = S;
+    if (i < 30 || dir === antes || x.dia !== fecha) continue;
+    if (fecha < D.desdeDia || (fecha === D.desdeDia && x.fin < D.desdeMs)) continue;
+    out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts });
+  }
+  return out;
+}
 const mm = (h) => +String(h).slice(0, 2) * 60 + +String(h).slice(3, 5);
 const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -153,6 +190,7 @@ const visible = (tt) => (s) => !esMaduraTT(s, tt);   // 15m: hasta 3 por fase; 5
 
 // Señales del día para una cuenta (mismo filtro de visibilidad que la hoja)
 function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
+  if (modo === 'ciar') return { lista: [], tt: null, r30: null };   // 7-dic: D solo mira el MES (senalesCiar)
   if (modo === 'validada') {
     // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
     // 1-dic (Guillermo: "era más para saber que todo estuviera bien, esa no cuenta"): una entrada excluida no se simula ni cuenta
@@ -197,7 +235,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const precioEn = (ms) => { let u = null; for (const v of velas) { if (v.m >= ms) break; u = v; } return u ? u.c : null; };
   const lista = sen.lista.map((x) => (x.ses ? x : { ...x, fin: msDeReal(x.fin), c: res.precio === 'MES' ? (precioEn(msDeReal(x.fin)) ?? x.c) : x.c, cSpx: x.c }));
   // de noche, A y B: señales del propio MES con su filtro (solo si hay velas del MES)
-  if (res.precio === 'MES' && cuenta.modo !== 'validada') {
+  if (res.precio === 'MES' && cuenta.modo === 'ciar') lista.push(...senalesCiar(fecha, mesPrevias, mes, (x) => x.fin <= ultMin + (completo ? 1 : 0)));
+  if (res.precio === 'MES' && cuenta.modo !== 'validada' && cuenta.modo !== 'ciar') {
     const id = cuenta.modo === 'principal' ? 'A' : 'B';
     lista.push(...senalesNoche(id, fecha, mesPrevias, mes, (x) => x.fin <= ultMin + (completo ? 1 : 0)));
     lista.sort((a, b) => a.fin - b.fin);
@@ -292,7 +331,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
         }
       }
       // la vela terminó: el stop de lo que sigue abierto sube con el mejor precio (vale desde la vela siguiente)
-      if (C.trailingPts) for (const p of resto) if (pos.includes(p)) {
+      if (C.trailingPts) for (const p of resto) if (pos.includes(p) && !p.stopFijo) {
         p.mejor = d > 0 ? Math.max(p.mejor, v.h) : Math.min(p.mejor, v.l);
         const nuevo = r2(p.mejor - d * (p.trailDist ?? C.trailingPts));
         if (d > 0 ? nuevo > p.stop : nuevo < p.stop) p.stop = nuevo;
@@ -306,6 +345,11 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.quemada) break;
     // 1-dic (Guillermo: "la entrada se demoró mucho"): en C la hora es la del CLIC; la simulación vigila desde el minuto siguiente
     const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
+    // 7-dic, cuenta D: la señal contraria cierra la abierta (al cierre de su vela de 5m); abre solo si va a favor de la tendencia de 15m
+    if (s.ciar) {
+      if (pos.length && pos[0].lado !== s.lado && s.fin < flat) for (const p of [...pos]) cerrar(p, r2(s.c), s.fin, 'señal contraria');
+      if (!s.abre) { res.saltadas.push({ ...key, motivo: 'contra la tendencia de 15m' }); continue; }
+    }
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     { const ap = enApertura(s.fin); if (ap) { res.saltadas.push({ ...key, motivo: `5 min antes de la apertura de ${ap[2]}` }); continue; } }
@@ -316,7 +360,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       // A y B, una re-entrada +1 de 15m del mismo lado con la posición todavía abierta suma 2 MES con su propio stop 20 que sigue
       // al mejor precio y take profit +6 (los dos juntos, sin mitad). Una sola vez por posición; los mismos topes de siempre.
       const X = C.extraReentrada, tx = s.tt ?? tt;
-      if (cuenta.modo !== 'validada' && tx === X.TT && s.orden === 2 && pos[0].lado === s.lado && !pos.some((p) => p.extra) && (fecha > X.desdeDia || (fecha === X.desdeDia && s.fin >= X.desdeMs))) {
+      if (cuenta.modo !== 'validada' && !s.ciar && tx === X.TT && s.orden === 2 && pos[0].lado === s.lado && !pos.some((p) => p.extra) && (fecha > X.desdeDia || (fecha === X.desdeDia && s.fin >= X.desdeMs))) {
         const enUsoX = pos.reduce((a, p) => a + p.contratos, 0);
         if (enUsoX + X.contratos > C.maxContratos) { res.saltadas.push({ ...key, motivo: `extra +1: máximo de MFFU (${C.maxContratos} MES)` }); continue; }
         if (res.pausa || (C.limiteDiario && res.pnl <= -C.limiteDiario)) { res.saltadas.push({ ...key, motivo: 'extra +1: límite diario de pérdida' }); continue; }
@@ -329,7 +373,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     }
     if (pos.length && pos[0].lado !== s.lado) { res.saltadas.push({ ...key, motivo: 'contraria a la abierta (MFFU no permite cobertura)' }); continue; }
     const enUso = pos.reduce((a, p) => a + p.contratos, 0);
-    const reglaAB = cuenta.modo !== 'validada' && rigeReglaAB(fecha, s.fin);   // 3-dic: A y B → 6 MES y meta +10
+    const reglaAB = cuenta.modo !== 'validada' && !s.ciar && rigeReglaAB(fecha, s.fin);   // 3-dic: A y B → 6 MES y meta +10
     const ctr = s.contratos || (reglaAB ? C.reglaAB.contratos : C.contratos);
     if (enUso + ctr > C.maxContratos) { res.saltadas.push({ ...key, motivo: `máximo de MFFU (${C.maxContratos} MES)` }); continue; }
     if (res.pausa || (C.limiteDiario && res.pnl <= -C.limiteDiario)) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
@@ -339,7 +383,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     const cu = cuenta.modo !== 'validada' && C.cierresUnicosAB.find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
     if (cu) s = { ...s, manual: { fin: msDeReal(cu.at) + 1, precio: cu.precio } };
     const mt = reglaAB ? (C.reglaAB.metaPorTT[tts] ?? C.reglaAB.metaPts) : s.metaPts != null ? s.metaPts : metaDe(fecha);   // C: meta congelada en la decisión
-    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : s.mitadPts != null ? r2(s.c + d * s.mitadPts) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}) });
+    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : s.mitadPts != null ? r2(s.c + d * s.mitadPts) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}), ...(s.ciar ? { mitad: null, parcialHecho: true, stopFijo: true } : {}) });
   }
   avanzar(24 * 60);
   // 3-dic: un cierre manual ya pedido se asienta en el acto, aunque la vela de su minuto todavía no haya llegado

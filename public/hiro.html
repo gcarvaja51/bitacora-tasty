@@ -1843,7 +1843,7 @@ function lienzoEntradasC(ctx, W, H) {
 // 3-dic (Guillermo: "las entradas también serían separadas... sugerencia en SPX y ejecución en MES (A y B)"): en MES 24h, las
 // operaciones que de verdad hicieron las cuentas A y B, al precio del MES: etiqueta en la vela de entrada, ✕ en la de salida y una
 // raya entre las dos. De día la señal salió del SPX (está en su gráfico); de noche, del propio MES.
-const COLOR_CTA = { A: '56,189,248', B: '245,158,11' };   // celeste, ámbar (C es fucsia)
+const COLOR_CTA = { A: '56,189,248', B: '245,158,11', D: '163,230,53' };   // celeste, ámbar, lima (C es fucsia)
 function lienzoEjecucionesAB(ctx, W, H) {
   if (!esMes() || esLargo() || !ejecucionesAB.length) return;
   // vela por (día de sesión de MFFU, minuto de sesión): el día de sesión = fecha de NY 7 h después de su arranque (6 pm → 1 am)
@@ -2137,7 +2137,7 @@ async function cargarDecisiones() {
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
   // 3-dic: en MES se dibujan las ejecuciones de TODOS los días que trae la cuenta (el gráfico muestra días previos): a las 6 pm
   // arranca la sesión siguiente y, leyendo solo la del día, las de la sesión anterior desaparecían de las velas que siguen a la vista
-  ejecucionesAB = ['A', 'B'].flatMap((id) => {
+  ejecucionesAB = ['A', 'B', 'D'].flatMap((id) => {
     const c = (j.cuentas || []).find((x) => x.id === id); if (!c) return [];
     const dias = [...(c.dias || [])]; if (c.hoy && !dias.some((d) => d.fecha === c.hoy.fecha)) dias.push(c.hoy);
     return dias.flatMap((h) => [...(h.trades || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha })), ...(h.abiertas || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha, abierta: true }))]);
