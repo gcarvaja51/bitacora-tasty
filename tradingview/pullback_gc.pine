@@ -51,6 +51,7 @@ float mitad5      = input.float(5, "5m · la mitad a (pts)", group = "Orden")
 float meta5       = input.float(10, "5m · el resto a (pts)", group = "Orden")
 bool  alertaGris  = input.bool(false, "Alertar también las grises (maduras o filtradas)", group = "Alertas")
 bool  verEmas     = input.bool(true, "Ver EMAs 10/20 de 2m y EMA10 de la temporalidad", group = "Vista")
+bool  verHora     = input.bool(false, "Poner la hora (NY) en cada etiqueta", group = "Vista")
 
 // ── velas de la temporalidad, armadas con las de 1 min (alineadas al reloj, como en el servidor) ──
 type Agg
@@ -300,7 +301,7 @@ if barstate.isconfirmed
                     bool pasa = porque == ""
                     float mit = TT == 15 ? mitad15 : mitad5, met = TT == 15 ? meta15 : meta5
                     float pStop = math.round_to_mintick(close - lado * stopPts), pMit = math.round_to_mintick(close + lado * mit), pMeta = math.round_to_mintick(close + lado * met)
-                    string nom = (lado == 1 ? "C" : "V") + str.tostring(TT) + (orden > 1 ? " +" + str.tostring(orden - 1) : "")
+                    string nom = (lado == 1 ? "C" : "V") + str.tostring(TT) + (orden > 1 ? " +" + str.tostring(orden - 1) : "") + (verHora ? " " + str.format_time(time, "MM-dd HH:mm", NY) : "")
                     color col = not pasa ? color.new(color.gray, 0) : lado == 1 ? color.new(#22c55e, 0) : color.new(#ef4444, 0)
                     string tip = (lado == 1 ? "COMPRA " : "VENTA ") + str.tostring(TT) + "m · " + gat + " · impulso " + str.tostring(nTT) + "\nEntrada " + str.tostring(close) + " · stop " + str.tostring(pStop) + "\nMitad " + str.tostring(pMit) + " · resto " + str.tostring(pMeta) + (pasa ? "" : "\nGris: " + porque)
                     label.new(bar_index, lado == 1 ? low : high, nom, style = lado == 1 ? label.style_label_up : label.style_label_down, color = col, textcolor = color.white, size = size.small, tooltip = tip)
