@@ -79,7 +79,13 @@ const CONFIG = {
   // en su propia zona (el horario de verano se ajusta solo): Tokio 9:00 (7 pm de NY en invierno, la víspera), Londres 8:00 (3 am)
   // y NY 9:30. Rige desde la apertura de NY del 3-dic (minuto de sesión 925 = 9:25 am).
   aperturas: { antesMin: 5, desdeDia: '2026-12-03', desdeMs: 925,
-    bolsas: [['Asia', 'Asia/Tokyo', '09:00', -1], ['Londres', 'Europe/London', '08:00', 0], ['NY', 'America/New_York', '09:30', 0]] },
+    bolsas: [['Asia', 'Asia/Tokyo', '09:00', -1], ['Londres', 'Europe/London', '08:00', 0], ['NY', 'America/New_York', '09:30', 0]],
+    // 6-dic, 7:20 pm (Guillermo: "anexemos una norma de esperar 15 minutos en asia y en londres antes de entrar"): las tres cuentas
+    // no abren nada en los primeros 15 min después de la apertura de Asia y de Londres (NY no cambia). No cierra nada: lo abierto ya
+    // quedó plano 5 min antes de la apertura. Rige desde el minuto de sesión 100 (7:40 pm) del día 2026-12-07: la venta B5 de las
+    // 7:04 pm de esa noche, abierta antes de la norma, no se toca. Datos previos: 1 entrada de B (Londres 4-dic, −$154) y 1 de C
+    // (Asia 4-dic, +$64) cayeron en esos 15 min.
+    espera: { min: 15, bolsas: ['Asia', 'Londres'], desdeDia: '2026-12-07', desdeMs: 100 } },
 };
 // minuto de NY (0–1439) en que abre una bolsa (hora local hhmm en su zona) el día de calendario fechaISO
 function minNYDe(zona, hhmm, fechaISO) {
@@ -96,6 +102,13 @@ function ventanasApertura(fecha) {
   const dia = (k) => new Date(Date.parse(fecha + 'T12:00:00Z') + k * 86400000).toISOString().slice(0, 10);
   return A.bolsas.map(([nombre, zona, h, k]) => { const ab = msDeReal(minNYDe(zona, h, dia(k))); return [ab - A.antesMin, ab, nombre]; })
     .filter(([a]) => fecha > A.desdeDia || a >= A.desdeMs);
+}
+// ventanas [apertura, apertura + 15) de Asia y Londres en minutos de sesión: no se abre nada (6-dic)
+function esperasApertura(fecha) {
+  const E = CONFIG.aperturas.espera; if (fecha < E.desdeDia) return [];
+  const dia = (k) => new Date(Date.parse(fecha + 'T12:00:00Z') + k * 86400000).toISOString().slice(0, 10);
+  return CONFIG.aperturas.bolsas.filter(([n]) => E.bolsas.includes(n)).map(([nombre, zona, h, k]) => { const ab = msDeReal(minNYDe(zona, h, dia(k))); return [ab, ab + E.min, nombre]; })
+    .filter(([a]) => fecha > E.desdeDia || a >= E.desdeMs);
 }
 const rigeReglaAB = (fecha, ms) => fecha > CONFIG.reglaAB.desdeDia || (fecha === CONFIG.reglaAB.desdeDia && ms >= CONFIG.reglaAB.desdeMs);
 const metaDe = (fecha) => CONFIG.metaPorDia[fecha] ?? CONFIG.metaPts;   // null = sin meta (runner)
@@ -192,6 +205,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const enNoticia = (m) => noticias.find(([a, b]) => m >= a && m <= b);
   const aperturas = ventanasApertura(fecha);
   const enApertura = (m) => aperturas.find(([a, b]) => m >= a && m < b);
+  const esperas = esperasApertura(fecha);
+  const enEspera = (m) => esperas.find(([a, b]) => m >= a && m < b);
   const multiples = !!(cuenta.multiples ?? CUENTAS.find((c) => c.id === cuenta.id)?.multiples);
   let pos = [], saldo = estado.saldo;
   const enEval = estado.fase === 'EVALUACION';
@@ -290,6 +305,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     { const ap = enApertura(s.fin); if (ap) { res.saltadas.push({ ...key, motivo: `5 min antes de la apertura de ${ap[2]}` }); continue; } }
+    { const ep = enEspera(s.fin); if (ep) { res.saltadas.push({ ...key, motivo: `primeros ${CONFIG.aperturas.espera.min} min de ${ep[2]}` }); continue; } }
     if (pos.length && !multiples) {
       // 6-dic (Guillermo: "si tenemos un 15 +1 ... vamos a meter contratos adicionales aunque ya esté abierta la señal anterior,
       // porque la tendencia inicial se mantiene"; "2 contratos más pero con un take profit más corto"; "hagámoslo solo en 15 min"):
@@ -563,6 +579,7 @@ class FondeoDemo {
     if (decision === 'aprobar' && pasaron > VENCE_MIN) return { ok: false, error: `pasaron ${pasaron} min desde la señal (vence a los ${VENCE_MIN})` };
     if (decision === 'aprobar' && msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
     { const ap = ventanasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (decision === 'aprobar' && ap) return { ok: false, error: `no se abre en los 5 min antes de la apertura de ${ap[2]}` }; }
+    { const ep = esperasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (decision === 'aprobar' && ep) return { ok: false, error: `no se abre en los primeros ${CONFIG.aperturas.espera.min} min de ${ep[2]}` }; }
     const ctr = Math.round(+contratos);
     if (contratos != null && contratos !== '' && !(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
     const d = { fecha, tt: +tt, lado, fin: +fin, decision, contratos: ctr >= 1 ? ctr : CONFIG.cuentaC.contratos, ...(decision === 'aprobar' ? { metaPts: CONFIG.cuentaC.metaPts, mitadPts: CONFIG.cuentaC.mitadPts } : {}), nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
@@ -594,6 +611,7 @@ class FondeoDemo {
     if (msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
     if (!this.cal.esDiaDeMercado(new Date(hoy + 'T17:00:00Z'))) return { ok: false, error: 'no hay sesión hoy' };
     { const ap = ventanasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (ap) return { ok: false, error: `no se abre en los 5 min antes de la apertura de ${ap[2]}` }; }
+    { const ep = esperasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (ep) return { ok: false, error: `no se abre en los primeros ${CONFIG.aperturas.espera.min} min de ${ep[2]}` }; }
     const ctr = Math.round(+contratos);
     if (!(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
     const { precio, fuente } = this.ultimoPrecio(hoy);
@@ -660,4 +678,4 @@ class FondeoDemo {
   }
 }
 
-module.exports = { FondeoDemo, ventanasApertura, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };
+module.exports = { FondeoDemo, ventanasApertura, esperasApertura, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };
