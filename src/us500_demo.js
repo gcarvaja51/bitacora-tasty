@@ -25,6 +25,9 @@ const { senalAlejandro, esMaduraTT } = require('../public/senal_alejandro.js');
 const CONFIG = {
   capital: 10000, inicio: '2026-12-04', usdPunto: 5, comision: 1.9, contratos: 6, stopPts: 20, trailingPts: 20,
   mitadPorTT: { 5: 5, 15: 8 }, metaPorTT: { 5: 10, 15: 12 }, plano: '15:55', cierreAntesMin: 5,
+  // 6-dic: un "15 +1" con la entrada de 15m todavía abierta suma 2 contratos con su propio stop 20 que sigue y take profit +6 (los
+  // dos juntos, sin mitad). Solo 15m, una vez por posición. Estudio scripts/estudio_extra_reentrada.js (19 días: 5 de 5, +$280).
+  extraReentrada: { TT: 15, contratos: 2, metaPts: 6, desde: '2026-12-07' },
 };
 const SUBCUENTAS = [{ id: '15m', TT: 15 }, { id: '5m', TT: 5 }];
 
@@ -52,45 +55,56 @@ function simularDia(TT, fecha, previas, velasDia, { completo, cierreMin }) {
   const vel = [...previas, ...velasDia.map((v) => ({ ...v, dia: fecha, hora: String(v.hora).slice(0, 5) }))];
   const lista = senalAlejandro(vel, { dia: fecha, TT, cerrada: (x) => x.fin <= ult + (completo ? 1 : 0) })
     .filter((s) => !esMaduraTT(s, TT)).sort((a, b) => a.fin - b.fin);
-  let pos = null;
+  let pos = [];   // la posición de la señal y, si llegó un +1 de 15m con ella abierta, los 2 extra (6-dic)
   const dir = (p) => (p.lado === 'C' ? 1 : -1);
   const cerrar = (p, precio, m, motivo, n = p.contratos) => {
     const pts = dir(p) * (precio - p.entrada), usd = r2(pts * C.usdPunto * n - C.comision * n);
     res.trades.push({ ...p, contratos: n, salida: r2(precio), horaSalida: hm(m), motivo, pts: r2(pts), usd, ...(n < p.contratos ? { parcial: true } : {}) });
     res.pnl = r2(res.pnl + usd);
-    if (n < p.contratos) p.contratos -= n; else pos = null;
+    if (n < p.contratos) p.contratos -= n; else pos = pos.filter((x) => x !== p);
   };
-  // avanza la posición abierta por las velas de 1 min [p.desde, hasta). Mismo orden que la prueba de fondeo: el stop vigente al
+  // avanza lo abierto por las velas de 1 min [p.desde, hasta). Mismo orden que la prueba de fondeo: el stop vigente al
   // empezar la vela primero (conservador), después la meta, después la mitad; al final de la vela el stop sigue al mejor precio.
   const avanzar = (hasta) => {
     for (const v of velas) {
-      if (!pos || v.m >= hasta) return;
-      if (v.m < pos.desde) continue;
-      const p = pos, d = dir(p);
-      if (v.m >= flat) { cerrar(p, v.o, v.m, 'cierre ' + hm(flat)); return; }
-      if (d > 0 ? v.l <= p.stop : v.h >= p.stop) { cerrar(p, p.stop, v.m, p.stop === p.stop0 ? 'stop' : 'stop móvil'); return; }
-      if (d > 0 ? v.h >= p.meta : v.l <= p.meta) { cerrar(p, p.meta, v.m, 'meta +' + r2(d * (p.meta - p.entrada))); return; }
-      if (!p.parcialHecho && (d > 0 ? v.h >= p.mitad : v.l <= p.mitad)) {
-        const n = p.contratos > 1 ? Math.ceil(p.contratos / 2) : 0;
-        if (n >= 1) cerrar(p, p.mitad, v.m, 'mitad +' + r2(d * (p.mitad - p.entrada)), n);
-        p.parcialHecho = true;
+      if (!pos.length || v.m >= hasta) return;
+      for (const p of [...pos]) {
+        if (v.m < p.desde) continue;
+        const d = dir(p);
+        if (v.m >= flat) { cerrar(p, v.o, v.m, 'cierre ' + hm(flat)); continue; }
+        if (d > 0 ? v.l <= p.stop : v.h >= p.stop) { cerrar(p, p.stop, v.m, p.stop === p.stop0 ? 'stop' : 'stop móvil'); continue; }
+        if (d > 0 ? v.h >= p.meta : v.l <= p.meta) { cerrar(p, p.meta, v.m, 'meta +' + r2(d * (p.meta - p.entrada))); continue; }
+        if (!p.parcialHecho && (d > 0 ? v.h >= p.mitad : v.l <= p.mitad)) {
+          const n = p.contratos > 1 ? Math.ceil(p.contratos / 2) : 0;
+          if (n >= 1) cerrar(p, p.mitad, v.m, 'mitad +' + r2(d * (p.mitad - p.entrada)), n);
+          p.parcialHecho = true;
+        }
+        p.mejor = d > 0 ? Math.max(p.mejor, v.h) : Math.min(p.mejor, v.l);
+        const nuevo = r2(p.mejor - d * C.trailingPts);
+        if (d > 0 ? nuevo > p.stop : nuevo < p.stop) p.stop = nuevo;
       }
-      p.mejor = d > 0 ? Math.max(p.mejor, v.h) : Math.min(p.mejor, v.l);
-      const nuevo = r2(p.mejor - d * C.trailingPts);
-      if (d > 0 ? nuevo > p.stop : nuevo < p.stop) p.stop = nuevo;
     }
   };
   for (const s of lista) {
     avanzar(s.fin);
     const key = { hora: hm(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, reentrada: !!s.reentrada, tt: TT };
     if (s.fin >= flat) { res.saltadas.push({ ...key, precio: r2(s.c), motivo: 'después de las ' + hm(flat) }); continue; }
-    if (pos) { res.saltadas.push({ ...key, precio: r2(s.c), motivo: 'posición abierta' }); continue; }
     const d = s.lado === 'C' ? 1 : -1, e = r2(s.c);
-    pos = { ...key, entrada: e, stop: r2(e - d * C.stopPts), stop0: r2(e - d * C.stopPts), mejor: e, mitad: r2(e + d * C.mitadPorTT[TT]), meta: r2(e + d * C.metaPorTT[TT]), desde: s.fin, contratos: C.contratos, contratos0: C.contratos };
+    if (pos.length) {
+      // 6-dic (Guillermo: "si tenemos un 15 +1 ... vamos a meter contratos adicionales aunque ya esté abierta la señal anterior";
+      // "2 contratos más pero con un take profit más corto"; "hagámoslo solo en 15 min"): igual que A en la prueba de fondeo
+      const X = C.extraReentrada;
+      if (TT === X.TT && fecha >= X.desde && s.orden === 2 && pos[0].lado === s.lado && !pos.some((p) => p.extra)) {
+        pos.push({ ...key, entrada: e, stop: r2(e - d * C.stopPts), stop0: r2(e - d * C.stopPts), mejor: e, mitad: null, parcialHecho: true, meta: r2(e + d * X.metaPts), desde: s.fin, contratos: X.contratos, contratos0: X.contratos, extra: true });
+        continue;
+      }
+      res.saltadas.push({ ...key, precio: r2(s.c), motivo: 'posición abierta' }); continue;
+    }
+    pos.push({ ...key, entrada: e, stop: r2(e - d * C.stopPts), stop0: r2(e - d * C.stopPts), mejor: e, mitad: r2(e + d * C.mitadPorTT[TT]), meta: r2(e + d * C.metaPorTT[TT]), desde: s.fin, contratos: C.contratos, contratos0: C.contratos });
   }
   avanzar(24 * 60);
-  if (pos && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; cerrar(pos, u.c, u.m, 'cierre del día'); }
-  if (pos) { const u = velas[velas.length - 1], pts = dir(pos) * (u.c - pos.entrada); res.abiertas = [{ ...pos, actual: r2(u.c), pts: r2(pts), usd: r2(pts * C.usdPunto * pos.contratos) }]; }
+  if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
+  if (pos.length) { const u = velas[velas.length - 1]; res.abiertas = pos.map((p) => { const pts = dir(p) * (u.c - p.entrada); return { ...p, actual: r2(u.c), pts: r2(pts), usd: r2(pts * C.usdPunto * p.contratos) }; }); }
   return res;
 }
 
@@ -155,7 +169,7 @@ class Us500Demo {
     const L = this.lista(), cerr = L.filter((t) => t.estado === 'cerrada'), ab = L.filter((t) => t.estado === 'abierta');
     // una entrada = una operación aunque haya salido en dos partes (mitad y resto)
     const ops = new Map();
-    for (const t of cerr) { const k = [t.fecha, t.sub, t.hora, t.lado, t.entrada].join('|'); ops.set(k, r2((ops.get(k) || 0) + t.usd)); }
+    for (const t of cerr) { const k = [t.fecha, t.sub, t.hora, t.lado, t.entrada, t.extra ? 'x' : ''].join('|'); ops.set(k, r2((ops.get(k) || 0) + t.usd)); }
     const realizado = r2(cerr.reduce((a, t) => a + t.usd, 0)), latente = r2(ab.reduce((a, t) => a + t.usd, 0));
     const hoy = this.cal.fechaET(), pnlHoy = r2(cerr.filter((t) => t.fecha === hoy).reduce((a, t) => a + t.usd, 0));
     const porSub = Object.fromEntries(SUBCUENTAS.map((s) => { const c = cerr.filter((t) => t.sub === s.id), o = [...ops].filter(([k]) => k.split('|')[1] === s.id); return [s.id, { realizado: r2(c.reduce((a, t) => a + t.usd, 0)), operaciones: o.length, ganadas: o.filter(([, v]) => v > 0).length }]; }));
@@ -172,11 +186,11 @@ class Us500Demo {
 // Filas para las hojas de la Demo Tasty (src/informe_diario.js → armarLibros). Una fila por cierre (la mitad y el resto van aparte).
 function filasUs500(res) {
   return (res?.lista || []).map((t) => ({
-    grupo: t.sub, descripcion: `${t.lado === 'C' ? 'Compra' : 'Venta'} ${t.sub}${t.reentrada ? ' +' + (t.orden - 1) : ''} · ${t.contratos} × $5/pt`,
+    grupo: t.sub, descripcion: `${t.lado === 'C' ? 'Compra' : 'Venta'} ${t.sub}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra, TP +' + CONFIG.extraReentrada.metaPts + ')' : ''} · ${t.contratos} × $5/pt`,
     abiertaAt: isoNY(t.fecha, t.hora), cerradaAt: t.estado === 'cerrada' ? isoNY(t.fecha, t.horaSalida) : null,
     entrada: t.entrada, salida: t.estado === 'cerrada' ? t.salida : null, comisiones: t.estado === 'cerrada' ? r2(CONFIG.comision * t.contratos) : null,
     neto: t.estado === 'cerrada' ? t.usd : null, latente: t.estado === 'abierta' ? t.usd : null,
-    estado: t.estado === 'cerrada' ? 'cerrado' : 'abierto', motivo: t.estado === 'cerrada' ? t.motivo : `stop ${t.stop} · ${t.parcialHecho ? 'resto a ' + t.meta : 'mitad a ' + t.mitad}`,
+    estado: t.estado === 'cerrada' ? 'cerrado' : 'abierto', motivo: t.estado === 'cerrada' ? t.motivo : `stop ${t.stop} · ${t.extra ? 'take profit ' + t.meta : t.parcialHecho ? 'resto a ' + t.meta : 'mitad a ' + t.mitad}`,
     nota: `señal SPX ${t.senal}`, extra: null,
   }));
 }

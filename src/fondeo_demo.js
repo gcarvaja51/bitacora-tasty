@@ -68,6 +68,11 @@ const CONFIG = {
   // (parcialPts, regla vieja) con el TP a +10, así que el TP cerraba todo antes y la mitad nunca servía. Las entradas nuevas de C
   // nacen con la mitad a +5 (como A y B en 5m: mitad +5, resto +10), congelada en la decisión (d.mitadPts): no es retroactivo.
   cuentaC: { contratos: 6, metaPts: 10, mitadPts: 5 },
+  // 6-dic (domingo, excepción a la norma 2 autorizada por Guillermo): re-entrada "15 +1" con la posición abierta → 2 MES extra, stop
+  // 20 propio que sigue, take profit +6. Estudio scripts/estudio_extra_reentrada.js (19 días de día, SPX): con la meta normal el
+  // extra no sumaba (+$29 en 15m, −$96 en 5m); con TP +6 en 15m, 5 de 5 y +$280. En 5m no sirve (una pérdida de ~$180 se come 4–6
+  // aciertos): solo 15m. Rige desde el día 2026-12-07 entero (la sesión que arrancó a las 6 pm del 6-dic; A no había entrado aún).
+  extraReentrada: { TT: 15, contratos: 2, metaPts: 6, desdeDia: '2026-12-07', desdeMs: 0 },
   // 3-dic, 9:26 am (Guillermo: "si hay una posición abierta antes de la apertura de NY, Asia o Londres, debemos cerrar la posición
   // unos 5 minutos antes de esa apertura, para evitarnos ese impacto de volatilidad" · "empecemos desde ya"): las tres cuentas
   // cierran todo a apertura − 5 min (al precio de apertura de esa vela de 1 min) y no abren nada nuevo hasta la apertura. Aperturas
@@ -285,7 +290,23 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     { const ap = enApertura(s.fin); if (ap) { res.saltadas.push({ ...key, motivo: `5 min antes de la apertura de ${ap[2]}` }); continue; } }
-    if (pos.length && !multiples) { res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue; }
+    if (pos.length && !multiples) {
+      // 6-dic (Guillermo: "si tenemos un 15 +1 ... vamos a meter contratos adicionales aunque ya esté abierta la señal anterior,
+      // porque la tendencia inicial se mantiene"; "2 contratos más pero con un take profit más corto"; "hagámoslo solo en 15 min"):
+      // A y B, una re-entrada +1 de 15m del mismo lado con la posición todavía abierta suma 2 MES con su propio stop 20 que sigue
+      // al mejor precio y take profit +6 (los dos juntos, sin mitad). Una sola vez por posición; los mismos topes de siempre.
+      const X = C.extraReentrada, tx = s.tt ?? tt;
+      if (cuenta.modo !== 'validada' && tx === X.TT && s.orden === 2 && pos[0].lado === s.lado && !pos.some((p) => p.extra) && (fecha > X.desdeDia || (fecha === X.desdeDia && s.fin >= X.desdeMs))) {
+        const enUsoX = pos.reduce((a, p) => a + p.contratos, 0);
+        if (enUsoX + X.contratos > C.maxContratos) { res.saltadas.push({ ...key, motivo: `extra +1: máximo de MFFU (${C.maxContratos} MES)` }); continue; }
+        if (res.pausa || (C.limiteDiario && res.pnl <= -C.limiteDiario)) { res.saltadas.push({ ...key, motivo: 'extra +1: límite diario de pérdida' }); continue; }
+        if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'extra +1: tope diario +800 (consistencia)' }); continue; }
+        const dx = s.lado === 'C' ? 1 : -1, e = r2(s.c);
+        pos.push({ ...key, entrada: e, stop: r2(e - dx * C.stopPts), stop0: r2(e - dx * C.stopPts), mejor: e, meta: r2(e + dx * X.metaPts), mitad: null, parcialHecho: true, desde: s.fin, contratos: X.contratos, reentrada: true, extra: true });
+        continue;
+      }
+      res.saltadas.push({ ...key, motivo: 'posición abierta' }); continue;
+    }
     if (pos.length && pos[0].lado !== s.lado) { res.saltadas.push({ ...key, motivo: 'contraria a la abierta (MFFU no permite cobertura)' }); continue; }
     const enUso = pos.reduce((a, p) => a + p.contratos, 0);
     const reglaAB = cuenta.modo !== 'validada' && rigeReglaAB(fecha, s.fin);   // 3-dic: A y B → 6 MES y meta +10
