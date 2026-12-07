@@ -1,0 +1,323 @@
+//@version=6
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// PULLBACK GC — la señal 15m/2m de Discord data (public/senal_alejandro.js) para el MES en TradingView.
+// 6-dic-2026, Guillermo: "ese mismo esquema que tenemos en Discord data hagamos un pine script en TradingView para generar órdenes
+// de entrada automáticas en MES. Se va a llamar pullback gc y va a enviar señales similares a las que tenemos actualmente".
+//
+// Úsalo en el gráfico de 2 minutos del MES (MES1! o el contrato vigente). Las velas de 15 min (y de 5 min) se arman dentro del
+// script con las velas de 1 min, igual que el servidor, así que cierran en el mismo minuto que en Discord data.
+//
+// La regla, paso a paso (la misma de senal_alejandro.js; si se cambia allá, hay que cambiarla acá):
+//   1. Tendencia de la temporalidad (15m o 5m): fase 2 (cierre > EMA20, EMA10 > EMA20, EMA20 subiendo) = compras; fase 4 = ventas.
+//   2. Impulso de 2m: vela que cierra fuera de las dos EMAs de 2m con máximo (mínimo) nuevo de 5 velas.
+//   3. Pullback: deja de hacer máximos, llega a 0,8 ATR de la EMA10 de 2m y toca la EMA20 de 2m (margen 0,3 ATR).
+//   4. Gatillo: vela de 2m que sale de las EMAs hacia la tendencia (o rechazo con mecha en la EMA10), a no más de 1 ATR de la EMA10,
+//      con la EMA10 de 2m cruzada a favor (regla desde el 7-dic).
+//   5. La temporalidad viene de su EMA10: la tocó en las últimas 3 velas (o en las de 2m desde la última cerrada) y el cierre queda a
+//      no más de 1 ATR de esa EMA. Cada re-entrada (+1, +2…) necesita su propio toque nuevo.
+//   Quiebre: una vela de 2m a más de 2 ATR del otro lado de la EMA20 de 2m, y del otro lado de la EMA10 de 15m, borra el pullback.
+//   Madura (gris): 15m desde el 4.º impulso de 15m; 5m desde el 6.º impulso de 5m.
+//   Ventanas: de noche 6:30 pm – 9:30 am y de día 10:00 am – 3:00 pm (hora de NY), como el MES y el SPX en Discord data.
+//   Filtros de las cuentas A y B (activables): 5 min antes de Asia/Londres/NY y 15 min después de Asia/Londres no se entra; de
+//   noche, ATR mínimo (15m ≥ 12, 5m ≥ 6) y la 5m sin 8 pm – 2 am ni 8 – 9:30 am.
+//
+// Diferencias conocidas con Discord data: el puntaje y el stop por fractal no se calculan (no deciden la entrada); el orden de las
+// EMAs arranca con el historial que tenga el gráfico (TradingView carga menos días de 1 min que de 2 min: si faltan velas de 1 min,
+// esa vela de 2 min se usa entera).
+// ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+indicator("Pullback GC", overlay = true, max_labels_count = 500)
+
+const string NY = "America/New_York"
+
+// ── entradas ──
+int   TT          = input.int(15, "Temporalidad de la señal (min)", options = [15, 5], group = "Señal")
+bool  exigeCruce  = input.bool(true, "Exigir las EMAs de 2m cruzadas a favor", group = "Señal")
+float margen20    = input.float(0.3, "Toque de la EMA20 de 2m: margen (ATR de 2m)", step = 0.05, group = "Señal")
+float anula       = input.float(2.0, "Quiebre que borra el pullback (ATR de 2m)", step = 0.25, group = "Señal")
+int   toque15     = input.int(3, "Velas de la temporalidad para el toque de su EMA10", minval = 1, group = "Señal")
+float tol15       = input.float(0.25, "Tolerancia del toque (ATR de la temporalidad)", step = 0.05, group = "Señal")
+float ext15       = input.float(1.0, "Extensión máxima sobre esa EMA10 (ATR de la temporalidad)", step = 0.25, group = "Señal")
+string sesNoche   = input.session("1830-0930", "Ventana de noche (hora NY)", group = "Horario")
+string sesDia     = input.session("1000-1500", "Ventana de día (hora NY)", group = "Horario")
+bool  filtroAper  = input.bool(true, "No entrar 5 min antes de Asia/Londres/NY ni 15 min después de Asia/Londres", group = "Filtros de A y B")
+bool  filtroNoche = input.bool(true, "De noche: ATR mínimo y horas excluidas (5m)", group = "Filtros de A y B")
+float atrMin15    = input.float(12, "ATR mínimo de noche · 15m", group = "Filtros de A y B")
+float atrMin5     = input.float(6, "ATR mínimo de noche · 5m", group = "Filtros de A y B")
+int   contratos   = input.int(6, "Contratos", minval = 1, group = "Orden")
+float stopPts     = input.float(20, "Stop (pts)", group = "Orden")
+float mitad15     = input.float(8, "15m · la mitad a (pts)", group = "Orden")
+float meta15      = input.float(12, "15m · el resto a (pts)", group = "Orden")
+float mitad5      = input.float(5, "5m · la mitad a (pts)", group = "Orden")
+float meta5       = input.float(10, "5m · el resto a (pts)", group = "Orden")
+bool  alertaGris  = input.bool(false, "Alertar también las grises (maduras o filtradas)", group = "Alertas")
+bool  verEmas     = input.bool(true, "Ver EMAs 10/20 de 2m y EMA10 de la temporalidad", group = "Vista")
+
+// ── velas de la temporalidad, armadas con las de 1 min (alineadas al reloj, como en el servidor) ──
+type Agg
+    int   P
+    int   k       = na
+    float o       = na
+    float h       = na
+    float l       = na
+    float c       = na
+    int   sk      = na
+    float e10     = na
+    float e20     = na
+    float atr     = na
+    float prevC   = na
+    float prevE20 = na
+    array<float> aH
+    array<float> aL
+    array<float> aE10
+    array<float> aATR
+    array<int>   aFase
+    array<int>   aEnd
+    array<int>   aSk
+
+nuevoAgg(int P) =>
+    Agg.new(P = P, aH = array.new_float(), aL = array.new_float(), aE10 = array.new_float(), aATR = array.new_float(), aFase = array.new_int(), aEnd = array.new_int(), aSk = array.new_int())
+
+method cerrar(Agg g) =>
+    g.e10 := na(g.e10) ? g.c : 2.0 / 11 * g.c + 9.0 / 11 * g.e10
+    g.e20 := na(g.e20) ? g.c : 2.0 / 21 * g.c + 19.0 / 21 * g.e20
+    float tr = na(g.prevC) ? g.h - g.l : math.max(g.h - g.l, math.abs(g.h - g.prevC), math.abs(g.l - g.prevC))
+    g.atr := na(g.atr) ? tr : (g.atr * 13 + tr) / 14
+    int fase = na(g.prevE20) ? 0 : g.c > g.e20 and g.e10 > g.e20 and g.e20 > g.prevE20 ? 2 : g.c < g.e20 and g.e10 < g.e20 and g.e20 < g.prevE20 ? 4 : 1
+    g.aH.push(g.h), g.aL.push(g.l), g.aE10.push(g.e10), g.aATR.push(g.atr), g.aFase.push(fase), g.aEnd.push((g.k + 1) * g.P * 60000), g.aSk.push(g.sk)
+    if g.aEnd.size() > 3000
+        g.aH.shift(), g.aL.shift(), g.aE10.shift(), g.aATR.shift(), g.aFase.shift(), g.aEnd.shift(), g.aSk.shift()
+    g.prevC := g.c
+    g.prevE20 := g.e20
+    g.k := na
+
+method sumar(Agg g, int t, float o, float h, float l, float c, int sk) =>
+    int k = int(math.floor(t / (g.P * 60000.0)))
+    if not na(g.k) and k != g.k
+        g.cerrar()
+    if na(g.k)
+        g.k := k, g.o := o, g.h := h, g.l := l, g.c := c, g.sk := sk
+    else
+        g.h := math.max(g.h, h), g.l := math.min(g.l, l), g.c := c
+
+method cerrarHasta(Agg g, int tFin) =>
+    if not na(g.k) and tFin >= (g.k + 1) * g.P * 60000
+        g.cerrar()
+
+// impulsos desde que empezó la fase: cada toque de la EMA10 que llega después de al menos una vela despegada abre uno nuevo
+contarImpulsos(Agg g, int desde, int t, int lado) =>
+    int n = 1
+    bool lejos = false
+    int sz = g.aEnd.size()
+    int i0 = sz
+    if sz > 0
+        for i = sz - 1 to 0
+            if g.aEnd.get(i) <= desde
+                break
+            i0 := i
+    if i0 < sz
+        for i = i0 to sz - 1
+            if g.aEnd.get(i) > t
+                break
+            bool toca = lado == 1 ? g.aL.get(i) <= g.aE10.get(i) : g.aH.get(i) >= g.aE10.get(i)
+            if toca
+                if lejos
+                    n += 1
+                    lejos := false
+            else
+                lejos := true
+    n
+
+minDe(string s, int i) => int(str.tonumber(str.substring(s, i, i + 2))) * 60 + int(str.tonumber(str.substring(s, i + 2, i + 4)))
+enVentana(int m, string s) =>
+    int a = minDe(s, 0), b = minDe(s, 5)
+    a <= b ? m >= a and m <= b : m >= a or m <= b
+minLocal(int t, string tz) => hour(t, tz) * 60 + minute(t, tz)
+// día de sesión del MES (arranca a las 6 pm de NY): se corre la hora 6 h y se toma la fecha
+diaSesion(int t) => year(t + 6 * 3600000, NY) * 10000 + month(t + 6 * 3600000, NY) * 100 + dayofmonth(t + 6 * 3600000, NY)
+
+var Agg gT = nuevoAgg(TT)
+var Agg g15 = nuevoAgg(15)
+[aT, aO, aH, aL, aC] = request.security_lower_tf(syminfo.tickerid, "1", [time, open, high, low, close])
+
+// ── estado (como las variables de senal_alejandro.js; arranca de cero cada sesión) ──
+var float e10 = na, var float e20 = na, var float atr2 = na
+var int   skDia = na
+var int   faseAnt = na, var int inicioFase = na, var int nC = 0, var int nV = 0
+var bool  armC = false, var int armCdesde = na, var bool armCt20 = false
+var bool  armV = false, var int armVdesde = na, var bool armVt20 = false
+var bool  okC = false, var bool okV = false
+var float impC = na, var float impV = na
+var int   ultC = na, var int ultV = na
+var array<int>   dT = array.new_int()     // velas de 2m de la sesión: inicio, mínimo, máximo, EMA10 de la temporalidad, vela de la temporalidad
+var array<float> dL = array.new_float()
+var array<float> dH = array.new_float()
+var array<float> dR = array.new_float()
+var array<int>   dB = array.new_int()
+
+bool alertaC = false, bool alertaV = false
+float maxA = ta.highest(high, 5)[1]   // las 5 velas de 2m anteriores, de cualquier día (impulso)
+float minA = ta.lowest(low, 5)[1]
+
+if barstate.isconfirmed
+    int sk = diaSesion(time)
+    // 1) velas de 1 min → temporalidad (y 15m para el quiebre y los impulsos de la 5m)
+    int n1 = aT.size()
+    if n1 > 0
+        for i = 0 to n1 - 1
+            int t1 = aT.get(i)
+            int s1 = diaSesion(t1)
+            gT.sumar(t1, aO.get(i), aH.get(i), aL.get(i), aC.get(i), s1)
+            if TT != 15
+                g15.sumar(t1, aO.get(i), aH.get(i), aL.get(i), aC.get(i), s1)
+    else
+        gT.sumar(time, open, high, low, close, sk)
+        if TT != 15
+            g15.sumar(time, open, high, low, close, sk)
+    gT.cerrarHasta(time_close)
+    if TT != 15
+        g15.cerrarHasta(time_close)
+    Agg gI = TT == 15 ? gT : g15
+
+    // 2) EMAs y ATR de 2m (como el servidor: la EMA arranca en el primer cierre, ATR de Wilder)
+    float pc = close[1], pe10 = e10
+    float tr = na(pc) ? high - low : math.max(high - low, math.abs(high - pc), math.abs(low - pc))
+    e10 := na(e10) ? close : 2.0 / 11 * close + 9.0 / 11 * e10
+    e20 := na(e20) ? close : 2.0 / 21 * close + 19.0 / 21 * e20
+    atr2 := na(atr2) ? tr : (atr2 * 13 + tr) / 14
+
+    // 3) sesión nueva: todo de cero
+    if sk != skDia
+        skDia := sk
+        faseAnt := na, nC := 0, nV := 0, armC := false, armV := false, okC := false, okV := false, impC := na, impV := na, ultC := na, ultV := na
+        dT.clear(), dL.clear(), dH.clear(), dR.clear(), dB.clear()
+
+    // las 5 velas de 2m anteriores de la misma sesión (pullback) y las 5 anteriores de cualquier día (impulso)
+    int nd = dT.size()
+    float maxP = na, float minP = na, int cP = 0
+    if nd > 0
+        for q = nd - 1 to math.max(0, nd - 5)
+            maxP := na(maxP) ? dH.get(q) : math.max(maxP, dH.get(q))
+            minP := na(minP) ? dL.get(q) : math.min(minP, dL.get(q))
+            cP += 1
+
+    int jj = gT.aEnd.size() - 1
+    bool hay15 = jj >= 1
+    float r15 = hay15 ? gT.aE10.get(jj) : na
+    dT.push(time), dL.push(low), dH.push(high), dR.push(r15), dB.push(int(math.floor(time / (TT * 60000.0))))
+    if dT.size() > 1000
+        dT.shift(), dL.shift(), dH.shift(), dR.shift(), dB.shift()
+
+    if hay15
+        int   fase  = gT.aFase.get(jj)
+        float m15e10 = gT.aE10.get(jj)
+        float m15atr = gT.aATR.get(jj)
+        int   m15fin = gT.aEnd.get(jj)
+        if na(faseAnt) or fase != faseAnt
+            nC := 0, nV := 0, armC := false, armV := false, impC := na, impV := na, ultC := na, ultV := na, faseAnt := fase, inicioFase := m15fin
+        float atr = na(atr2) or atr2 == 0 ? 1.0 : atr2
+        float zona = 0.8 * atr, m20 = margen20 * atr
+        bool retrocede = cP >= 2 and high < maxP
+        bool rebota = cP >= 2 and low > minP
+        if close > math.max(e10, e20) and high > maxA and (na(impC) or high > impC)
+            okC := true, impC := na
+        if close < math.min(e10, e20) and low < minA and (na(impV) or low < impV)
+            okV := true, impV := na
+        if fase == 2 and okC
+            if retrocede and low <= e10 + zona and not armC
+                armC := true, armCdesde := time, armCt20 := false
+            if armC
+                armCt20 := armCt20 or low <= e20 + m20
+        if fase == 4 and okV
+            if rebota and high >= e10 - zona and not armV
+                armV := true, armVdesde := time, armVt20 := false
+            if armV
+                armVt20 := armVt20 or high >= e20 - m20
+        // quiebre: a más de ANULA ATR del otro lado de la EMA20 de 2m y del otro lado de la EMA10 de 15m
+        float e10I = gI.aE10.size() > 0 ? gI.aE10.last() : na
+        if close < e20 - anula * atr and (na(e10I) or close < e10I)
+            armC := false, okC := false
+        if close > e20 + anula * atr and (na(e10I) or close > e10I)
+            armV := false, okV := false
+
+        // gatillo
+        int lado = 0
+        string gat = ""
+        if fase == 2 and armC and armCt20 and armCdesde < time and (not exigeCruce or e10 > e20) and close > e10 and ((close > open and close > pc) or (low <= e10 and close > math.max(e10, e20))) and close - e10 <= atr
+            lado := 1, gat := pc < pe10 ? "cruce" : "rechazo"
+        if fase == 4 and armV and armVt20 and armVdesde < time and (not exigeCruce or e10 < e20) and close < e10 and ((close < open and close < pc) or (high >= e10 and close < math.min(e10, e20))) and e10 - close <= atr
+            lado := -1, gat := pc > pe10 ? "cruce" : "rechazo"
+
+        if lado != 0
+            // la temporalidad tiene que venir de su EMA10
+            float a15 = na(m15atr) ? atr : m15atr
+            float tol = tol15 * a15
+            bool toca = false
+            int ult = lado == 1 ? ultC : ultV
+            int nd2 = dT.size()
+            if na(ult)
+                for q = math.max(0, jj - toque15 + 1) to jj
+                    if gT.aSk.get(q) == sk and gT.aFase.get(q) == fase and (lado == 1 ? gT.aL.get(q) <= gT.aE10.get(q) + tol : gT.aH.get(q) >= gT.aE10.get(q) - tol)
+                        toca := true
+                if not toca
+                    for y = 0 to nd2 - 1
+                        if dT.get(y) >= m15fin and dT.get(y) <= time and (lado == 1 ? dL.get(y) <= m15e10 + tol : dH.get(y) >= m15e10 - tol)
+                            toca := true
+                            break
+            else
+                for y = nd2 - 1 to 0
+                    if dB.get(y) <= ult
+                        break
+                    float ry = dR.get(y)
+                    if not na(ry) and (lado == 1 ? dL.get(y) <= ry + tol : dH.get(y) >= ry - tol)
+                        toca := true
+                        break
+            float dist = lado == 1 ? close - m15e10 : m15e10 - close
+            bool sale = dist > 0 and dist <= ext15 * a15
+            if toca and sale
+                if lado == 1
+                    armC := false, impC := high, okC := false, ultC := int(math.floor(time / (TT * 60000.0)))
+                else
+                    armV := false, impV := low, okV := false, ultV := int(math.floor(time / (TT * 60000.0)))
+                int nImp = contarImpulsos(gI, inicioFase - TT * 60000, time_close, lado)
+                int nTT = contarImpulsos(gT, inicioFase - TT * 60000, time_close, lado)
+                int fin = minLocal(time_close, NY)
+                bool deNoche = enVentana(fin, sesNoche), deDia = enVentana(fin, sesDia)
+                if deNoche or deDia
+                    int orden = 0
+                    if lado == 1
+                        nC += 1
+                        orden := nC
+                    else
+                        nV += 1
+                        orden := nV
+                    // gris: madura o fuera de los filtros de A y B
+                    bool madura = nTT > (TT == 5 ? 5 : 3)
+                    int lT = minLocal(time_close, "Asia/Tokyo"), lL = minLocal(time_close, "Europe/London")
+                    bool aper = filtroAper and ((lT >= 535 and lT < 555) or (lL >= 475 and lL < 495) or (fin >= 565 and fin < 570))
+                    bool excl5 = TT == 5 and (fin >= 1200 or fin < 120 or (fin >= 480 and fin < 570))
+                    bool nocheMal = filtroNoche and deNoche and (a15 < (TT == 15 ? atrMin15 : atrMin5) or excl5)
+                    string porque = madura ? "madura (impulso " + str.tostring(nTT) + ")" : aper ? "ventana de apertura" : nocheMal ? (excl5 ? "hora excluida de noche (5m)" : "ATR de noche bajo (" + str.tostring(a15, "#.#") + ")") : ""
+                    bool pasa = porque == ""
+                    float mit = TT == 15 ? mitad15 : mitad5, met = TT == 15 ? meta15 : meta5
+                    float pStop = math.round_to_mintick(close - lado * stopPts), pMit = math.round_to_mintick(close + lado * mit), pMeta = math.round_to_mintick(close + lado * met)
+                    string nom = (lado == 1 ? "C" : "V") + str.tostring(TT) + (orden > 1 ? " +" + str.tostring(orden - 1) : "")
+                    color col = not pasa ? color.new(color.gray, 0) : lado == 1 ? color.new(#22c55e, 0) : color.new(#ef4444, 0)
+                    string tip = (lado == 1 ? "COMPRA " : "VENTA ") + str.tostring(TT) + "m · " + gat + " · impulso " + str.tostring(nTT) + "\nEntrada " + str.tostring(close) + " · stop " + str.tostring(pStop) + "\nMitad " + str.tostring(pMit) + " · resto " + str.tostring(pMeta) + (pasa ? "" : "\nGris: " + porque)
+                    label.new(bar_index, lado == 1 ? low : high, nom, style = lado == 1 ? label.style_label_up : label.style_label_down, color = col, textcolor = color.white, size = size.small, tooltip = tip)
+                    if pasa or alertaGris
+                        alertaC := lado == 1
+                        alertaV := lado == -1
+                        // mensaje para webhook (formato genérico tipo TradersPost; ajustar al ejecutor que se use)
+                        string msg = '{"estrategia":"pullback gc","ticker":"' + syminfo.ticker + '","action":"' + (lado == 1 ? "buy" : "sell") + '","quantity":' + str.tostring(contratos) + ',"price":' + str.tostring(close) + ',"tt":' + str.tostring(TT) + ',"orden":' + str.tostring(orden) + ',"stopLoss":{"type":"stop","stopPrice":' + str.tostring(pStop) + '},"takeProfit":{"limitPrice":' + str.tostring(pMeta) + '},"mitad":' + str.tostring(pMit) + ',"gris":' + (pasa ? "false" : "true") + '}'
+                        alert(msg, alert.freq_once_per_bar_close)
+
+alertcondition(alertaC, "Pullback GC · COMPRA", "Pullback GC: COMPRA {{ticker}} a {{close}}")
+alertcondition(alertaV, "Pullback GC · VENTA", "Pullback GC: VENTA {{ticker}} a {{close}}")
+
+plot(verEmas ? e10 : na, "EMA10 2m", color.new(#60a5fa, 0), 1)
+plot(verEmas ? e20 : na, "EMA20 2m", color.new(#f59e0b, 0), 1)
+plot(verEmas ? gT.e10 : na, "EMA10 de la temporalidad", color.new(#a78bfa, 0), 2, plot.style_stepline)
+
+if barstate.islast and timeframe.period != "2"
+    var table aviso = table.new(position.top_right, 1, 1)
+    table.cell(aviso, 0, 0, "Pullback GC: usar en el gráfico de 2 min", text_color = color.white, bgcolor = color.new(color.red, 20))
