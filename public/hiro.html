@@ -2161,8 +2161,11 @@ function pintarCuentaC(c) {
   // 1-dic (Guillermo: "ponlas en dos filas, si son 3 en 3 filas... y al final de la línea una X para darle cierre")
   const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
   const usdAb = abiertas.reduce((x, a) => x + a.usd, 0);
+  // 8-dic (Guillermo: "que me muestres la cantidad de contratos abiertos en cada momento"): a.contratos ya baja cuando se cierra la mitad
+  const ctrC = abiertas.filter((a) => a.lado === 'C').reduce((x, a) => x + a.contratos, 0), ctrV = abiertas.filter((a) => a.lado !== 'C').reduce((x, a) => x + a.contratos, 0);
+  const ctrTxt = [ctrC ? `<b style="color:#26a69a">▲ ${ctrC} MES</b>` : '', ctrV ? `<b style="color:#ef5350">▼ ${ctrV} MES</b>` : ''].filter(Boolean).join(' ');
   const panel = $('panelC');
-  el.innerHTML = `<b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)} · ${abiertas.length ? `${abiertas.length} abierta${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : 'sin abiertas'} <span class="tgC">${panel.classList.contains('abierto') ? '▴ ocultar entradas' : '▾ ver entradas'}</span>`;
+  el.innerHTML = `<b>Cuenta C</b> · día ${sg((h.pnl || 0) + usdAb)} · ${abiertas.length ? `${ctrTxt} · ${abiertas.length} entrada${abiertas.length > 1 ? 's' : ''} ${sg(usdAb)}` : 'sin contratos abiertos'} <span class="tgC">${panel.classList.contains('abierto') ? '▴ ocultar entradas' : '▾ ver entradas'}</span>`;
   let html = `<div class="filaC tit">Entradas abiertas de la cuenta C${abiertas.length ? '' : ': ninguna'}${baseMes ? ` <span style="opacity:.7">· precios del MES (base +${baseMes})</span>` : ''}<span style="margin-left:auto"><a href="/fondeo.html" class="aDet">detalle ↗</a> <button class="ocC" title="Ocultar el panel (se vuelve a abrir desde «Cuenta C» en la barra)">▴ ocultar</button></span></div>`;
   // 2-dic (Guillermo: "cuando paso el precio de velas a líneas se borra el stop loss y el take profit"): las líneas van sobre sBase
   // (la serie base, siempre activa), no sobre las velas: al ocultar las velas se ocultaban con ellas
@@ -2176,10 +2179,10 @@ function pintarCuentaC(c) {
   const bC = esMes() ? baseVista() : baseMes;   // 4-dic: la base del eje (mesData.base), no la de la cuenta: el stop 7340 salía como 7340,88
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
-    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt || 'manual'}</b> ${a.contratos} MES ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
+    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt || 'manual'}</b> <b>${a.contratos} MES abiertos</b>${a.parcialHecho && !a.extra ? ' (mitad ya cerrada)' : ''} · ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
       + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
     // 1-dic (Guillermo): stop, take profit y mitad se ARRASTRAN con el mouse (↕); sin take profit, una línea tenue a 40 pts para ponerlo
-    const ls = [[a.entrada - bC, '#a78bfa', `C${a.tt || 'M'} entrada${enMes(a.entrada)}`, 0, 1, null],
+    const ls = [[a.entrada - bC, '#a78bfa', `C${a.tt || 'M'} entrada · ${a.contratos} MES${enMes(a.entrada)}`, 0, 1, null],
       [a.stop - bC, '#f23645', `↕ C${a.tt || 'M'} stop${a.stopManual ? ' (movido)' : a.stop !== a.stop0 ? ' móvil' : ''}${enMes(a.stop)}`, 2, 2, 'stop'],
       a.meta != null ? [a.meta - bC, '#22c55e', `↕ C${a.tt || 'M'} take profit${enMes(a.meta)}`, 2, 2, 'meta'] : [a.entrada + (a.lado === 'C' ? 40 : -40) - bC, 'rgba(34,197,94,0.45)', `↕ C${a.tt || 'M'} take profit: arrástrala para ponerlo`, 2, 1, 'meta'],
       ...(!a.parcialHecho && a.mitad != null ? [[a.mitad - bC, '#089981', `↕ C${a.tt || 'M'} mitad${enMes(a.mitad)}`, 1, 2, 'mitad']] : [])];
