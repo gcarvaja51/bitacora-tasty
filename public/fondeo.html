@@ -36,6 +36,8 @@
   /* 6-dic: comentarios por operación */
   .bNota { background:none; border:1px solid #3a3a3e; border-radius:4px; color:#ddd; cursor:pointer; font-size:11.5px; padding:0 5px; margin-left:4px; }
   .notaT { color:#fbbf24; font-size:12px; font-style:italic; margin:2px 0 4px 10px; white-space:pre-wrap; }
+  .bNota.con { border-color:#b45309; background:#2a1f0a; }
+  #tipNota { position:fixed; z-index:50; display:none; max-width:340px; background:#1c1c20; border:1px solid #b45309; border-radius:6px; padding:7px 10px; color:#fbbf24; font-size:12.5px; line-height:1.4; white-space:pre-wrap; box-shadow:0 4px 14px rgba(0,0,0,.5); pointer-events:none; }
   #editorNota { display:none; position:fixed; left:0; right:0; bottom:0; background:#1c1c1f; border-top:1px solid var(--azul); padding:10px 14px; z-index:50; box-shadow:0 -6px 20px #0008; }
   #editorNota.ver { display:block; } #editorNota textarea { width:100%; min-height:90px; background:#111; color:var(--txt); border:1px solid var(--borde); border-radius:6px; padding:8px; font:inherit; }
   #editorNota .bt { display:flex; gap:8px; margin-top:6px; justify-content:flex-end; } #editorNota button { background:#26262b; color:var(--txt); border:1px solid #3a3a3e; border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; }
@@ -95,8 +97,10 @@ let modo = 'vivo', datos = null, abiertos = {};
 let notas = {}, editando = null, vistas = new Set();
 const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const claveOp = (c, fecha, t) => `${c.id}|${fecha}|${t.hora}|${t.lado}${t.extra ? 'x' : ''}`;
-const bNota = (k, tit) => { const n = notas[k], txt = n && !vistas.has(k) ? `<div class="notaT">📝 ${esc(n.texto)}</div>` : ''; vistas.add(k);
-  return ` <button class="bNota" data-k="${k}" data-tit="${esc(tit)}" title="${n ? 'Editar comentario' : 'Agregar comentario'}">${n ? '📝' : '💬'}</button>${txt}`; };
+// 8-dic (Guillermo: "que se vean cuando paso el mouse por arriba... para que se vea más ordenada la tabla"): el comentario ya no
+// va escrito debajo de la operación; se ve al pasar el mouse por el 📝 (en el celular, al tocarlo se abre el editor con el texto)
+const bNota = (k, tit) => { const n = notas[k];
+  return ` <button class="bNota${n ? ' con' : ''}" data-k="${k}" data-tit="${esc(tit)}"${n ? ` data-tip="${esc(n.texto)}"` : ' title="Agregar comentario"'}>${n ? '📝' : '💬'}</button>`; };
 $('t-vivo').onclick = () => { modo = 'vivo'; $('t-vivo').classList.add('on'); $('t-sim').classList.remove('on'); cargar(); };
 $('t-sim').onclick = () => { modo = 'sim'; $('t-sim').classList.add('on'); $('t-vivo').classList.remove('on'); cargar(); };
 function curva(c, cfg) {
@@ -292,6 +296,14 @@ $('enGuardar').onclick = () => guardarNota($('enTxt').value);
 $('enBorrar').onclick = () => guardarNota('');
 $('enCancelar').onclick = cerrarEditor;
 cargar(); setInterval(() => { if (modo === 'vivo') cargar(); }, 30000);
+// globo del comentario al pasar el mouse (fijo a la ventana: la tabla tiene scroll propio y recortaría un globo de CSS)
+{ const tip = document.createElement('div'); tip.id = 'tipNota'; document.body.appendChild(tip);
+  document.addEventListener('mouseover', (ev) => { const b = ev.target.closest && ev.target.closest('.bNota[data-tip]'); if (!b) { tip.style.display = 'none'; return; }
+    tip.textContent = b.dataset.tip; tip.style.display = 'block';
+    const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left)) + 'px';
+    tip.style.top = (r.bottom + h + 8 > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px'; });
+  document.addEventListener('scroll', () => { tip.style.display = 'none'; }, true); }
 </script>
 </body>
 </html>
