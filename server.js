@@ -17448,7 +17448,9 @@ app.post('/api/mes/velas', (req, res) => {
 // URL_PUBLICA ya está declarada más arriba
 const AVISOS_NTFY_FILE = path.join(DATA_DIR, 'fondeo_avisos_ntfy.json');
 let avisosNtfy = (() => { try { return JSON.parse(fs.readFileSync(AVISOS_NTFY_FILE, 'utf8')); } catch { return {}; } })();
-const ntfyFondeo = (cuerpo) => fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: 'bitacora_gcarvaja51', ...cuerpo }) }).catch(() => {});
+// 7-dic (Guillermo: "cuando trata de escribir la ñ sale algo raro, pongamos solo la n"): título y texto sin ñ ni tildes (señal → senal)
+const sinTildes = (t) => typeof t === 'string' ? t.normalize('NFD').replace(/[̀-ͯ]/g, '') : t;
+const ntfyFondeo = (cuerpo) => fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: 'bitacora_gcarvaja51', ...cuerpo, title: sinTildes(cuerpo.title), message: sinTildes(cuerpo.message), actions: cuerpo.actions && cuerpo.actions.map((a) => ({ ...a, label: sinTildes(a.label) })) }) }).catch(() => {});
 async function avisarSenalesFondeo() {
   if (MODO_PRUEBAS || !IS_PRODUCTION || process.env.FONDEO_NTFY_APAGADO === '1') return;
   try {
