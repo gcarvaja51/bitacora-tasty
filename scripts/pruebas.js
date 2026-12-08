@@ -2598,6 +2598,19 @@ seccion('Gamma propia minuto a minuto (src/gamma_propia.js, 2026-11-28)');
   chequear('un hueco largo (servidor reiniciado) no se usa como "hace 15 min"', !calcular(exp, 7200, T, [viejo], t).mc[15]);
 }
 
+seccion('Libro Futuros fondeo en la Demo Tasty (src/filas_fondeo.js, 2026-12-08)');
+{
+  const { filasFondeo, isoSesion } = require('../src/filas_fondeo');
+  chequear('Fondeo: desde las 6 pm la hora es del día anterior del reloj', isoSesion('2026-12-08', '18:35') === '2026-12-07T23:35:00.000Z' && isoSesion('2026-12-08', '10:00') === '2026-12-08T15:00:00.000Z');
+  const x = filasFondeo({ config: { saldoInicial: 50000, comision: 1.9 }, cuentas: [
+    { id: 'A', dias: [{ fecha: '2026-12-07', operaciones: [{ hora: '19:00', horaSalida: '19:20', lado: 'V', tt: 15, orden: 1, entrada: 7300, salida: 7290, contratos: 6, contratosCerrados: 6, usd: 288.6, motivo: 'meta' }] }],
+      hoy: { fecha: '2026-12-08', operaciones: [], abiertas: [{ hora: '10:30', lado: 'C', tt: 5, orden: 1, entrada: 7250, contratos: 6, usd: 45, stop: 7230, meta: 7260 }] } },
+    { id: 'D', dias: [], hoy: null }] });
+  chequear('Fondeo: una fila por operación, grupo = cuenta, día de sesión y capital 50.000 por cuenta',
+    x.filas.length === 2 && x.filas[0].grupo === 'A · principal' && x.filas[0].dia === '2026-12-07' && x.filas[0].comisiones === 11.4 && x.capital === 100000 && x.saldo === 100288.6);
+  chequear('Fondeo: la posición abierta sale con latente y sin neto', x.filas[1].estado === 'abierto' && x.filas[1].latente === 45 && x.filas[1].neto === null);
+}
+
 seccion('Libro US500 futuros (src/us500_demo.js, 2026-12-03)');
 {
   const { simularDia, filasUs500, isoNY, CONFIG } = require('../src/us500_demo');

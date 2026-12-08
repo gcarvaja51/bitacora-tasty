@@ -200,7 +200,7 @@ function armarLibros(d) {
     if (err[libro]) return { libro, clave, error: err[libro] };
     try {
       const x = f();
-      const filas = x.filas.map((r) => ({ ...r, dia: fechaET(r.cerradaAt) || null, diaApertura: fechaET(r.abiertaAt) || null }));
+      const filas = x.filas.map((r) => ({ ...r, dia: r.dia || fechaET(r.cerradaAt) || null, diaApertura: fechaET(r.abiertaAt) || null }));   // 8-dic: el libro puede traer su propio día (futuros: día de sesión de MFFU)
       return { libro, clave, capital: x.capital ?? 10000, saldo: x.saldo ?? null, filas };
     } catch (e) { return { libro, clave, error: e.message }; }
   };
@@ -212,6 +212,8 @@ function armarLibros(d) {
       con('Iron Balls', 'ironballs', () => ({ capital: d.ironLibro?.capital, saldo: d.ironLibro?.saldo, filas: filasIronBalls(d.ironPipe, d.ironAle) })),
       // 3-dic-2026: US500 futuros (src/us500_demo.js). Solo si el servidor lo pasa: así las pruebas viejas no cambian.
       ...(d.us500 || err['US500 futuros'] ? [con('US500 futuros', 'us500', () => ({ capital: d.us500?.capital, saldo: d.us500?.saldo, filas: d.filasUs500(d.us500).map(fila) }))] : []),
+      // 8-dic-2026: futuros de la prueba de fondeo (cuentas A, B, C y D en MES; src/filas_fondeo.js). Grupo = cuenta.
+      ...(d.fondeo || err['Futuros fondeo'] ? [con('Futuros fondeo', 'fondeo', () => { const x = d.filasFondeo(d.fondeo); return { ...x, filas: x.filas.map((r) => ({ ...fila(r), dia: r.dia })) }; })] : []),
     ] };
 }
 

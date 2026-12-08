@@ -9127,6 +9127,13 @@ app.get('/api/libros', async (req, res) => {
   } catch (e) { out.libros.push({ libro: 'Iron Balls', error: e.message }); }
   try { const u = us500Demo.resumen(); out.libros.push(fila('US500 futuros', u, { cerradas: u.operaciones, ganadas: u.ganadas, winRate: u.winRate, realizado: u.realizado, abiertas: u.abiertas.length, pnlHoy: u.pnlHoy })); }
   catch (e) { out.libros.push({ libro: 'US500 futuros', error: e.message }); }
+  // 8-dic-2026: futuros de la prueba de fondeo (A, B, C y D juntas; capital 4 × $50.000)
+  try {
+    const x = require('./src/filas_fondeo').filasFondeo(fondeoDemo.info()), cer = x.filas.filter((f) => f.estado === 'cerrado');
+    out.libros.push(fila('Futuros fondeo', x, { cerradas: cer.length, ganadas: cer.filter((f) => f.neto > 0).length,
+      winRate: cer.length ? Math.round(100 * cer.filter((f) => f.neto > 0).length / cer.length) : null,
+      realizado: +(x.saldo - x.capital).toFixed(2), abiertas: x.filas.filter((f) => f.estado === 'abierto').length }));
+  } catch (e) { out.libros.push({ libro: 'Futuros fondeo', error: e.message }); }
   res.json(out);
 });
 // 3-dic-2026: libro US500 futuros (src/us500_demo.js). SOLO LECTURA. ?tick=1 recalcula antes de responder.
@@ -9149,6 +9156,7 @@ app.get('/api/libros/filas', async (req, res) => {
     try { d.ironPipe = ironBallsDemo.resumen(); d.ironAle = ironBallsAleDemo.resumen(); d.ironLibro = libroIronBalls(); }
     catch (e) { errores['Iron Balls'] = e.message; }
     try { d.us500 = us500Demo.resumen(); d.filasUs500 = filasUs500; } catch (e) { errores['US500 futuros'] = e.message; }
+    try { d.fondeo = fondeoDemo.info(); d.filasFondeo = require('./src/filas_fondeo').filasFondeo; } catch (e) { errores['Futuros fondeo'] = e.message; }
     res.json(armarLibros({ ...d, errores, hoy: calendario.fechaET(new Date()), pnlDe: (ex) => resultadoOficial(ex)?.pnl ?? null }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });

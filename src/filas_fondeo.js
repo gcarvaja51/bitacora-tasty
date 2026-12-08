@@ -1,0 +1,81 @@
+'use strict';
+// 8-dic-2026 (Guillermo: "quiero que toda la información de futuros viaje por todas las hojas de trabajo de la bitácora,
+// que pueda ver arriba en cada hoja cualquiera de las 4 estrategias para analizarlas en conjunto o separadas"):
+// la prueba de fondeo (cuentas A, B, C y D, MES) convertida en las filas de los libros de la Demo Tasty
+// (src/informe_diario.js armarLibros) → Calendario, Posiciones, Historial, Reportes, Curvas y Hoy de /tradier.html.
+// PURO: lee lo que ya entrega FondeoDemo.info(); no cambia la simulación ni el saldo de ninguna cuenta.
+//
+// El día de cada fila es el DÍA DE SESIÓN de MFFU (6 pm de la víspera → 5 pm), no la fecha del reloj: una operación de
+// las 8 pm del lunes cuenta para el martes, igual que en /fondeo.html.
+
+const { agruparPiernas, claveOperacion } = require('./agrupar_trades');
+
+const r2 = (x) => Math.round(x * 100) / 100;
+const CORTO = { A: 'A · principal', B: 'B · sombra', C: 'C · validada', D: 'D · CIAR' };
+const grupoDe = (c) => CORTO[c.id] || `${c.id} · ${c.nombre || ''}`.trim();
+
+const mm = (h) => { const [a, b] = String(h || '0:0').split(':').map(Number); return a * 60 + (b || 0); };
+function diaAnterior(fecha) { const t = new Date(fecha + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); }
+// hora ET de la sesión `fecha` → ISO. Desde las 18:00 la hora es del día anterior del reloj.
+function isoSesion(fecha, hora) {
+  if (!fecha || !hora) return null;
+  const f = mm(hora) >= 18 * 60 ? diaAnterior(fecha) : fecha;
+  const [y, mo, d] = f.split('-').map(Number), m = mm(hora);
+  let t = Date.UTC(y, mo - 1, d, Math.floor(m / 60), m % 60);
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(t));
+  const g = (k) => +p.find((x) => x.type === k).value;
+  t -= Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - t;
+  return new Date(t).toISOString();
+}
+
+function descripcion(o, n) {
+  const tt = o.manual || o.tt === 0 ? 'manual' : o.tt ? `${o.tt}m` : '';
+  return `${o.lado === 'C' ? 'Compra' : 'Venta'} ${tt}${o.reentrada ? ' +' + ((o.orden || 1) - 1) : ''}${o.extra ? ' (extra)' : ''} · ${n} MES`.replace(/\s+/g, ' ');
+}
+
+function filaCerrada(c, fecha, o, comision) {
+  const piernas = o.piernas && o.piernas.length > 1 ? ` (${o.piernas.map((q) => `${q.contratos} a ${q.salida}`).join(' + ')})` : '';
+  return {
+    grupo: grupoDe(c), dia: fecha, descripcion: descripcion(o, o.contratos),
+    abiertaAt: isoSesion(fecha, o.hora), cerradaAt: isoSesion(fecha, o.horaSalida),
+    entrada: o.entrada, salida: o.salida, comisiones: r2(comision * (o.contratosCerrados || o.contratos || 0)),
+    neto: o.usd, latente: null, estado: 'cerrado', motivo: (o.motivo || '') + piernas,
+    nota: o.senal ? `señal ${o.senal}` : null, extra: null,
+  };
+}
+
+function filaAbierta(c, fecha, o, viva) {
+  const parcial = o.contratosCerrados ? o.usd : 0;
+  return {
+    grupo: grupoDe(c), dia: null, descripcion: descripcion(o, viva ? viva.contratos : o.contratos),
+    abiertaAt: isoSesion(fecha, o.hora), cerradaAt: null,
+    entrada: o.entrada, salida: null, comisiones: null, neto: null,
+    latente: r2((viva ? viva.usd || 0 : 0) + parcial), estado: 'abierto',
+    motivo: `${o.contratosCerrados ? `mitad cobrada ${parcial >= 0 ? '+' : '-'}$${Math.abs(parcial)} (${o.contratosCerrados}) · ` : ''}stop ${viva ? viva.stop : '—'}${viva && viva.meta != null ? ' · take profit ' + viva.meta : ''}`,
+    nota: o.senal ? `señal ${o.senal}` : null, extra: null,
+  };
+}
+
+// info = FondeoDemo.info(). Devuelve { capital, saldo, filas } con las cuatro cuentas juntas (grupo = cuenta).
+function filasFondeo(info) {
+  const C = (info && info.config) || {};
+  const inicial = C.saldoInicial || 50000, comision = C.comision ?? 1.9;
+  const cuentas = (info && info.cuentas) || [];
+  const filas = [];
+  for (const c of cuentas) {
+    for (const d of c.dias || []) for (const o of d.operaciones || agruparPiernas(d.trades)) filas.push(filaCerrada(c, d.fecha, o, comision));
+    const h = c.hoy;
+    if (!h) continue;
+    const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
+    const vivas = new Map(abiertas.map((a) => [claveOperacion(a), a]));
+    const ops = h.operaciones || agruparPiernas(h.trades, abiertas);
+    const conPierna = new Set(ops.map((o) => claveOperacion(o)));
+    for (const o of ops) filas.push(o.abierta ? filaAbierta(c, h.fecha, o, vivas.get(claveOperacion(o))) : filaCerrada(c, h.fecha, o, comision));
+    for (const a of abiertas) if (!conPierna.has(claveOperacion(a))) filas.push(filaAbierta(c, h.fecha, { ...a, contratosCerrados: 0, usd: 0 }, a));
+  }
+  const capital = inicial * cuentas.length;
+  const realizado = filas.reduce((x, f) => x + (f.estado === 'cerrado' ? f.neto || 0 : 0), 0);
+  return { capital, saldo: r2(capital + realizado), filas };
+}
+
+module.exports = { filasFondeo, isoSesion, grupoDe };

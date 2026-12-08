@@ -91,6 +91,7 @@
       <button class="libro-btn" data-libro="robot" onclick="setLibro('robot')">🤖 Robot SPX</button>
       <button class="libro-btn" data-libro="ironballs" onclick="setLibro('ironballs')">💣 Iron Balls</button>
       <button class="libro-btn" data-libro="us500" onclick="setLibro('us500')" title="Señal 15m/2m de Discord data sobre el precio del SPX, como un futuro de $5 por punto">📈 US500 futuros</button>
+      <button class="libro-btn" data-libro="fondeo" onclick="setLibro('fondeo')" title="Prueba de fondeo: cuentas A, B, C y D en MES. En cada hoja eliges arriba una, varias o todas">🏁 Futuros fondeo</button>
     </div>
     <div id="libro-cartel" style="margin-bottom:10px;padding:8px 14px;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:.02em;"></div>
     <!-- 2026-11-17: hojas que no dependen del libro marcado (herramientas) o que solo existen para el Robot SPX -->
@@ -133,6 +134,11 @@
       <div class="card"><div class="card-header">Cómo funciona</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6" id="us-nota"></div></div>
     </div>
 
+    <!-- 8-dic-2026: futuros de la prueba de fondeo (A, B, C y D) como libro de la Demo Tasty. El detalle vive en /fondeo.html -->
+    <div id="panel-libro-fondeo" class="panel">
+      <div class="kpi-row cols-4" id="fd-kpis"></div>
+      <div class="card"><div class="card-header">Cómo leerlo</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Las cuatro cuentas de la prueba de fondeo (MES, $5 por punto, reglas de MyFundedFutures) están en todas las hojas del menú: Calendario, Posiciones, Historial, Reportes, Curvas y Hoy. Arriba de cada hoja marcas una cuenta, varias o todas para verlas juntas o separadas. El día es el de la sesión de MFFU (6 pm de la víspera a 5 pm). Reglas, saldos y aprobación: <a href="/fondeo.html" style="color:#f472b6">Prueba de fondeo</a>.</div></div>
+    </div>
     <div id="panel-libro-manual" class="panel">
       <div class="kpi-row cols-4" id="man-kpis"></div>
       <div class="card"><div class="card-header">Tus clics de TradingView</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;" id="man-nota"></div></div>
@@ -1454,6 +1460,7 @@ const LIBROS = {
   robot:     { nombre: 'Robot SPX',           color: '#a678ff' },
   ironballs: { nombre: 'Iron Balls',          color: '#ff9f43' },
   us500:     { nombre: 'US500 futuros',       color: '#22d3ee' },
+  fondeo:    { nombre: 'Futuros fondeo',      color: '#f472b6' },
 };
 let libroActual = 'robot';
 const usdL = (v) => (v == null || isNaN(v)) ? '—' : `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1537,12 +1544,12 @@ function setLibro(libro) {
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
   const item = document.querySelector(`.nav-item[onclick*="'${hojaActual}'"]`);
   if (item) item.classList.add('active');
-  LH.grupo = ''; LH.dia = null;
+  LH.grupos = []; LH.dia = null;
   mostrarHoja();
 }
 
 // ── Hojas por libro: datos ──
-const LH = { y: new Date().getFullYear(), m: new Date().getMonth(), dia: null, grupo: '', datos: null, at: 0 };
+const LH = { y: new Date().getFullYear(), m: new Date().getMonth(), dia: null, grupos: [], datos: null, at: 0 };   // grupos: los marcados (vacío = todos; 8-dic, varios a la vez)
 const escL = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const extraL = (f) => (typeof f.extra === 'string' ? f.extra : '');
 const precioL = (v) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(2));
@@ -1578,20 +1585,24 @@ async function cargarHojaLibro(fresco) {
 function lhRepintar() { const x = LH.datos && LH.datos.libros.find((l) => l.clave === libroActual); if (x && !x.error) pintarHojaLibro({ ...x, hoy: LH.datos.hoy }); }
 function lhMes(d) { LH.m += d; if (LH.m < 0) { LH.m = 11; LH.y--; } if (LH.m > 11) { LH.m = 0; LH.y++; } LH.dia = null; lhRepintar(); }
 function lhDia(dia) { LH.dia = LH.dia === dia ? null : dia; lhRepintar(); }
-function lhGrupo(g) { LH.grupo = g; LH.dia = null; lhRepintar(); }
+function lhGrupo(g) { LH.grupos = g === '' ? [] : LH.grupos.includes(g) ? LH.grupos.filter((x) => x !== g) : [...LH.grupos, g]; LH.dia = null; lhRepintar(); }
 
 function pintarHojaLibro(x) {
   const libro = libroActual, tab = hojaActual, L = LIBROS[libro];
   const grupos = [...new Set(x.filas.map((f) => f.grupo).filter(Boolean))].sort();
-  if (LH.grupo && !grupos.includes(LH.grupo)) LH.grupo = '';
-  const filas = x.filas.filter((f) => !LH.grupo || f.grupo === LH.grupo);
-  const rotulo = libro === 'senales' ? 'Profe' : libro === 'ironballs' ? 'Fuente' : libro === 'us500' ? 'Cuenta' : 'Sesión';
+  LH.grupos = LH.grupos.filter((g) => grupos.includes(g));
+  if (LH.grupos.length === grupos.length) LH.grupos = [];
+  const filas = x.filas.filter((f) => !LH.grupos.length || LH.grupos.includes(f.grupo));
+  const rotulo = libro === 'senales' ? 'Profe' : libro === 'ironballs' ? 'Fuente' : libro === 'us500' || libro === 'fondeo' ? 'Cuenta' : 'Sesión';
   const filtro = grupos.length > 1
-    ? `<span class="filter-label">${rotulo}</span><select onchange="lhGrupo(this.value)"><option value="">Todos</option>${grupos.map((g) => `<option value="${escL(g)}"${g === LH.grupo ? ' selected' : ''}>${escL(g)}</option>`).join('')}</select>`
+    // 8-dic-2026 (Guillermo: "cualquiera de las 4 estrategias para analizarlas en conjunto o separadas"): botones que se
+    // prenden y apagan, uno, varios o todos; antes era una lista de una sola opción.
+    ? `<span class="filter-label">${rotulo}</span>` + [['', 'Todos'], ...grupos.map((g) => [g, g])].map(([g, t]) => { const on = g === '' ? !LH.grupos.length : LH.grupos.includes(g);
+        return `<button onclick="lhGrupo(this.dataset.g)" data-g="${escL(g)}" style="padding:4px 10px;border-radius:14px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${L.color};${on ? `background:${L.color};color:#0b0e14;` : `background:transparent;color:${L.color};`}">${escL(t)}</button>`; }).join(' ')
     : '';
   const cab = `<div class="filters" style="align-items:center;"><span style="font-weight:700;color:${L.color};font-size:13px;">${HOJAS_LIBRO[tab]} · ${L.nombre}</span>${filtro}
     <span style="margin-left:auto;font-size:11px;color:var(--muted);">Capital $${Number(x.capital).toLocaleString('en-US')} · saldo ${usdL(x.saldo)} · resultado neto de comisiones, día de Nueva York</span></div>`;
-  $('lh-cuerpo').innerHTML = cab + HOJA_LIBRO[tab]({ ...x, filas, filtrado: !!LH.grupo });
+  $('lh-cuerpo').innerHTML = cab + HOJA_LIBRO[tab]({ ...x, filas, filtrado: LH.grupos.length > 0 });
 }
 
 const cerradosL = (filas) => filas.filter((f) => f.estado === 'cerrado' && f.dia);
@@ -1719,7 +1730,7 @@ async function cargarComparar() {
   $('cmp-cards').innerHTML = '<div style="color:var(--muted)">Cargando…</div>';
   try {
     const d = await (await fetch('/api/libros')).json();
-    const clave = { 'Entradas Manuales': 'manual', 'Señales Sigma': 'senales', 'Robot SPX': 'robot', 'Iron Balls': 'ironballs', 'US500 futuros': 'us500' };
+    const clave = { 'Entradas Manuales': 'manual', 'Señales Sigma': 'senales', 'Robot SPX': 'robot', 'Iron Balls': 'ironballs', 'US500 futuros': 'us500', 'Futuros fondeo': 'fondeo' };
     $('cmp-cards').style.gridTemplateColumns = 'repeat(auto-fit,minmax(200px,1fr))';
     $('cmp-cards').innerHTML = d.libros.map((x) => {
       const k = clave[x.libro], c = LIBROS[k].color;
@@ -1846,7 +1857,18 @@ async function cargarLibroManual() {
   } catch (e) { $('man-kpis').innerHTML = `<div style="color:var(--red)">No se pudo cargar: ${e.message}</div>`; }
 }
 
-Object.assign(TABS, { 'libro-hoja': () => cargarHojaLibro(true), 'libro-comparar': cargarComparar, 'libro-senales': cargarLibroSenales, 'libro-ironballs': cargarLibroIronBalls, 'libro-manual': cargarLibroManual, 'libro-us500': cargarLibroUs500 });
+Object.assign(TABS, { 'libro-hoja': () => cargarHojaLibro(true), 'libro-comparar': cargarComparar, 'libro-senales': cargarLibroSenales, 'libro-ironballs': cargarLibroIronBalls, 'libro-manual': cargarLibroManual, 'libro-us500': cargarLibroUs500, 'libro-fondeo': cargarLibroFondeo });
+// 8-dic-2026: Dashboard del libro Futuros fondeo — una tarjeta por cuenta (saldo, ganancia, aciertos, fase); clic = sus hojas
+async function cargarLibroFondeo() {
+  const k = $('fd-kpis'); if (!k) return;
+  try {
+    const d = await (await fetch('/api/fondeo-demo')).json(), ini = d.config?.saldoInicial || 50000;
+    const corto = { A: 'A · principal', B: 'B · sombra', C: 'C · validada', D: 'D · CIAR' };
+    k.innerHTML = (d.cuentas || []).map((c) => { const g = corto[c.id] || c.id, v = c.saldoVivo ?? c.saldo;
+      return `<div class="kpi" style="cursor:pointer;border-top:3px solid #f472b6" onclick="LH.grupos=['${escL(g)}'];nav('history',document.querySelector('.nav-item[onclick*=&quot;history&quot;]'))"><div class="kpi-label" style="color:#f472b6">${escL(g)}</div>`
+        + `<div class="kpi-val" style="color:${colorL(v - ini)}">${usdL(v)}</div><div class="kpi-sub">${escL(c.nombre || '')}<br>${(v - ini >= 0 ? '+' : '') + usdL(v - ini)} · ${c.trades ?? 0} operaciones${c.aciertoPct != null ? ' · ' + c.aciertoPct + '% ganadas' : ''} · ${escL(c.fase || '')}</div></div>`; }).join('');
+  } catch (e) { k.innerHTML = `<div style="color:var(--red);font-size:12px">No se pudo leer la prueba de fondeo: ${escL(e.message)}</div>`; }
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.nav-item').forEach(item => {
