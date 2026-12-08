@@ -54,8 +54,8 @@
     <div class="nav-item" onclick="nav('reports',this)"><span class="icon">◑</span> Reportes</div>
     <div class="nav-item" onclick="nav('rendimiento',this)"><span class="icon">▨</span> Rendimiento</div>
     <div class="nav-item" onclick="nav('curvas',this)"><span class="icon">⌁</span> Curvas</div>
-    <div class="nav-item" onclick="nav('watchlist',this)"><span class="icon">👁</span> Watchlist</div>
-    <div class="nav-item" onclick="nav('monitor',this)"><span class="icon">📊</span> Monitor SPX</div>
+    <!-- 8-dic-2026: Watchlist fuera del menú (Guillermo: "quitemos watchlist") -->
+    <!-- 8-dic-2026: Monitor SPX fuera del menú (Guillermo: "quitemos monitor de spx"); el panel y su código siguen, sin entrada -->
     <div class="nav-item" onclick="nav('wheel',this)"><span class="icon">🔄</span> La Rueda</div>
     <div class="nav-item" onclick="nav('bp',this)"><span class="icon">⚖</span> Buying Power</div>
     <div class="nav-item" onclick="nav('ai',this)"><span class="icon">🤖</span> IA Análisis</div>
@@ -1549,7 +1549,7 @@ function setLibro(libro) {
 }
 
 // ── Hojas por libro: datos ──
-const LH = { y: new Date().getFullYear(), m: new Date().getMonth(), dia: null, grupos: [], datos: null, at: 0 };   // grupos: los marcados (vacío = todos; 8-dic, varios a la vez)
+const LH = { y: new Date().getFullYear(), m: new Date().getMonth(), dia: null, grupos: [], desde: '', hasta: '', datos: null, at: 0 };   // grupos: los marcados (vacío = todos; 8-dic, varios a la vez)
 const escL = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const extraL = (f) => (typeof f.extra === 'string' ? f.extra : '');
 const precioL = (v) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(2));
@@ -1672,22 +1672,68 @@ const HOJA_LIBRO = {
         no.map((f) => [horaL(f.abiertaAt || f.cerradaAt), escL(f.grupo), escL(f.descripcion), escL(extraL(f)), escL(f.motivo || '')])), 'vencidas, rechazadas o sin llenar') : '');
   },
 
+  // 8-dic-2026 (Guillermo: "en la hoja reportes no hay información... usa el esquema de la bitácora de mi cuenta real"):
+  // las mismas secciones de Reportes de la Bitácora Tasty (index.html): período, KPIs, win rate, por grupo, por semana,
+  // por tipo, horario, duración, desglose mensual y operaciones cerradas. Sale de las filas del libro, nada nuevo del servidor.
   reports(x) {
-    const cer = cerradosL(x.filas).filter((f) => f.neto != null);
+    const todas = cerradosL(x.filas).filter((f) => f.neto != null);
+    const cer = todas.filter((f) => (!LH.desde || f.dia >= LH.desde) && (!LH.hasta || f.dia <= LH.hasta));
     const resumen = (lista) => {
       const g = lista.filter((f) => f.neto > 0), p = lista.filter((f) => f.neto < 0), tot = lista.reduce((a, f) => a + f.neto, 0);
       const sg = g.reduce((a, f) => a + f.neto, 0), sp = p.reduce((a, f) => a + f.neto, 0);
-      return { n: lista.length, g: g.length, wr: lista.length ? Math.round(100 * g.length / lista.length) : null, tot, prom: lista.length ? tot / lista.length : null,
+      return { n: lista.length, g: g.length, p: p.length, wr: lista.length ? Math.round(100 * g.length / lista.length) : null, tot, prom: lista.length ? tot / lista.length : null,
         promG: g.length ? sg / g.length : null, promP: p.length ? sp / p.length : null, fp: sp < 0 ? sg / -sp : null,
         mejor: lista.length ? Math.max(...lista.map((f) => f.neto)) : null, peor: lista.length ? Math.min(...lista.map((f) => f.neto)) : null,
         com: lista.reduce((a, f) => a + (f.comisiones || 0), 0) };
     };
-    const T = resumen(cer), porG = {};
-    cer.forEach((f) => { (porG[f.grupo || '—'] = porG[f.grupo || '—'] || []).push(f); });
-    const filaR = (nombre, r) => [escL(nombre), r.n, r.g, r.wr == null ? '—' : r.wr + '%', netoL(r.tot), r.prom == null ? '—' : usdL(r.prom), r.promG == null ? '—' : usdL(r.promG), r.promP == null ? '—' : usdL(r.promP), r.mejor == null ? '—' : usdL(r.mejor), r.peor == null ? '—' : usdL(r.peor)];
-    return `<div class="kpi-row cols-4">${kpiL('Resultado', usdL(T.tot), `${T.n} cerradas`, colorL(T.tot))}${kpiL('Acierto', T.wr == null ? '—' : T.wr + '%', `${T.g} de ${T.n}`)}${kpiL('Factor de ganancia', T.fp == null ? '—' : T.fp.toFixed(2), 'ganado ÷ perdido')}${kpiL('Comisiones', usdL(T.com), 'ya descontadas del resultado')}</div>`
-      + tarjetaL('Por grupo', tablaL(['Grupo', 'Cerradas', 'Ganadas', 'Acierto', 'Neto', 'Promedio', 'Prom. ganadora', 'Prom. perdedora', 'Mejor', 'Peor'],
-        Object.entries(porG).sort((a, b) => a[0].localeCompare(b[0])).map(([g, l]) => filaR(g, resumen(l))).concat(Object.keys(porG).length > 1 ? [filaR('TOTAL', T)] : [])));
+    const T = resumen(cer);
+    const u = (v) => (v == null ? '—' : usdL(v));
+    const cabR = ['', 'Cerradas', 'Ganadas', 'Acierto', 'Neto', 'Promedio', 'Prom. ganadora', 'Prom. perdedora', 'Mejor', 'Peor'];
+    const filaR = (nombre, r) => [nombre, r.n, r.g, r.wr == null ? '—' : r.wr + '%', netoL(r.tot), u(r.prom), u(r.promG), u(r.promP), u(r.mejor), u(r.peor)];
+    const tablaPor = (titulo, claveDe, orden, sub, total = true) => {
+      const m = {}; cer.forEach((f) => { const k = claveDe(f); if (k != null) (m[k] = m[k] || []).push(f); });
+      const ks = Object.keys(m).sort(orden || ((a, b) => a.localeCompare(b)));
+      const filas = ks.map((k) => filaR(escL(k), resumen(m[k])));
+      if (total && ks.length > 1) filas.push(filaR('<b>TOTAL</b>', T));
+      return tarjetaL(titulo, tablaL([titulo.replace(/^Por /, ''), ...cabR.slice(1)], filas), sub);
+    };
+    const hNY = (iso) => { if (!iso) return null; const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso)); return +p.find((q) => q.type === 'hour').value * 60 + +p.find((q) => q.type === 'minute').value; };
+    const franja = (f) => { const m = hNY(f.abiertaAt); if (m == null) return null;
+      return m >= 18 * 60 || m < 3 * 60 ? '1 · Noche / Asia (18:00–03:00)' : m < 9 * 60 + 30 ? '2 · Londres y premercado (03:00–09:30)' : m < 12 * 60 ? '3 · AM (09:30–12:00)' : m < 16 * 60 ? '4 · PM (12:00–16:00)' : '5 · Después del cierre (16:00–18:00)'; };
+    const durMin = (f) => (f.abiertaAt && f.cerradaAt ? (new Date(f.cerradaAt) - new Date(f.abiertaAt)) / 60000 : null);
+    const durTxt = (m) => (m == null ? '—' : m < 60 ? Math.round(m) + ' min' : (m / 60).toFixed(1) + ' h');
+    const tramo = (f) => { const m = durMin(f); if (m == null) return null; return m < 5 ? '1 · menos de 5 min' : m < 15 ? '2 · 5–15 min' : m < 30 ? '3 · 15–30 min' : m < 60 ? '4 · 30–60 min' : m < 120 ? '5 · 1–2 h' : '6 · más de 2 h'; };
+    const tipo = (f) => String(f.descripcion || '—').split(' · ')[0].replace(/\s*\+\d+/, '').replace(/\s*\(extra\)/, ' (extra)').trim();
+    const lunes = (d) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
+    // mensual con acumulado
+    const meses = {}; cer.forEach((f) => { const k = f.dia.slice(0, 7); (meses[k] = meses[k] || []).push(f); });
+    let acum = 0;
+    const filasMes = Object.keys(meses).sort().map((k) => { const r = resumen(meses[k]); acum += r.tot; return [k, r.n, r.wr == null ? '—' : r.wr + '%', netoL(r.tot), u(r.promG), u(r.promP), usdL(r.com), netoL(acum)]; });
+    // semana con barra
+    const sem = {}; cer.forEach((f) => { const k = lunes(f.dia); sem[k] = (sem[k] || 0) + f.neto; });
+    const maxS = Math.max(1, ...Object.values(sem).map(Math.abs));
+    const barras = Object.keys(sem).sort().reverse().map((k) => `<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0;"><span style="width:92px;color:var(--muted)">sem. ${k.slice(5)}</span><span style="flex:1;height:10px;background:var(--border);border-radius:4px;position:relative;"><span style="position:absolute;left:0;top:0;bottom:0;width:${(100 * Math.abs(sem[k]) / maxS).toFixed(0)}%;background:${sem[k] >= 0 ? 'var(--green)' : 'var(--red)'};border-radius:4px;"></span></span><span style="width:90px;text-align:right">${netoL(sem[k])}</span></div>`).join('');
+    // racha y drawdown
+    let rachaG = 0, rachaP = 0, cg = 0, cp = 0, pico = 0, a2 = 0, dd = 0;
+    cer.slice().sort((a, b) => String(a.cerradaAt).localeCompare(String(b.cerradaAt))).forEach((f) => { if (f.neto > 0) { cg++; cp = 0; } else if (f.neto < 0) { cp++; cg = 0; } rachaG = Math.max(rachaG, cg); rachaP = Math.max(rachaP, cp); a2 += f.neto; pico = Math.max(pico, a2); dd = Math.min(dd, a2 - pico); });
+    const gauge = `<div style="display:flex;align-items:center;gap:18px;padding:6px 4px;"><div style="width:92px;height:92px;border-radius:50%;background:conic-gradient(var(--green) ${(T.wr || 0) * 3.6}deg, var(--red) 0);display:flex;align-items:center;justify-content:center;"><div style="width:68px;height:68px;border-radius:50%;background:var(--card, #12151c);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;color:var(--bright)">${T.wr == null ? '—' : T.wr + '%'}</div></div>`
+      + `<div style="font-size:12px;line-height:1.8">${T.g} ganadas · ${T.p} perdidas${T.n - T.g - T.p ? ` · ${T.n - T.g - T.p} en cero` : ''}<br>Racha ganadora máx. <b>${rachaG}</b> · perdedora máx. <b>${rachaP}</b><br>Peor caída desde un pico: <b style="color:var(--red)">${usdL(dd)}</b></div></div>`;
+    const recientes = cer.slice().sort((a, b) => String(b.cerradaAt).localeCompare(String(a.cerradaAt)));
+    const periodo = `<div class="filters" style="margin-bottom:12px;align-items:center;"><span class="filter-label">Período:</span>`
+      + `<input type="date" value="${LH.desde || ''}" onchange="LH.desde=this.value;lhRepintar()"> <span style="color:var(--muted)">a</span> <input type="date" value="${LH.hasta || ''}" onchange="LH.hasta=this.value;lhRepintar()">`
+      + ` <button class="btn" onclick="LH.desde='';LH.hasta='';lhRepintar()" style="font-size:11px;">Todo</button>`
+      + `<span style="font-size:11px;color:var(--muted);margin-left:8px">${cer.length} de ${todas.length} operaciones cerradas</span></div>`;
+    return periodo
+      + `<div class="kpi-row cols-4">${kpiL('Resultado', usdL(T.tot), `${T.n} operaciones cerradas`, colorL(T.tot))}${kpiL('Ganancia prom.', u(T.promG), 'por operación ganadora', 'var(--green)')}${kpiL('Pérdida prom.', u(T.promP), 'por operación perdedora', 'var(--red)')}${kpiL('Comisiones pagadas', usdL(-T.com), 'ya descontadas del resultado', 'var(--red)')}</div>`
+      + `<div class="kpi-row cols-4">${kpiL('Factor de ganancia', T.fp == null ? '—' : T.fp.toFixed(2), 'ganado ÷ perdido')}${kpiL('Promedio por operación', u(T.prom), 'esperanza', colorL(T.prom))}${kpiL('Mejor operación', u(T.mejor), '', 'var(--green)')}${kpiL('Peor operación', u(T.peor), '', 'var(--red)')}</div>`
+      + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">${tarjetaL('Win Rate', gauge)}${tarjetaL('P&L por Semana', barras || '<div style="color:var(--muted);font-size:12px">Sin cierres en el período.</div>', 'semana que empieza el lunes')}</div>`
+      + tablaPor('Por Cuenta', (f) => f.grupo || '—')
+      + tablaPor('Por Tipo de Operación', tipo, null, 'compra o venta y temporalidad de la señal')
+      + tablaPor('Por Horario', franja, null, 'hora de entrada, Nueva York')
+      + tablaPor('Por Duración', tramo, null, 'de la entrada al último cierre')
+      + tarjetaL('Desglose Mensual', tablaL(['Mes', 'Cerradas', 'Acierto', 'Neto', 'Prom. ganadora', 'Prom. perdedora', 'Comisiones', 'Acumulado'], filasMes))
+      + tarjetaL(`Operaciones Cerradas <span style="color:var(--blue)">${recientes.length}</span>`, tablaL(['Día', 'Cuenta', 'Operación', 'Entrada', 'Salida', 'Duración', 'Cierre', 'Neto'],
+        recientes.map((f) => [f.dia, escL(f.grupo), escL(f.descripcion), precioL(f.entrada), precioL(f.salida), durTxt(durMin(f)), escL(f.motivo || ''), netoL(f.neto)])));
   },
 
   curvas(x) {
