@@ -1537,7 +1537,7 @@ function lienzoNiveles() {
   const maxL = Math.max(1, ...todos.map((v) => Math.abs(v)));
   const pxL = Math.min(maxIzq, maxDer) / maxL;   // una sola escala a los dos lados del cero, como GexBot
   const escala = (v) => Math.abs(v) * pxL;
-  const solido = est.gbc.solido;
+  const solido = est.gbc.solido, pp = perfilPropio();   // 8-dic: dólares por strike del cálculo propio, para la ayuda
   const COL = solido ? { r: 'rgb(239,73,77)', rS: 'rgb(142,16,17)', v: 'rgb(56,214,120)', vS: 'rgb(18,92,52)' }
                      : { r: 'rgba(242,54,69,0.30)', rS: 'rgba(142,16,17,0.35)', v: 'rgba(8,153,129,0.30)', vS: 'rgba(18,92,52,0.35)' };
   const redondo = (x, y, w, h) => { const r = Math.min(h / 2, 3); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
@@ -1547,11 +1547,11 @@ function lienzoNiveles() {
     if (yc == null || y5 == null || yc < 0 || yc > H - altoT) continue;
     const u = Math.max(4, yc - y5), neg = largo < 0;
     const hB = Math.max(2, u * 0.2), L2 = Math.max(2, escala(largo));
-    ctx.fillStyle = neg ? COL.r : COL.v; redondo(neg ? cero - L2 : cero, yc - hB / 2, L2, hB); zona(neg ? cero - L2 : cero, yc - hB / 2, L2, hB, AY.gbcVol(k, neg, g.at));
+    ctx.fillStyle = neg ? COL.r : COL.v; redondo(neg ? cero - L2 : cero, yc - hB / 2, L2, hB); zona(neg ? cero - L2 : cero, yc - hB / 2, L2, hB, AY.gbcVol(k, neg, g.at, pp));
     // 23-nov: la barra oscura es la gamma por OPEN INTEREST (posicionamiento acumulado); va de SU lado y con SU color,
     // que puede ser el contrario de la barra clara (volumen = flujo del día): eso marca flujo contra posicionamiento.
     const sb = sombras.get(k);
-    if (sb && est.gbc.oi !== false) { const Ls = Math.max(2, escala(sb)), nS = sb < 0; ctx.fillStyle = nS ? COL.rS : COL.vS; ctx.fillRect(nS ? cero - Ls : cero, yc + u * 0.11, Ls, Math.max(2, u * 0.27)); zona(nS ? cero - Ls : cero, yc + u * 0.11, Ls, Math.max(2, u * 0.27), AY.gbcOi(k, nS, neg, g.at)); }
+    if (sb && est.gbc.oi !== false) { const Ls = Math.max(2, escala(sb)), nS = sb < 0; ctx.fillStyle = nS ? COL.rS : COL.vS; ctx.fillRect(nS ? cero - Ls : cero, yc + u * 0.11, Ls, Math.max(2, u * 0.27)); zona(nS ? cero - Ls : cero, yc + u * 0.11, Ls, Math.max(2, u * 0.27), AY.gbcOi(k, nS, neg, g.at, pp)); }
   }
   if (est.gbc.puntos) for (const [k, lista] of puntos) {
     const yc = sBase.priceToCoordinate(k), y5 = sBase.priceToCoordinate(k + 5);
@@ -1910,8 +1910,8 @@ function lienzoGammaPropia(ctx, W, H) {
     for (const [k, v, oi] of g.perfil) {
       const f = fila(k); if (!f) continue; const [yc, u] = f;
       const h = Math.max(2, u * 0.34), l = Math.max(v ? 2 : 0, Math.abs(v) * px);
-      if (l) { ctx.fillStyle = v < 0 ? 'rgb(239,68,68)' : 'rgb(34,197,94)'; ctx.fillRect(x0, yc - h / 2, l, h); zona(x0, yc - h / 2, l, h, AY.gpBarra(k, v, oi, g.at, gb)); }
-      if (est.gp.oi && oi) { const lo = Math.max(2, Math.abs(oi) * px), ho = Math.max(1.5, u * 0.16); ctx.fillStyle = oi < 0 ? 'rgba(127,29,29,.95)' : 'rgba(20,83,45,.95)'; ctx.fillRect(x0, yc + h / 2, lo, ho); zona(x0, yc + h / 2, lo, ho, AY.gpBarra(k, v, oi, g.at, gb)); }
+      if (l) { ctx.fillStyle = v < 0 ? 'rgb(239,68,68)' : 'rgb(34,197,94)'; ctx.fillRect(x0, yc - h / 2, l, h); zona(x0, yc - h / 2, l, h, AY.gpBarra(k, v, oi, g.at, gb, g.complemento, g.atPropio)); }
+      if (est.gp.oi && oi) { const lo = Math.max(2, Math.abs(oi) * px), ho = Math.max(1.5, u * 0.16); ctx.fillStyle = oi < 0 ? 'rgba(127,29,29,.95)' : 'rgba(20,83,45,.95)'; ctx.fillRect(x0, yc + h / 2, lo, ho); zona(x0, yc + h / 2, lo, ho, AY.gpBarra(k, v, oi, g.at, gb, g.complemento, g.atPropio)); }
     }
     for (const [k, v] of compl) {   // tenues y con borde punteado: no son de GexBot
       const f = fila(k); if (!f) continue; const [yc, u] = f, h = Math.max(2, u * 0.34), l = Math.max(2, Math.abs(v) * px);
@@ -1957,6 +1957,13 @@ gM.timeScale().subscribeVisibleLogicalRangeChange(pedirLienzo);
 const fP = (p) => (+p).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const hh = (at) => (at ? String(at).slice(11, 16) : '');
 const caja = (titulo, color, cuerpo, pie) => `<b class="t" style="color:${color}">${titulo}</b>${cuerpo}${pie ? `<br><span class="g">${pie}</span>` : ''}`;
+// 8-dic (Guillermo: "cuando pase el mouse por encima del gamma que me diga la cantidad de dinero que hay en cada strike"):
+// dólares de gamma por strike del cálculo propio (cadena 0DTE de TastyTrade): GEX = gamma × contratos × 100 × S² × 1 %, o sea
+// cuánto tendrían que comprar o vender los dealers por cada 1 % que se mueva el SPX. GexBot no publica dólares (su barra es un largo).
+const usdM = (b) => { const m = (+b || 0) * 1000, a = Math.abs(m); return (m > 0 ? '+' : m < 0 ? '−' : '') + '$' + (a >= 1000 ? (a / 1000).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' mil millones' : a.toLocaleString('es-CO', { maximumFractionDigits: a < 10 ? 1 : 0 }) + ' millones'); };
+const perfilPropio = () => { const u = gp && gp.length ? gp[gp.length - 1] : null; return u && u.perfil ? u : null; };
+const dineroStrike = (k, perfil, at) => { const r = (perfil || []).find((x) => +x[0] === +k);
+  return r ? `<br>💵 <b>Dinero en el strike</b>: volumen <b>${usdM(r[1])}</b> · OI <b>${usdM(r[2])}</b> · total <b>${usdM(r[1] + r[2])}</b><br><span class="g">Lo que compran o venden los dealers por cada 1 % que se mueva el SPX (cálculo propio${at ? ', ' + hh(at) : ''}).</span>` : ''; };
 const AY = {
   senal: (ss) => ss.map((s) => {
     const c = s.lado === 'C', d = s.det, F = c ? 2 : 4;
@@ -1973,18 +1980,18 @@ const AY = {
       s.fuerte ? 'Más de 80/100: señal completa. Objetivo: la siguiente zona de liquidez (Call/Put Wall, POC, máximo o mínimo anterior). Sin pullback no hay entrada.' : '80/100 o menos: señal débil (solo borde). Falta la estructura de 15m o EMAs sanas (inclinadas y no extendidas).');
   }).join(SEP_AY),
   gpCompl: (k, v, at) => caja('Cálculo propio · strike fuera de la pantalla de GexBot', v < 0 ? '#ef4444' : '#22c55e',
-    `Strike <span class="v">${fP(k)}</span> · GEX por volumen <b>${(v > 0 ? '+' : '') + (+v).toFixed(2)}B</b><br>GexBot centra su gráfico en el precio y este strike no salía en su pantalla: la barra es nuestro cálculo, llevada a la escala de GexBot.`,
+    `Strike <span class="v">${fP(k)}</span> · GEX por volumen <b>${usdM(v)}</b> (por cada 1 % del SPX)<br>GexBot centra su gráfico en el precio y este strike no salía en su pantalla: la barra es nuestro cálculo, llevada a la escala de GexBot.`,
     `Tenue y con borde punteado = no es de GexBot. Lectura propia de las ${hh(at)}.`),
   puntoGB: (k, ven, dx, barra) => caja('GexBot · punto de cambio' + (ven ? ` · hace ${ven} min` : ''), GP_MC[ven]?.[0] === '#ffffff' ? '#e5e5e5' : (GP_MC[ven]?.[0] || '#9ca3af'),
     `Strike <span class="v">${fP(k)}</span><br>` + (ven ? `Hasta aquí llegaba la barra <b>hace ${ven} min</b>. ` : 'Hasta aquí llegaba la barra hace un rato (lectura vieja: sin la ventana). ')
       + (barra != null && dx != null ? (Math.abs(dx) < Math.abs(barra) - 3 ? 'El punto queda <b>dentro</b> de la barra: la gamma de este strike <b>creció</b> desde entonces (el nivel se fortalece).'
         : Math.abs(dx) > Math.abs(barra) + 3 ? 'El punto queda <b>fuera</b> de la barra: la gamma de este strike <b>se achicó</b> desde entonces (el nivel pierde fuerza).' : 'Pegado al final de la barra: casi no cambió.') : ''),
     'Blanco 5 min · amarillo 10 · celeste 15 · violeta 30 (gris 1 min solo en el cálculo propio). Colores propios para que se vean: GexBot los pinta en tonos de azul.'),
-  gpBarra: (k, v, oi, at, gb) => caja(gb ? 'GexBot Classic (Discord) · gamma del strike' : 'Cálculo propio · GEX del strike', v < 0 ? '#ef4444' : '#22c55e',
+  gpBarra: (k, v, oi, at, gb, perfil, atP) => caja(gb ? 'GexBot Classic (Discord) · gamma del strike' : 'Cálculo propio · GEX del strike', v < 0 ? '#ef4444' : '#22c55e',
     `Strike <span class="v">${fP(k)}</span> · ` + (gb ? `volumen <b>${v > 0 ? 'positiva' : v < 0 ? 'negativa' : '—'}</b> · OI <b>${oi > 0 ? 'positiva' : oi < 0 ? 'negativa' : '—'}</b> (largo en la escala de GexBot)<br>`
-      : `volumen <b>${(v > 0 ? '+' : '') + (+v).toFixed(2)}B</b> · OI <b>${(oi > 0 ? '+' : '') + (+oi).toFixed(2)}B</b><br>`) + (v < 0
+      : `volumen <b>${usdM(v)}</b> · OI <b>${usdM(oi)}</b> · total <b>${usdM(v + oi)}</b> (dólares por cada 1 % del SPX)<br>`) + (v < 0
       ? 'Gamma negativa: los dealers <b>aceleran</b> aquí. Si el precio rompe este strike, el movimiento tiende a estirarse.'
-      : 'Gamma positiva: los dealers <b>frenan</b> aquí (venden si sube, compran si baja). Más larga la barra, más pesa.'),
+      : 'Gamma positiva: los dealers <b>frenan</b> aquí (venden si sube, compran si baja). Más larga la barra, más pesa.') + (gb ? dineroStrike(k, perfil, atP) : ''),
     `Barra clara = flujo de hoy (volumen); oscura = posicionamiento (OI). ${gb ? 'Leído de la captura de GexBot en Discord' : 'Cálculo propio con la cadena 0DTE (GexBot sin lectura reciente)'}, ${hh(at)}.`),
   gpPunto: (n, m, at) => caja('Gamma propia · máximo cambio ' + GP_MC[n][1], GP_MC[n][0] === '#ffffff' ? '#e5e5e5' : GP_MC[n][0],
     `Strike <span class="v">${fP(m[0])}</span> · cambió <b>${(m[1] > 0 ? '+' : '') + (+m[1]).toFixed(2)}B</b> en ${GP_MC[n][1]}<br>Es el strike donde más se movió la gamma: hacia ahí va el flujo <b>ahora</b>. Los cambios aparecen primero en 1 min y después en 5 y 15.`,
@@ -1994,15 +2001,15 @@ const AY = {
       ? '<b>Resorte</b>: si el precio llega aquí, los dealers quedarían largos de gamma y lo frenarían (rebotes, rango).'
       : '<b>Tobogán</b>: si el precio llega aquí, los dealers quedarían cortos de gamma y acelerarían el movimiento (tendencia).'),
     `Gamma total que tendrían los dealers con el precio en ese nivel. Donde cambia de color está el gamma flip. Lectura de las ${hh(at)}.`),
-  gbcVol: (k, neg, at) => caja('GexBot Classic · gamma por volumen', neg ? '#ef494d' : '#38d678',
+  gbcVol: (k, neg, at, pp) => caja('GexBot Classic · gamma por volumen', neg ? '#ef494d' : '#38d678',
     `Strike <span class="v">${fP(k)}</span> · gamma <b>${neg ? 'negativa' : 'positiva'}</b><br>` + (neg
       ? 'Los creadores de mercado <b>aceleran</b> el movimiento aquí (venden si baja, compran si sube).'
-      : 'Los creadores de mercado <b>frenan</b> el precio aquí (venden si sube, compran si baja): zona de rango o imán.'),
+      : 'Los creadores de mercado <b>frenan</b> el precio aquí (venden si sube, compran si baja): zona de rango o imán.') + dineroStrike(k, pp && pp.perfil, pp && pp.at),
     `Barra clara = flujo del día (volumen). Lectura de las ${hh(at)}. El color no es alcista ni bajista.`),
-  gbcOi: (k, nS, negVol, at) => caja('GexBot Classic · gamma por open interest (OI)', nS ? '#c0392b' : '#1e8449',
+  gbcOi: (k, nS, negVol, at, pp) => caja('GexBot Classic · gamma por open interest (OI)', nS ? '#c0392b' : '#1e8449',
     `Strike <span class="v">${fP(k)}</span> · gamma <b>${nS ? 'negativa' : 'positiva'}</b> por contratos abiertos<br>` + (nS !== negVol
       ? '⚠ Va al lado <b>contrario</b> de la barra de volumen: el flujo de hoy va contra lo acumulado; el nivel puede ceder.'
-      : 'Mismo lado que la barra de volumen: el flujo de hoy <b>refuerza</b> lo acumulado.'),
+      : 'Mismo lado que la barra de volumen: el flujo de hoy <b>refuerza</b> lo acumulado.') + dineroStrike(k, pp && pp.perfil, pp && pp.at),
     `Barra oscura = posicionamiento acumulado (OI de ayer). Lectura de las ${hh(at)}.`),
   punto: (fuente, k) => caja('Punto de cambio de gamma · ' + fuente, '#60a5fa',
     `Strike <span class="v">${fP(k)}</span><br>Dónde más cambió la gamma en los últimos minutos (1, 5, 10, 15 y 30 min, un color por ventana). Muestra hacia dónde se mueve el flujo <b>ahora</b>.`),
