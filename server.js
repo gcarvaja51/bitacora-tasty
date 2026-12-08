@@ -17474,7 +17474,9 @@ async function avisarSenalesFondeo() {
       await ntfyFondeo({
         title: `${compra ? '▲ COMPRA' : '▼ VENTA'} MES · señal ${x.tt}m${x.reentrada ? ' +' + (x.orden - 1) : ''}${x.noche ? ' (noche)' : ''}`,
         message: `Precio MES ${x.c.toFixed(2)} · vela de las ${hm12} (NY)${x.pts != null ? ` · score ${x.pts}` : ''}.\nAprobar = ${ctr} MES en la cuenta C al precio del momento del clic (stop 20, mitad +${CF.cuentaC.mitadPts}, TP +${CF.cuentaC.metaPts}). Vence a los 10 min de la señal.`,
-        priority: 4, tags: [compra ? 'chart_with_upwards_trend' : 'chart_with_downwards_trend'],
+        // 7-dic (Guillermo: "que la vibración de ese mensaje sea doble, solo ese tipo de mensajes o algo que lo diferencie"): ntfy no
+        // deja elegir la vibración por mensaje; prioridad 5 (máxima) = ráfagas de vibración largas en Android y aviso "urgente" en iPhone.
+        priority: 5, tags: [compra ? 'chart_with_upwards_trend' : 'chart_with_downwards_trend', 'rotating_light'],
         actions: [accion(`✅ Aprobar ${ctr} MES`, 'aprobar'), accion('❌ Rechazar', 'rechazar'), { action: 'view', label: 'Ver gráfico', url: URL_PUBLICA + '/mes.html' }],
       });
     }
