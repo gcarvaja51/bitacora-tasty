@@ -34,6 +34,8 @@ function agruparPiernas(trades = [], abiertas = []) {
       pts: n ? r2(piernas.reduce((x, p) => x + p.pts * p.contratos, 0) / n) : 0,   // puntos promedio por contrato
       usd: r2(piernas.reduce((x, p) => x + p.usd, 0)),
       piernas: piernas.map((p) => ({ contratos: p.contratos, salida: p.salida, horaSalida: p.horaSalida, motivo: p.motivo, pts: p.pts, usd: p.usd })),
+      // 8-dic: recorrido a favor / en contra de la operación entera (el mayor de sus partes; la prueba de fondeo lo guarda desde ese día)
+      ...([...piernas, viva].some((p) => p && p.mfe != null) ? { mfe: Math.max(...[...piernas, viva].filter(Boolean).map((p) => p.mfe || 0)), mae: Math.max(...[...piernas, viva].filter(Boolean).map((p) => p.mae || 0)) } : {}),
       ...(viva ? { abierta: true, abiertos: viva.contratos, usdAbierto: viva.usd } : {}),
     });
   }

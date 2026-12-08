@@ -1615,6 +1615,39 @@ const tablaCerradosL = (lista) => tablaL(['Cerrada', 'Grupo', 'Operación', 'Pat
 const tablaAbiertasL = (lista) => tablaL(['Abierta', 'Grupo', 'Operación', 'Patas', 'Entrada', 'Latente', 'Nota'],
   lista.map((f) => [horaL(f.abiertaAt), escL(f.grupo), escL(f.descripcion), escL(extraL(f)), precioL(f.entrada), f.latente == null ? '—' : netoL(f.latente), escL(f.nota || '')]));
 
+// 8-dic-2026 (Guillermo: "busca en la web los reportes de futuros... para hacer un informe bien chévere"): lo que miden las
+// bitácoras de futuros (Tradervue, TradeZella, guías de fondeo): puntos por contrato, resultado en R (contra lo arriesgado al
+// entrar) y su distribución, y el recorrido a favor (MFE) y en contra (MAE) antes de salir. Solo si las filas traen `futuro`.
+function reporteFuturos(cer) {
+  const fs = cer.filter((f) => f.futuro && f.futuro.r != null);
+  if (!fs.length) return '';
+  const prom = (l, k) => (l.length ? l.reduce((a, f) => a + (f.futuro[k] || 0), 0) / l.length : null);
+  const g = fs.filter((f) => f.neto > 0), p = fs.filter((f) => f.neto < 0);
+  const ctr = fs.reduce((a, f) => a + (f.futuro.contratos || 0), 0);
+  const ptsCtr = ctr ? fs.reduce((a, f) => a + (f.futuro.pts || 0) * (f.futuro.contratos || 0), 0) / ctr : null;
+  const n2 = (v, suf = '') => (v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(2) + suf);
+  const colR = (v) => (v == null ? null : v >= 0 ? 'var(--green)' : 'var(--red)');
+  const tramos = [['≤ −1 R', (r) => r <= -1], ['−1 a −0,5', (r) => r > -1 && r <= -0.5], ['−0,5 a 0', (r) => r > -0.5 && r < 0], ['0 a 0,5', (r) => r >= 0 && r < 0.5], ['0,5 a 1', (r) => r >= 0.5 && r < 1], ['1 a 2', (r) => r >= 1 && r < 2], ['≥ 2 R', (r) => r >= 2]];
+  const cuentas = tramos.map(([t, fn]) => [t, fs.filter((f) => fn(f.futuro.r)).length]), max = Math.max(1, ...cuentas.map((c) => c[1]));
+  const histo = `<div style="display:flex;align-items:flex-end;gap:6px;height:120px;padding:8px 4px 0;">${cuentas.map(([t, n], i) => `<div style="flex:1;text-align:center;font-size:10px;color:var(--muted)"><div style="font-size:11px;color:var(--bright)">${n}</div><div style="height:${Math.round(80 * n / max)}px;background:${i < 3 ? 'var(--red)' : 'var(--green)'};border-radius:3px 3px 0 0;opacity:.85"></div>${t}</div>`).join('')}</div>`;
+  const porC = {}; fs.forEach((f) => { (porC[f.grupo || '—'] = porC[f.grupo || '—'] || []).push(f); });
+  const filasC = Object.keys(porC).sort().map((k) => { const l = porC[k], c = l.reduce((a, f) => a + (f.futuro.contratos || 0), 0);
+    const pc = c ? l.reduce((a, f) => a + (f.futuro.pts || 0) * (f.futuro.contratos || 0), 0) / c : null, r = prom(l, 'r');
+    return [escL(k), l.length, c, `<span style="color:${colR(pc)}">${n2(pc, ' pts')}</span>`, `<span style="color:${colR(r)};font-weight:700">${n2(r, ' R')}</span>`, n2(prom(l.filter((f) => f.neto > 0), 'r'), ' R'), n2(prom(l.filter((f) => f.neto < 0), 'r'), ' R')]; });
+  const conM = fs.filter((f) => f.futuro.mfe != null);
+  const mm = conM.length
+    ? (() => { const gm = conM.filter((f) => f.neto > 0), pm = conM.filter((f) => f.neto < 0);
+        const devuelto = gm.length ? gm.reduce((a, f) => a + Math.max(0, f.futuro.mfe - (f.futuro.pts || 0)), 0) / gm.length : null;
+        const aFavorPerd = pm.length ? pm.reduce((a, f) => a + f.futuro.mfe, 0) / pm.length : null;
+        return `<div class="kpi-row cols-4">${kpiL('A favor (MFE) prom.', n2(prom(conM, 'mfe'), ' pts'), 'lo máximo que llegó a ganar', 'var(--green)')}${kpiL('En contra (MAE) prom.', conM.length ? '−' + prom(conM, 'mae').toFixed(2) + ' pts' : '—', 'lo máximo que llegó a perder', 'var(--red)')}${kpiL('Ganadoras: devolvieron', devuelto == null ? '—' : devuelto.toFixed(2) + ' pts', 'del mejor punto a la salida (por contrato)')}${kpiL('Perdedoras: estuvieron a favor', aFavorPerd == null ? '—' : aFavorPerd.toFixed(2) + ' pts', 'antes de terminar en pérdida')}</div>`
+          + tablaL(['Día', 'Cuenta', 'Operación', 'A favor', 'En contra', 'Salida (pts)', 'Neto'], conM.slice().sort((a, b) => String(b.cerradaAt).localeCompare(String(a.cerradaAt))).slice(0, 30)
+            .map((f) => [f.dia, escL(f.grupo), escL(f.descripcion), '+' + f.futuro.mfe, '−' + f.futuro.mae, n2(f.futuro.pts), netoL(f.neto)])); })()
+    : '<div style="color:var(--muted);font-size:12px;padding:6px 0;">Se guarda desde el 8-dic: aparece con las operaciones que cierren de aquí en adelante.</div>';
+  return `<div class="kpi-row cols-4">${kpiL('Puntos por contrato', n2(ptsCtr, ' pts'), `promedio de ${ctr} contratos`, colR(ptsCtr))}${kpiL('Esperanza en R', n2(prom(fs, 'r'), ' R'), 'resultado ÷ lo arriesgado al entrar', colR(prom(fs, 'r')))}${kpiL('R ganadora prom.', n2(prom(g, 'r'), ' R'), `${g.length} operaciones`, 'var(--green)')}${kpiL('R perdedora prom.', n2(prom(p, 'r'), ' R'), `${p.length} operaciones`, 'var(--red)')}</div>`
+    + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">${tarjetaL('Distribución en R', histo, '1 R = la distancia al stop de entrada (20 pts) × contratos × $5')}${tarjetaL('Puntos y R por cuenta', tablaL(['Cuenta', 'Operaciones', 'Contratos', 'Pts/contrato', 'R prom.', 'R ganadora', 'R perdedora'], filasC))}</div>`
+    + tarjetaL('Recorrido a favor y en contra (MFE / MAE)', mm, 'en puntos por contrato; dice si el stop está muy apretado o si se sale muy pronto');
+}
+
 const HOJA_LIBRO = {
   calendar(x) {
     const cer = cerradosL(x.filas), porDia = {}, abiertosDia = {};
@@ -1703,6 +1736,8 @@ const HOJA_LIBRO = {
     const durMin = (f) => (f.abiertaAt && f.cerradaAt ? (new Date(f.cerradaAt) - new Date(f.abiertaAt)) / 60000 : null);
     const durTxt = (m) => (m == null ? '—' : m < 60 ? Math.round(m) + ' min' : (m / 60).toFixed(1) + ' h');
     const tramo = (f) => { const m = durMin(f); if (m == null) return null; return m < 5 ? '1 · menos de 5 min' : m < 15 ? '2 · 5–15 min' : m < 30 ? '3 · 15–30 min' : m < 60 ? '4 · 30–60 min' : m < 120 ? '5 · 1–2 h' : '6 · más de 2 h'; };
+    const DIAS = ['7 · domingo', '1 · lunes', '2 · martes', '3 · miércoles', '4 · jueves', '5 · viernes', '6 · sábado'];
+    const diaSem = (f) => (f.dia ? DIAS[new Date(f.dia + 'T12:00:00Z').getUTCDay()] : null);
     const tipo = (f) => String(f.descripcion || '—').split(' · ')[0].replace(/\s*\+\d+/, '').replace(/\s*\(extra\)/, ' (extra)').trim();
     const lunes = (d) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
     // mensual con acumulado
@@ -1729,7 +1764,9 @@ const HOJA_LIBRO = {
       + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">${tarjetaL('Win Rate', gauge)}${tarjetaL('P&L por Semana', barras || '<div style="color:var(--muted);font-size:12px">Sin cierres en el período.</div>', 'semana que empieza el lunes')}</div>`
       + tablaPor('Por Cuenta', (f) => f.grupo || '—')
       + tablaPor('Por Tipo de Operación', tipo, null, 'compra o venta y temporalidad de la señal')
+      + tablaPor('Por Día de la Semana', diaSem, null, Object.keys(LIBROS).includes('fondeo') && libroActual === 'fondeo' ? 'día de sesión de MFFU' : 'día del cierre')
       + tablaPor('Por Horario', franja, null, 'hora de entrada, Nueva York')
+      + reporteFuturos(cer)
       + tablaPor('Por Duración', tramo, null, 'de la entrada al último cierre')
       + tarjetaL('Desglose Mensual', tablaL(['Mes', 'Cerradas', 'Acierto', 'Neto', 'Prom. ganadora', 'Prom. perdedora', 'Comisiones', 'Acumulado'], filasMes))
       + tarjetaL(`Operaciones Cerradas <span style="color:var(--blue)">${recientes.length}</span>`, tablaL(['Día', 'Cuenta', 'Operación', 'Entrada', 'Salida', 'Duración', 'Cierre', 'Neto'],
@@ -1911,8 +1948,17 @@ async function cargarLibroFondeo() {
     const d = await (await fetch('/api/fondeo-demo')).json(), ini = d.config?.saldoInicial || 50000;
     const corto = { A: 'A · principal', B: 'B · sombra', C: 'C · validada', D: 'D · CIAR' };
     k.innerHTML = (d.cuentas || []).map((c) => { const g = corto[c.id] || c.id, v = c.saldoVivo ?? c.saldo;
+      const cfg = d.config || {}, hoyPnl = (c.hoy?.pnl || 0) + (c.hoy?.abiertas || []).reduce((a, x) => a + (x.usd || 0), 0);
+      const barra = (txt, val, tope, malo) => { const pct = tope ? Math.max(0, Math.min(100, 100 * val / tope)) : 0, col = malo ? (pct > 80 ? 'var(--red)' : pct > 50 ? '#f59e0b' : 'var(--green)') : (pct >= 100 ? 'var(--green)' : '#60a5fa');
+        return `<div style="font-size:10px;color:var(--muted);margin-top:5px;display:flex;justify-content:space-between"><span>${txt}</span><span>${usdL(val)} / ${usdL(tope)}</span></div><div style="height:6px;background:var(--border);border-radius:3px"><div style="height:6px;width:${pct.toFixed(0)}%;background:${col};border-radius:3px"></div></div>`; };
+      const ganV = (c.saldoVivo ?? c.saldo) - ini;
+      const cumple = barra('Meta de ganancia', Math.max(0, ganV), cfg.meta || 3000, false)
+        + barra('Drawdown usado', Math.max(0, (cfg.drawdown || 2000) - (c.aPiso ?? cfg.drawdown ?? 2000)), cfg.drawdown || 2000, true)
+        + barra('Límite diario usado hoy', Math.max(0, -hoyPnl), cfg.limiteDiario || 1000, true)
+        + (c.maxDiaPermitido ? barra(`Consistencia: mejor día ${c.consistenciaOk ? '✓' : '⚠'}`, c.mejorDia || 0, c.maxDiaPermitido, true) : '')
+        + `<div style="font-size:10px;color:var(--muted);margin-top:5px">Días operados ${c.diasOperados ?? 0} de ${c.diasMin ?? cfg.diasMin ?? 4}</div>`;
       return `<div class="kpi" style="cursor:pointer;border-top:3px solid #f472b6" onclick="LH.grupos=['${escL(g)}'];nav('history',document.querySelector('.nav-item[onclick*=&quot;history&quot;]'))"><div class="kpi-label" style="color:#f472b6">${escL(g)}</div>`
-        + `<div class="kpi-val" style="color:${colorL(v - ini)}">${usdL(v)}</div><div class="kpi-sub">${escL(c.nombre || '')}<br>${(v - ini >= 0 ? '+' : '') + usdL(v - ini)} · ${c.trades ?? 0} operaciones${c.aciertoPct != null ? ' · ' + c.aciertoPct + '% ganadas' : ''} · ${escL(c.fase || '')}</div></div>`; }).join('');
+        + `<div class="kpi-val" style="color:${colorL(v - ini)}">${usdL(v)}</div><div class="kpi-sub">${escL(c.nombre || '')}<br>${(v - ini >= 0 ? '+' : '') + usdL(v - ini)} · ${c.trades ?? 0} operaciones${c.aciertoPct != null ? ' · ' + c.aciertoPct + '% ganadas' : ''} · ${escL(c.fase || '')}</div>${cumple}</div>`; }).join('');
   } catch (e) { k.innerHTML = `<div style="color:var(--red);font-size:12px">No se pudo leer la prueba de fondeo: ${escL(e.message)}</div>`; }
 }
 

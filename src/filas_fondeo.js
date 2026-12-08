@@ -37,13 +37,22 @@ function descripcion(o, n) {
 // la operación (el cierre de la última parte); el resultado, la salida promedio y los contratos ya son de la operación entera.
 const motivoFinal = (o) => (o.piernas && o.piernas.length ? o.piernas[o.piernas.length - 1].motivo : o.motivo) || '';
 
+// 8-dic: datos de futuros para Reportes: contratos, puntos por contrato, riesgo inicial (distancia al stop de entrada; 20 si no se
+// sabe) y el resultado en R (neto ÷ lo que se arriesgaba). MFE/MAE si la simulación los guardó.
+function futuro(o, usdPunto) {
+  const n = o.contratos || 0, dist = Math.abs((o.entrada || 0) - (o.stop0 ?? o.stop ?? 0));
+  const riesgoPts = dist >= 5 && dist <= 60 ? dist : 20;
+  return { contratos: n, pts: o.pts ?? null, riesgoPts, r: n && o.usd != null ? Math.round(100 * o.usd / (riesgoPts * usdPunto * n)) / 100 : null,
+    mfe: o.mfe ?? null, mae: o.mae ?? null };
+}
+
 function filaCerrada(c, fecha, o, comision) {
   return {
     grupo: grupoDe(c), dia: fecha, descripcion: descripcion(o, o.contratos),
     abiertaAt: isoSesion(fecha, o.hora), cerradaAt: isoSesion(fecha, o.horaSalida),
     entrada: o.entrada, salida: o.salida, comisiones: r2(comision * (o.contratosCerrados || o.contratos || 0)),
     neto: o.usd, latente: null, estado: 'cerrado', motivo: motivoFinal(o),
-    nota: o.senal ? `señal ${o.senal}` : null, extra: null,
+    nota: o.senal ? `señal ${o.senal}` : null, extra: null, futuro: futuro(o, 5),
   };
 }
 

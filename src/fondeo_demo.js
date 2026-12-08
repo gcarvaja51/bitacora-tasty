@@ -308,6 +308,14 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
         if (aj.mitad != null && !p.parcialHecho) p.mitad = aj.mitad;   // 1-dic: la línea de la mitad también se mueve
       }
       const d = dir(vivas[0]), extremo = d > 0 ? v.l : v.h;
+      // 8-dic (Guillermo, informe de futuros): recorrido máximo a favor (MFE) y en contra (MAE) en puntos, solo para medir; no decide
+      // nada. Topes: en contra, hasta el stop si está del lado de la pérdida (ahí se sale); a favor, hasta la meta si hay meta.
+      for (const p of vivas) {
+        let f = d > 0 ? v.h - p.entrada : p.entrada - v.l, a = d > 0 ? p.entrada - v.l : v.h - p.entrada;
+        const dStop = d * (p.entrada - p.stop); if (dStop > 0) a = Math.min(a, dStop);
+        if (p.meta != null) f = Math.min(f, d * (p.meta - p.entrada));
+        p.mfe = r2(Math.max(p.mfe || 0, f)); p.mae = r2(Math.max(p.mae || 0, a));
+      }
       // stops en orden de cercanía (el más cercano al precio primero); antes de cada uno se mira si el piso llega antes
       const porStop = [...vivas].sort((a, b) => d * (b.stop - a.stop));
       const paradas = new Set();
