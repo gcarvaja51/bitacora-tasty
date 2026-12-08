@@ -9157,6 +9157,13 @@ app.get('/api/libros/filas', async (req, res) => {
     catch (e) { errores['Iron Balls'] = e.message; }
     try { d.us500 = us500Demo.resumen(); d.filasUs500 = filasUs500; } catch (e) { errores['US500 futuros'] = e.message; }
     try { d.fondeo = fondeoDemo.info(); d.filasFondeo = require('./src/filas_fondeo').filasFondeo; } catch (e) { errores['Futuros fondeo'] = e.message; }
+    // 8-dic-2026: noviembre simulado con las reglas de hoy (A y B; C no tiene decisiones pasadas y D no tiene MES de noviembre), libro
+    // aparte para no mezclarlo con la prueba real. La simulación se calcula en segundo plano: la primera vez dice "calculando".
+    try {
+      const sim = MODO_PRUEBAS ? null : fondeoDemo.simulacionLista('2026-11-02', '2026-11-27');
+      if (sim) d.fondeoSim = { config: d.fondeo?.config, cuentas: sim.cuentas.filter((c) => (c.dias || []).some((x) => (x.operaciones || []).length)) };
+      else if (!MODO_PRUEBAS) errores['Futuros simulados'] = 'calculando la simulación de noviembre: vuelve a abrir la hoja en un minuto';
+    } catch (e) { errores['Futuros simulados'] = e.message; }
     res.json(armarLibros({ ...d, errores, hoy: calendario.fechaET(new Date()), pnlDe: (ex) => resultadoOficial(ex)?.pnl ?? null }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });

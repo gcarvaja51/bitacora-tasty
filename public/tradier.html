@@ -91,6 +91,7 @@
       <button class="libro-btn" data-libro="robot" onclick="setLibro('robot')">🤖 Robot SPX</button>
       <button class="libro-btn" data-libro="ironballs" onclick="setLibro('ironballs')">💣 Iron Balls</button>
       <button class="libro-btn" data-libro="us500" onclick="setLibro('us500')" title="Señal 15m/2m de Discord data sobre el precio del SPX, como un futuro de $5 por punto">📈 US500 futuros</button>
+      <button class="libro-btn" data-libro="fondeosim" onclick="setLibro('fondeosim')" title="Noviembre (2 al 27) simulado con las reglas de hoy: cuentas A y B. No es la prueba real">🧪 Futuros simulados</button>
       <button class="libro-btn" data-libro="fondeo" onclick="setLibro('fondeo')" title="Prueba de fondeo: cuentas A, B, C y D en MES. En cada hoja eliges arriba una, varias o todas">🏁 Futuros fondeo</button>
     </div>
     <div id="libro-cartel" style="margin-bottom:10px;padding:8px 14px;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:.02em;"></div>
@@ -138,6 +139,9 @@
     <div id="panel-libro-fondeo" class="panel">
       <div class="kpi-row cols-4" id="fd-kpis"></div>
       <div class="card"><div class="card-header">Cómo leerlo</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Las cuatro cuentas de la prueba de fondeo (MES, $5 por punto, reglas de MyFundedFutures) están en todas las hojas del menú: Calendario, Posiciones, Historial, Reportes, Curvas y Hoy. Arriba de cada hoja marcas una cuenta, varias o todas para verlas juntas o separadas. El día es el de la sesión de MFFU (6 pm de la víspera a 5 pm). Reglas, saldos y aprobación: <a href="/fondeo.html" style="color:#f472b6">Prueba de fondeo</a>.</div></div>
+    </div>
+    <div id="panel-libro-fondeosim" class="panel">
+      <div class="card"><div class="card-header">Futuros simulados · noviembre</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Del 2 al 27 de noviembre, antes de que arrancara la prueba de fondeo, simulados con las reglas de hoy sobre las mismas señales: cuenta A (15m) y B (sombra). La C no tiene decisiones tuyas en esas fechas y la D no tiene precio del MES de noviembre, por eso no salen. En noviembre no había precio del MES guardado: se simula sobre el SPX. Es un ensayo, no plata ni la prueba real; la prueba real (desde el 30-nov) está en 🏁 Futuros fondeo. Usa el menú: Calendario, Historial, Reportes, Curvas.</div></div>
     </div>
     <div id="panel-libro-manual" class="panel">
       <div class="kpi-row cols-4" id="man-kpis"></div>
@@ -1461,6 +1465,7 @@ const LIBROS = {
   ironballs: { nombre: 'Iron Balls',          color: '#ff9f43' },
   us500:     { nombre: 'US500 futuros',       color: '#22d3ee' },
   fondeo:    { nombre: 'Futuros fondeo',      color: '#f472b6' },
+  fondeosim: { nombre: 'Futuros simulados (noviembre)', color: '#c4b5fd' },
 };
 let libroActual = 'robot';
 const usdL = (v) => (v == null || isNaN(v)) ? '—' : `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1593,7 +1598,7 @@ function pintarHojaLibro(x) {
   LH.grupos = LH.grupos.filter((g) => grupos.includes(g));
   if (LH.grupos.length === grupos.length) LH.grupos = [];
   const filas = x.filas.filter((f) => !LH.grupos.length || LH.grupos.includes(f.grupo));
-  const rotulo = libro === 'senales' ? 'Profe' : libro === 'ironballs' ? 'Fuente' : libro === 'us500' || libro === 'fondeo' ? 'Cuenta' : 'Sesión';
+  const rotulo = libro === 'senales' ? 'Profe' : libro === 'ironballs' ? 'Fuente' : libro === 'us500' || libro === 'fondeo' || libro === 'fondeosim' ? 'Cuenta' : 'Sesión';
   const filtro = grupos.length > 1
     // 8-dic-2026 (Guillermo: "cualquiera de las 4 estrategias para analizarlas en conjunto o separadas"): botones que se
     // prenden y apagan, uno, varios o todos; antes era una lista de una sola opción.
@@ -1690,7 +1695,7 @@ const HOJA_LIBRO = {
       </div>
       <div class="cal-grid">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d) => `<div class="cal-dow">${d}</div>`).join('')}</div>
       <div class="cal-grid">${celdas}</div>
-      <div style="font-size:11px;color:var(--muted);margin-top:10px;">Cada día suma las operaciones <b>cerradas</b> ese día (cuántas y qué % ganó; con varios grupos, el resultado de cada uno). ${libroActual === 'fondeo' ? 'Futuros: día de sesión de MFFU, de 6 pm de la víspera a 5 pm (lo del domingo en la noche cuenta para el lunes); la prueba arrancó el 30 de noviembre. ' : ''}Toca un día para ver sus operaciones.</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:10px;">Cada día suma las operaciones <b>cerradas</b> ese día (cuántas y qué % ganó; con varios grupos, el resultado de cada uno). ${libroActual === 'fondeo' || libroActual === 'fondeosim' ? 'Futuros: día de sesión de MFFU, de 6 pm de la víspera a 5 pm (lo del domingo en la noche cuenta para el lunes); la prueba arrancó el 30 de noviembre. ' : ''}Toca un día para ver sus operaciones.</div>
     </div></div>` + detalle;
   },
 
@@ -1946,7 +1951,7 @@ async function cargarLibroManual() {
   } catch (e) { $('man-kpis').innerHTML = `<div style="color:var(--red)">No se pudo cargar: ${e.message}</div>`; }
 }
 
-Object.assign(TABS, { 'libro-hoja': () => cargarHojaLibro(true), 'libro-comparar': cargarComparar, 'libro-senales': cargarLibroSenales, 'libro-ironballs': cargarLibroIronBalls, 'libro-manual': cargarLibroManual, 'libro-us500': cargarLibroUs500, 'libro-fondeo': cargarLibroFondeo });
+Object.assign(TABS, { 'libro-hoja': () => cargarHojaLibro(true), 'libro-comparar': cargarComparar, 'libro-senales': cargarLibroSenales, 'libro-ironballs': cargarLibroIronBalls, 'libro-manual': cargarLibroManual, 'libro-us500': cargarLibroUs500, 'libro-fondeo': cargarLibroFondeo, 'libro-fondeosim': () => {} });
 // 8-dic-2026: Dashboard del libro Futuros fondeo — una tarjeta por cuenta (saldo, ganancia, aciertos, fase); clic = sus hojas
 async function cargarLibroFondeo() {
   const k = $('fd-kpis'); if (!k) return;
