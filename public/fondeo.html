@@ -36,6 +36,7 @@
   /* 6-dic: comentarios por operación */
   .bNota { background:none; border:1px solid #3a3a3e; border-radius:4px; color:#ddd; cursor:pointer; font-size:11.5px; padding:0 5px; margin-left:4px; }
   .notaT { color:#fbbf24; font-size:12px; font-style:italic; margin:2px 0 4px 10px; white-space:pre-wrap; }
+  tr.sepCta td { border-top:1px solid #4a4a52; }   /* 8-dic: rayita entre cuentas en «Comparación con las mismas reglas» (el borde del <tr> no se dibujaba) */
   .bNota.con { border-color:#b45309; background:#2a1f0a; }
   #tipNota { position:fixed; z-index:50; display:none; max-width:340px; background:#1c1c20; border:1px solid #b45309; border-radius:6px; padding:7px 10px; color:#fbbf24; font-size:12.5px; line-height:1.4; white-space:pre-wrap; box-shadow:0 4px 14px rgba(0,0,0,.5); pointer-events:none; }
   #editorNota { display:none; position:fixed; left:0; right:0; bottom:0; background:#1c1c1f; border-top:1px solid var(--azul); padding:10px 14px; z-index:50; box-shadow:0 -6px 20px #0008; }
@@ -230,7 +231,7 @@ function pintarTablero(cfg) {
   const seg = [['Todo', () => true], ['Día (9:30–4 pm)', (o) => !o.noche], ['Noche', (o) => o.noche]];
   let comp = '<div class="scroll"><table><thead><tr><th>Cuenta</th><th>Horario</th><th>Operaciones</th><th>Aciertos</th><th>Neto</th><th>$ por $1 perdido</th><th>Ganancia media / pérdida media</th></tr></thead><tbody>';
   for (const [id, nom] of [['C', 'C · tú validas'], ['A', 'A · sistema 15m'], ['B', 'B · sistema sombra / 5m'], ['D', 'D · CIAR 5m a favor de 15m']].filter(([id]) => cta[id]))
-    seg.forEach(([s, f], i) => { comp += `<tr${i === 0 ? ' style="border-top:1px solid #333"' : ''}><td>${i === 0 ? '<b>' + nom + '</b>' : ''}</td><td class="dim">${s}</td>${celdas(id, f)}</tr>`; });
+    seg.forEach(([s, f], i) => { comp += `<tr${i === 0 ? ' class="sepCta"' : ''}><td>${i === 0 ? '<b>' + nom + '</b>' : ''}</td><td class="dim">${s}</td>${celdas(id, f)}</tr>`; });
   comp += '</tbody></table></div>';
   $('tablero').innerHTML = `<div class="card" style="margin-bottom:14px"><b>Fase 1 · ¿tu entrada es asertiva?</b> <span class="dim">(cuenta C, la que validas tú · desde ${cta.C.inicio})</span>
     <div class="veredicto">${ver}</div>
