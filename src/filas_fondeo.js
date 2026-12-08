@@ -33,13 +33,16 @@ function descripcion(o, n) {
   return `${o.lado === 'C' ? 'Compra' : 'Venta'} ${tt}${o.reentrada ? ' +' + ((o.orden || 1) - 1) : ''}${o.extra ? ' (extra)' : ''} · ${n} MES`.replace(/\s+/g, ' ');
 }
 
+// 8-dic (Guillermo: "en el historial pones el resultado del trade, no las particiones de 50% y 50%"): solo cómo terminó
+// la operación (el cierre de la última parte); el resultado, la salida promedio y los contratos ya son de la operación entera.
+const motivoFinal = (o) => (o.piernas && o.piernas.length ? o.piernas[o.piernas.length - 1].motivo : o.motivo) || '';
+
 function filaCerrada(c, fecha, o, comision) {
-  const piernas = o.piernas && o.piernas.length > 1 ? ` (${o.piernas.map((q) => `${q.contratos} a ${q.salida}`).join(' + ')})` : '';
   return {
     grupo: grupoDe(c), dia: fecha, descripcion: descripcion(o, o.contratos),
     abiertaAt: isoSesion(fecha, o.hora), cerradaAt: isoSesion(fecha, o.horaSalida),
     entrada: o.entrada, salida: o.salida, comisiones: r2(comision * (o.contratosCerrados || o.contratos || 0)),
-    neto: o.usd, latente: null, estado: 'cerrado', motivo: (o.motivo || '') + piernas,
+    neto: o.usd, latente: null, estado: 'cerrado', motivo: motivoFinal(o),
     nota: o.senal ? `señal ${o.senal}` : null, extra: null,
   };
 }

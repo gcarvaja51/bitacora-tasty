@@ -199,14 +199,14 @@ function filasUs500(res) {
   }
   return ops.map((t) => {
     const v = t.viva, cerrada = t.estado === 'cerrada';
-    const piernas = t.piernas && t.piernas.length > 1 ? ` (${t.piernas.map((q) => `${q.contratos} a ${q.salida}`).join(' + ')})` : '';
     return {
       grupo: t.sub, descripcion: `${t.lado === 'C' ? 'Compra' : 'Venta'} ${t.sub}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra, TP +' + CONFIG.extraReentrada.metaPts + ')' : ''} · ${t.contratos} × $5/pt`,
       abiertaAt: isoNY(t.fecha, t.hora), cerradaAt: cerrada ? isoNY(t.fecha, t.horaSalida) : null,
       entrada: t.entrada, salida: cerrada ? t.salida : null, comisiones: cerrada ? r2(CONFIG.comision * t.contratos) : null,
       neto: cerrada ? t.usd : null, latente: cerrada ? null : r2((v ? v.usd : 0) + (t.contratosCerrados ? t.usd : 0)),
       estado: cerrada ? 'cerrado' : 'abierto',
-      motivo: cerrada ? t.motivo + piernas : `${t.contratosCerrados ? `mitad cobrada ${t.usd >= 0 ? '+' : '-'}$${Math.abs(t.usd)} (${t.contratosCerrados}) · ` : ''}stop ${v.stop} · ${v.extra ? 'take profit ' + v.meta : v.parcialHecho ? 'resto a ' + v.meta : 'mitad a ' + v.mitad}`,
+      motivo: cerrada ? ((t.piernas && t.piernas.length ? t.piernas[t.piernas.length - 1].motivo : t.motivo) || '') :   // 8-dic: cómo terminó, sin las partes 50/50
+      `${t.contratosCerrados ? `mitad cobrada ${t.usd >= 0 ? '+' : '-'}$${Math.abs(t.usd)} (${t.contratosCerrados}) · ` : ''}stop ${v.stop} · ${v.extra ? 'take profit ' + v.meta : v.parcialHecho ? 'resto a ' + v.meta : 'mitad a ' + v.mitad}`,
       nota: `señal SPX ${t.senal}`, extra: null,
     };
   });
