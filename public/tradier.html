@@ -1652,6 +1652,10 @@ const HOJA_LIBRO = {
   calendar(x) {
     const cer = cerradosL(x.filas), porDia = {}, abiertosDia = {};
     cer.forEach((f) => { if (f.neto != null) porDia[f.dia] = (porDia[f.dia] || 0) + f.neto; else if (!(f.dia in porDia)) porDia[f.dia] = 0; });
+    // 8-dic (Guillermo: "en calendario falta información"): cuántas cerró ese día, cuántas ganaron y el resultado de cada grupo
+    const nDia = {}, gDia = {}, grDia = {};
+    cer.forEach((f) => { if (f.neto == null) return; nDia[f.dia] = (nDia[f.dia] || 0) + 1; if (f.neto > 0) gDia[f.dia] = (gDia[f.dia] || 0) + 1;
+      const k = String(f.grupo || '—').split(' · ')[0]; (grDia[f.dia] = grDia[f.dia] || {})[k] = (grDia[f.dia][k] || 0) + f.neto; });
     x.filas.forEach((f) => { if (f.estado !== 'no_abierto' && f.diaApertura) abiertosDia[f.diaApertura] = (abiertosDia[f.diaApertura] || 0) + 1; });
     const y = LH.y, mo = LH.m, pre = `${y}-${String(mo + 1).padStart(2, '0')}`;
     const nombre = new Date(y, mo, 1).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
@@ -1667,7 +1671,9 @@ const HOJA_LIBRO = {
       if (ds === x.hoy) cls += ' today';
       celdas += `<div class="${cls}" onclick="lhDia('${ds}')"${ds === LH.dia ? ' style="outline:2px solid var(--blue);"' : ''}><div class="cal-num">${d}</div>`
         + (v !== undefined ? `<div class="cal-pnl" style="color:${colorL(v)}">${usdL(v)}</div>` : '')
-        + (ab ? `<div class="cal-open" title="Trades abiertos ese día">${ab} abre</div>` : '') + '</div>';
+        + (nDia[ds] ? `<div style="font-size:10px;color:var(--muted)">${nDia[ds]} op · ${Math.round(100 * (gDia[ds] || 0) / nDia[ds])}% ✓</div>` : '')
+        + (grDia[ds] && Object.keys(grDia[ds]).length > 1 ? `<div style="font-size:9px;line-height:1.35;margin-top:2px">${Object.entries(grDia[ds]).sort((a, b) => a[0].localeCompare(b[0])).map(([g, s]) => `<span style="color:${colorL(s)}">${escL(g)} ${s >= 0 ? '+' : '−'}${Math.abs(Math.round(s))}</span>`).join(' ')}</div>` : '')
+        + (ab ? `<div class="cal-open" title="Operaciones abiertas ese día">${ab} abre</div>` : '') + '</div>';
     }
     let detalle = '';
     if (LH.dia) {
@@ -1684,7 +1690,7 @@ const HOJA_LIBRO = {
       </div>
       <div class="cal-grid">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d) => `<div class="cal-dow">${d}</div>`).join('')}</div>
       <div class="cal-grid">${celdas}</div>
-      <div style="font-size:11px;color:var(--muted);margin-top:10px;">Cada día suma los trades <b>cerrados</b> ese día. Toca un día para ver sus operaciones.</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:10px;">Cada día suma las operaciones <b>cerradas</b> ese día (cuántas y qué % ganó; con varios grupos, el resultado de cada uno). ${libroActual === 'fondeo' ? 'Futuros: día de sesión de MFFU, de 6 pm de la víspera a 5 pm (lo del domingo en la noche cuenta para el lunes); la prueba arrancó el 30 de noviembre. ' : ''}Toca un día para ver sus operaciones.</div>
     </div></div>` + detalle;
   },
 

@@ -48,7 +48,7 @@ function futuro(o, usdPunto) {
 
 function filaCerrada(c, fecha, o, comision) {
   return {
-    grupo: grupoDe(c), dia: fecha, descripcion: descripcion(o, o.contratos),
+    grupo: grupoDe(c), dia: fecha, diaApertura: fecha, descripcion: descripcion(o, o.contratos),
     abiertaAt: isoSesion(fecha, o.hora), cerradaAt: isoSesion(fecha, o.horaSalida),
     entrada: o.entrada, salida: o.salida, comisiones: r2(comision * (o.contratosCerrados || o.contratos || 0)),
     neto: o.usd, latente: null, estado: 'cerrado', motivo: motivoFinal(o),
@@ -59,7 +59,7 @@ function filaCerrada(c, fecha, o, comision) {
 function filaAbierta(c, fecha, o, viva) {
   const parcial = o.contratosCerrados ? o.usd : 0;
   return {
-    grupo: grupoDe(c), dia: null, descripcion: descripcion(o, viva ? viva.contratos : o.contratos),
+    grupo: grupoDe(c), dia: null, diaApertura: fecha, descripcion: descripcion(o, viva ? viva.contratos : o.contratos),
     abiertaAt: isoSesion(fecha, o.hora), cerradaAt: null,
     entrada: o.entrada, salida: null, comisiones: null, neto: null,
     latente: r2((viva ? viva.usd || 0 : 0) + parcial), estado: 'abierto',
