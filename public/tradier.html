@@ -1657,7 +1657,7 @@ const HOJA_LIBRO = {
   calendar(x) {
     const cer = cerradosL(x.filas), porDia = {}, abiertosDia = {};
     cer.forEach((f) => { if (f.neto != null) porDia[f.dia] = (porDia[f.dia] || 0) + f.neto; else if (!(f.dia in porDia)) porDia[f.dia] = 0; });
-    // 8-dic (Guillermo: "en calendario falta información"): cuántas cerró ese día, cuántas ganaron y el resultado de cada grupo
+    // 8-dic: cuántas cerró ese día, cuántas ganaron y el resultado de cada grupo; la casilla queda limpia y esto sale al tocar el día (Guillermo: "que el dato surja cuando doy click")
     const nDia = {}, gDia = {}, grDia = {};
     cer.forEach((f) => { if (f.neto == null) return; nDia[f.dia] = (nDia[f.dia] || 0) + 1; if (f.neto > 0) gDia[f.dia] = (gDia[f.dia] || 0) + 1;
       const k = String(f.grupo || '—').split(' · ')[0]; (grDia[f.dia] = grDia[f.dia] || {})[k] = (grDia[f.dia][k] || 0) + f.neto; });
@@ -1676,8 +1676,6 @@ const HOJA_LIBRO = {
       if (ds === x.hoy) cls += ' today';
       celdas += `<div class="${cls}" onclick="lhDia('${ds}')"${ds === LH.dia ? ' style="outline:2px solid var(--blue);"' : ''}><div class="cal-num">${d}</div>`
         + (v !== undefined ? `<div class="cal-pnl" style="color:${colorL(v)}">${usdL(v)}</div>` : '')
-        + (nDia[ds] ? `<div style="font-size:10px;color:var(--muted)">${nDia[ds]} op · ${Math.round(100 * (gDia[ds] || 0) / nDia[ds])}% ✓</div>` : '')
-        + (grDia[ds] && Object.keys(grDia[ds]).length > 1 ? `<div style="font-size:9px;line-height:1.35;margin-top:2px">${Object.entries(grDia[ds]).sort((a, b) => a[0].localeCompare(b[0])).map(([g, s]) => `<span style="color:${colorL(s)}">${escL(g)} ${s >= 0 ? '+' : '−'}${Math.abs(Math.round(s))}</span>`).join(' ')}</div>` : '')
         + (ab ? `<div class="cal-open" title="Operaciones abiertas ese día">${ab} abre</div>` : '') + '</div>';
     }
     let detalle = '';
@@ -1686,7 +1684,9 @@ const HOJA_LIBRO = {
       detalle = tarjetaL(`Operaciones del ${LH.dia}`, tablaL(['Abierta', 'Cerrada', 'Grupo', 'Operación', 'Patas', 'Entrada', 'Salida', 'Neto', 'Motivo'],
         delDia.map((f) => [horaL(f.abiertaAt), f.cerradaAt ? horaL(f.cerradaAt) : 'sigue abierta', escL(f.grupo), escL(f.descripcion), escL(extraL(f)), precioL(f.entrada), precioL(f.salida),
           f.dia === LH.dia && f.neto != null ? netoL(f.neto) : '—', escL(f.motivo || f.nota || '')])),
-        `resultado del día: ${porDia[LH.dia] !== undefined ? usdL(porDia[LH.dia]) : 'sin cierres'}`);
+        `resultado del día: ${porDia[LH.dia] !== undefined ? usdL(porDia[LH.dia]) : 'sin cierres'}`
+        + (nDia[LH.dia] ? ` · ${nDia[LH.dia]} cerradas, ${Math.round(100 * (gDia[LH.dia] || 0) / nDia[LH.dia])}% ganadas` : '')
+        + (grDia[LH.dia] && Object.keys(grDia[LH.dia]).length > 1 ? ' · ' + Object.entries(grDia[LH.dia]).sort((a, b) => a[0].localeCompare(b[0])).map(([g, s]) => `<span style="color:${colorL(s)}">${escL(g)} ${usdL(s)}</span>`).join(' ') : ''));
     }
     return `<div class="card" style="margin-bottom:16px;"><div style="padding:14px 16px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
@@ -1695,7 +1695,7 @@ const HOJA_LIBRO = {
       </div>
       <div class="cal-grid">${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d) => `<div class="cal-dow">${d}</div>`).join('')}</div>
       <div class="cal-grid">${celdas}</div>
-      <div style="font-size:11px;color:var(--muted);margin-top:10px;">Cada día suma las operaciones <b>cerradas</b> ese día (cuántas y qué % ganó; con varios grupos, el resultado de cada uno). ${libroActual === 'fondeo' || libroActual === 'fondeosim' ? 'Futuros: día de sesión de MFFU, de 6 pm de la víspera a 5 pm (lo del domingo en la noche cuenta para el lunes); la prueba arrancó el 30 de noviembre. ' : ''}Toca un día para ver sus operaciones.</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:10px;">Cada día suma las operaciones <b>cerradas</b> ese día. ${libroActual === 'fondeo' || libroActual === 'fondeosim' ? 'Futuros: día de sesión de MFFU, de 6 pm de la víspera a 5 pm (lo del domingo en la noche cuenta para el lunes); la prueba arrancó el 30 de noviembre. ' : ''}Toca un día para ver sus operaciones, cuántas cerró, qué % ganó y el resultado de cada grupo.</div>
     </div></div>` + detalle;
   },
 
