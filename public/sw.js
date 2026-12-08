@@ -1,5 +1,5 @@
 // Service Worker — Bitácora Tasty PWA
-const CACHE = 'bitacora-v186';
+const CACHE = 'bitacora-v187';
 const ASSETS = [
   '/',
   '/index.html',

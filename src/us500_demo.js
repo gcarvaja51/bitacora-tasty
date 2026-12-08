@@ -20,6 +20,7 @@
 // terminados se guardan en DATA_DIR/us500_demo.json y el de hoy se calcula en vivo.
 const fs = require('fs');
 const path = require('path');
+const { agruparPiernas, claveOperacion } = require('./agrupar_trades');
 const { senalAlejandro, esMaduraTT } = require('../public/senal_alejandro.js');
 
 const CONFIG = {
@@ -183,16 +184,32 @@ class Us500Demo {
   }
 }
 
-// Filas para las hojas de la Demo Tasty (src/informe_diario.js → armarLibros). Una fila por cierre (la mitad y el resto van aparte).
+// Filas para las hojas de la Demo Tasty (src/informe_diario.js → armarLibros). Una fila por OPERACIÓN (8-dic, Guillermo: "un mismo
+// trade en un solo resultado, aunque salgamos con la mitad y luego la otra mitad"): la mitad y el resto van juntos
+// (src/agrupar_trades.js); si el resto sigue abierto, la fila queda abierta con lo cobrado de la mitad en el motivo.
 function filasUs500(res) {
-  return (res?.lista || []).map((t) => ({
-    grupo: t.sub, descripcion: `${t.lado === 'C' ? 'Compra' : 'Venta'} ${t.sub}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra, TP +' + CONFIG.extraReentrada.metaPts + ')' : ''} · ${t.contratos} × $5/pt`,
-    abiertaAt: isoNY(t.fecha, t.hora), cerradaAt: t.estado === 'cerrada' ? isoNY(t.fecha, t.horaSalida) : null,
-    entrada: t.entrada, salida: t.estado === 'cerrada' ? t.salida : null, comisiones: t.estado === 'cerrada' ? r2(CONFIG.comision * t.contratos) : null,
-    neto: t.estado === 'cerrada' ? t.usd : null, latente: t.estado === 'abierta' ? t.usd : null,
-    estado: t.estado === 'cerrada' ? 'cerrado' : 'abierto', motivo: t.estado === 'cerrada' ? t.motivo : `stop ${t.stop} · ${t.extra ? 'take profit ' + t.meta : t.parcialHecho ? 'resto a ' + t.meta : 'mitad a ' + t.mitad}`,
-    nota: `señal SPX ${t.senal}`, extra: null,
-  }));
+  const L = res?.lista || [], grupos = new Map();
+  for (const t of L) { const k = t.fecha + '|' + t.sub; if (!grupos.has(k)) grupos.set(k, { fecha: t.fecha, sub: t.sub, cerr: [], ab: [] }); grupos.get(k)[t.estado === 'cerrada' ? 'cerr' : 'ab'].push(t); }
+  const ops = [];
+  for (const g of grupos.values()) {
+    const juntas = agruparPiernas(g.cerr, g.ab);
+    const conCierre = new Set(juntas.map((o) => claveOperacion(o)));
+    ops.push(...juntas.map((o) => ({ ...o, fecha: g.fecha, sub: g.sub, estado: o.abierta ? 'abierta' : 'cerrada', viva: o.abierta ? g.ab.find((a) => claveOperacion(a) === claveOperacion(o)) : null })));
+    ops.push(...g.ab.filter((a) => !conCierre.has(claveOperacion(a))).map((a) => ({ ...a, fecha: g.fecha, sub: g.sub, estado: 'abierta', viva: a, contratosCerrados: 0, usd: 0 })));
+  }
+  return ops.map((t) => {
+    const v = t.viva, cerrada = t.estado === 'cerrada';
+    const piernas = t.piernas && t.piernas.length > 1 ? ` (${t.piernas.map((q) => `${q.contratos} a ${q.salida}`).join(' + ')})` : '';
+    return {
+      grupo: t.sub, descripcion: `${t.lado === 'C' ? 'Compra' : 'Venta'} ${t.sub}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra, TP +' + CONFIG.extraReentrada.metaPts + ')' : ''} · ${t.contratos} × $5/pt`,
+      abiertaAt: isoNY(t.fecha, t.hora), cerradaAt: cerrada ? isoNY(t.fecha, t.horaSalida) : null,
+      entrada: t.entrada, salida: cerrada ? t.salida : null, comisiones: cerrada ? r2(CONFIG.comision * t.contratos) : null,
+      neto: cerrada ? t.usd : null, latente: cerrada ? null : r2((v ? v.usd : 0) + (t.contratosCerrados ? t.usd : 0)),
+      estado: cerrada ? 'cerrado' : 'abierto',
+      motivo: cerrada ? t.motivo + piernas : `${t.contratosCerrados ? `mitad cobrada ${t.usd >= 0 ? '+' : '-'}$${Math.abs(t.usd)} (${t.contratosCerrados}) · ` : ''}stop ${v.stop} · ${v.extra ? 'take profit ' + v.meta : v.parcialHecho ? 'resto a ' + v.meta : 'mitad a ' + v.mitad}`,
+      nota: `señal SPX ${t.senal}`, extra: null,
+    };
+  });
 }
 
 module.exports = { Us500Demo, simularDia, filasUs500, isoNY, CONFIG, SUBCUENTAS };

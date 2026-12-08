@@ -2157,7 +2157,7 @@ function pintarCuentaC(c) {
   $('panelC').style.visibility = '';
   const sg = (v) => `<b class="${v >= 0 ? 'v' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v))}</b>`;
   const sp = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} pts`;
-  const cerr = (h.trades || []).map((t) => `${t.lado === 'C' ? '▲' : '▼'}${t.tt} ${t.motivo === 'cierre manual' ? '<b style="color:#f5a623">✋ manual</b>' : t.motivo} ${sp(t.pts)}`).join(' · ');
+  const cerr = (h.operaciones || h.trades || []).map((t) => `${t.lado === 'C' ? '▲' : '▼'}${t.tt} ${t.contratos} MES ${t.motivo === 'cierre manual' ? '<b style="color:#f5a623">✋ manual</b>' : String(t.motivo).replace(/cierre manual/g, '✋ manual')} ${sp(t.pts)}${t.piernas && t.piernas.length > 1 ? ' prom.' : ''} ${sg(t.usd)}${t.abierta ? ` (${t.abiertos} abiertos)` : ''}`).join(' · ');   // 8-dic: una entrada = una operación (mitad y resto juntos)
   // 1-dic (Guillermo: "ponlas en dos filas, si son 3 en 3 filas... y al final de la línea una X para darle cierre")
   const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
   const usdAb = abiertas.reduce((x, a) => x + a.usd, 0);

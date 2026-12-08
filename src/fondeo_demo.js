@@ -11,6 +11,7 @@
 //   (add-on recomendado) · nuestro tope diario de ganancia +800 en evaluación · una posición a la vez (C: varias del mismo lado hasta 30 MES, 1-dic) · stop 20 / meta 11 pts.
 // Diseño: cada día se RECALCULA entero desde las velas de 1 min (idempotente: un reinicio del servidor no pierde nada). Los días
 // terminados se guardan en DATA_DIR/fondeo_demo.json; el día en curso se calcula en vivo para la página.
+const { agruparPiernas } = require('./agrupar_trades');
 const fs = require('fs');
 const path = require('path');
 const { senalAlejandro, esMaduraTT } = require('../public/senal_alejandro.js');
@@ -465,7 +466,11 @@ function resumen(cta, hoy) {
   const mejor = Math.max(0, ...deFase.map((d) => d.pnl));
   const operados = deFase.filter((d) => d.n > 0).length;
   // 1-dic (Guillermo: "no reporta lo ejecutado hoy"): trades y acierto incluyen los trades ya cerrados de hoy
-  const todas = [...cta.dias, ...(hoy ? [{ fecha: hoy.fecha, trades: hoy.trades }] : [])].flatMap((d) => d.trades.map((t) => ({ fecha: d.fecha, ...t })));
+  // 8-dic (Guillermo: "un mismo trade en un solo resultado, aunque salgamos con la mitad y luego la otra mitad"): se cuentan
+  // OPERACIONES (la mitad y el resto juntos, src/agrupar_trades.js), no piernas; una con el resto todavía abierto no cuenta aún
+  const opsHoy = hoy ? agruparPiernas(hoy.trades, hoy.abiertas || (hoy.abierta ? [hoy.abierta] : [])) : [];
+  const opsDias = cta.dias.map((d) => agruparPiernas(d.trades));
+  const todas = [...opsDias.flat(), ...opsHoy.filter((o) => !o.abierta)];
   const ganadas = todas.filter((t) => t.usd > 0).length;
   return {
     id: cta.id, nombre: cta.nombre, modo: cta.modo, inicio: cta.inicio, fase: cta.fase, estado: cta.estado, fechaEstado: cta.fechaEstado || null, motivoEstado: cta.motivoEstado || null, aprobada: cta.aprobada || null,
@@ -476,8 +481,8 @@ function resumen(cta, hoy) {
     diasOperados: operados, diasMin: C.diasMin,
     retiroDisponible: cta.fase === 'FONDEADA' ? r2(Math.max(0, cta.saldo - C.saldoInicial - C.colchon)) : null,
     trades: todas.length, ganadas, aciertoPct: todas.length ? Math.round((100 * ganadas) / todas.length) : null,
-    dias: cta.dias.map((d) => ({ fecha: d.fecha, pnl: d.pnl, n: d.n, tt: d.tt, r30: d.r30, fase: d.fase, quemada: d.quemada, pausa: d.pausa || null, trades: d.trades, saltadas: d.saltadas })),
-    hoy: hoy || null,
+    dias: cta.dias.map((d, i) => ({ fecha: d.fecha, pnl: d.pnl, n: opsDias[i].length, piernas: d.n, tt: d.tt, r30: d.r30, fase: d.fase, quemada: d.quemada, pausa: d.pausa || null, trades: d.trades, operaciones: opsDias[i], saltadas: d.saltadas })),
+    hoy: hoy ? { ...hoy, operaciones: opsHoy } : null,
   };
 }
 
