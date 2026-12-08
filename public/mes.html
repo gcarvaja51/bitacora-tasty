@@ -684,7 +684,9 @@ async function cargar(ajustar) {
 async function cargarMuros() { muros = await fetch('/api/spx/sigma-levels').then((x) => x.json()).catch(() => null); if (datos) nivelesYPosiciones(); }
 cargar(true); cargarFondeo(); cargarMuros();
 setInterval(() => { if (!fechaSel || (datos && datos.fecha === datos.sesionEnCurso.dia)) cargar(false); }, 20000);
-setInterval(cargarFondeo, 15000); setInterval(cargarMuros, 60000);
+// 8-dic: con una posición abierta de C se pregunta cada 4 s (antes 15): el take profit o el stop se ven apenas se asientan
+(function cicloFondeo() { const c = fondeo && (fondeo.cuentas || []).find((x) => x.id === 'C'); setTimeout(async () => { await cargarFondeo(); cicloFondeo(); }, c && c.hoy && (c.hoy.abiertas || []).length ? 4000 : 15000); })();
+setInterval(cargarMuros, 60000);
 </script>
 </body>
 </html>

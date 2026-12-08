@@ -2145,7 +2145,7 @@ async function cargarDecisiones() {
   pedirLienzo();
 }
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
-let lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC = [], ejecucionesAB = [];
+let hayAbiertasC = false, lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC = [], ejecucionesAB = [];
 function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;
   // 1-dic (Guillermo: "que haya una marca fucsia en la vela en que entro para saber cuál es"): entradas de C de la sesión
@@ -2153,7 +2153,7 @@ function pintarCuentaC(c) {
   if (arrastreC) return;   // no se redibuja mientras se arrastra una línea
   for (const [sr, l] of lineasC) { try { sr.removePriceLine(l); } catch {} }
   lineasC = []; arrastrablesC = []; nivelesC = [];
-  if (!h || !esHoyVivo()) { el.className = ''; $('panelC').style.visibility = 'hidden'; return; }
+  if (!h || !esHoyVivo()) { hayAbiertasC = false; el.className = ''; $('panelC').style.visibility = 'hidden'; return; }
   $('panelC').style.visibility = '';
   const sg = (v) => `<b class="${v >= 0 ? 'v' : 'r'}">${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v))}</b>`;
   const sp = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} pts`;
@@ -2161,6 +2161,7 @@ function pintarCuentaC(c) {
   // 1-dic (Guillermo: "ponlas en dos filas, si son 3 en 3 filas... y al final de la línea una X para darle cierre")
   const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
   const usdAb = abiertas.reduce((x, a) => x + a.usd, 0);
+  hayAbiertasC = abiertas.length > 0;
   // 8-dic (Guillermo: "que me muestres la cantidad de contratos abiertos en cada momento"): a.contratos ya baja cuando se cierra la mitad
   const ctrC = abiertas.filter((a) => a.lado === 'C').reduce((x, a) => x + a.contratos, 0), ctrV = abiertas.filter((a) => a.lado !== 'C').reduce((x, a) => x + a.contratos, 0);
   const ctrTxt = [ctrC ? `<b style="color:#26a69a">▲ ${ctrC} MES</b>` : '', ctrV ? `<b style="color:#ef5350">▼ ${ctrV} MES</b>` : ''].filter(Boolean).join(' ');
@@ -2255,7 +2256,9 @@ $('panelC').addEventListener('click', async (ev) => {
   if (!r.ok) { b.disabled = false; b.title = 'No se pudo: ' + r.error; }
   cargarDecisiones();   // 3-dic: el servidor responde con la cuenta ya recalculada: se refresca en el acto
 });
-setInterval(cargarDecisiones, 15000); setTimeout(cargarDecisiones, 4000);
+// 8-dic (Guillermo: "el cierre se demora demasiado en mostrarse"): con una posición abierta de C se pregunta cada 4 s (antes 15)
+(function cicloDecisiones() { setTimeout(async () => { try { await cargarDecisiones(); } catch {} cicloDecisiones(); }, hayAbiertasC ? 4000 : 15000); })();
+setTimeout(cargarDecisiones, 4000);
 function marcaDecision(ctx, tt, s, x, yTop, w, h) {
   const d = decisionesHoy.get(claveDec(tt, s.lado, s.fin)); if (!d) return;
   const ok = d.decision === 'aprobar';

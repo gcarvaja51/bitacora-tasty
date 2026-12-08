@@ -555,9 +555,27 @@ class FondeoDemo {
   // 3-dic (Guillermo: "después que le doy click para el cierre... se demora mucho... que sea automático e inmediato"): si llega una
   // decisión mientras otro recálculo está corriendo, antes se perdía y esperaba al ciclo siguiente (60 s). Ahora se encadena otro
   // recálculo al terminar, y quien lo pide puede esperarlo (la API responde con la cuenta ya recalculada).
+  // 8-dic (Guillermo: "cuando el precio cruza el tp el cierre se demora demasiado en mostrarse"): el recálculo corría cada 60 s,
+  // así que un take profit tocado podía tardar hasta un minuto en asentarse. Cada 2 s se mira la última vela del MES contra los
+  // niveles de las posiciones abiertas (stop, take profit, mitad) y, si alguno se cruzó, se recalcula en el acto (máx. 1 cada 3 s).
+  // Con posiciones abiertas también se recalcula cada 15 s, para que el flotante esté al día. No cambia ninguna regla: la
+  // simulación es la misma, solo corre antes.
+  vigilarNiveles() {
+    try {
+      const vivas = Object.values(this.vivo || {}).flatMap((r) => (r && r.abiertas) || []);
+      if (!vivas.length || !this.mes || this._ocupado) return;
+      const u = this.mes.ultima(); if (!u) return;
+      const cruza = vivas.some((p) => {
+        const d = p.lado === 'C' ? 1 : -1, toca = (n) => n != null && (d > 0 ? u.h >= n : u.l <= n);
+        return (d > 0 ? u.l <= p.stop : u.h >= p.stop) || toca(p.meta) || (!p.parcialHecho && toca(p.mitad));
+      });
+      const ahora = Date.now();
+      if ((cruza && ahora - (this._ultTick || 0) > 3000) || ahora - (this._ultTick || 0) > 15000) this.tick();
+    } catch (e) { this.log('[fondeo-demo] vigilarNiveles: ' + e.message); }
+  }
   tick() { if (this._ocupado) { this._otra = true; return this._promesa; } this._promesa = this._tick(); return this._promesa; }
   async _tick() {
-    this._ocupado = true; this._otra = false;
+    this._ocupado = true; this._otra = false; this._ultTick = Date.now();
     try {
       const { dia: hoy, ms: ahoraS } = this.sesionAhora();
       let cambio = false;

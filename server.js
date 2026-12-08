@@ -284,7 +284,7 @@ const mes = new Mes({ tt, dataDir: DATA_DIR, log: (m) => console.log(m) });
 if (!MODO_PRUEBAS && process.env.MES_APAGADO !== '1') mes.start();
 const { FondeoDemo, pasaFiltroNoche } = require('./src/fondeo_demo');
 const fondeoDemo = new FondeoDemo({ hiro, calendario, dataDir: DATA_DIR, log: (m) => console.log(m), mes });
-if (!MODO_PRUEBAS && process.env.FONDEO_DEMO_APAGADO !== '1') { setTimeout(() => fondeoDemo.tick(), 20000); setInterval(() => fondeoDemo.tick(), 60000); }
+if (!MODO_PRUEBAS && process.env.FONDEO_DEMO_APAGADO !== '1') { setTimeout(() => fondeoDemo.tick(), 20000); setInterval(() => fondeoDemo.tick(), 60000); setInterval(() => fondeoDemo.vigilarNiveles(), 2000); }   // 8-dic: TP/stop en segundos, no al minuto
 // 3-dic-2026: 5.º libro de la Demo Tasty, US500 futuros (señal 15m/2m de Discord data sobre el precio del SPX, $5/pt). Usa las
 // mismas velas del SPX que la prueba de fondeo. Apagar con US500_APAGADO=1.
 const { Us500Demo, filasUs500 } = require('./src/us500_demo');

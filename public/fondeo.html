@@ -296,7 +296,9 @@ function cerrarEditor() { editando = null; $('editorNota').classList.remove('ver
 $('enGuardar').onclick = () => guardarNota($('enTxt').value);
 $('enBorrar').onclick = () => guardarNota('');
 $('enCancelar').onclick = cerrarEditor;
-cargar(); setInterval(() => { if (modo === 'vivo') cargar(); }, 30000);
+// 8-dic: con alguna posición abierta se refresca cada 5 s (antes 30), para ver el take profit o el stop apenas se asientan
+(function ciclo() { const ab = datos && (datos.cuentas || []).some((c) => c.hoy && (c.hoy.abiertas || []).length); setTimeout(async () => { if (modo === 'vivo') await cargar(); ciclo(); }, ab ? 5000 : 30000); })();
+cargar();
 // globo del comentario al pasar el mouse (fijo a la ventana: la tabla tiene scroll propio y recortaría un globo de CSS)
 { const tip = document.createElement('div'); tip.id = 'tipNota'; document.body.appendChild(tip);
   document.addEventListener('mouseover', (ev) => { const b = ev.target.closest && ev.target.closest('.bNota[data-tip]'); if (!b) { tip.style.display = 'none'; return; }
