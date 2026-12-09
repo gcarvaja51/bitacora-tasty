@@ -1368,15 +1368,25 @@ function ajustarInd() {
 function alinearInd() {
   if (!indOn) return;
   try {
-    if (tiemposSucios) { tiemposSucios = false; const t = new Set(); for (const sr of seriesM) for (const d of sr.data()) t.add(d.time); sTiempoI.setData([...t].sort((a, b) => a - b).map((time) => ({ time }))); }
+    let nuevas = false;
+    if (tiemposSucios) { tiemposSucios = false; nuevas = true; const t = new Set(); for (const sr of seriesM) for (const d of sr.data()) t.add(d.time); sincI = true; try { sTiempoI.setData([...t].sort((a, b) => a - b).map((time) => ({ time }))); } finally { sincI = false; } }
     const izq = !!gM.options().leftPriceScale.visible, wI = izq ? gM.priceScale('left').width() : 0, wD = gM.priceScale('right').width(), k = izq + '|' + wI + '|' + wD;
     // el eje izquierdo del HIRO (si está) no se repite en el panel: un eje vacío sale más ancho; se deja el mismo margen a la izquierda
-    if (k !== ejesI) { ejesI = k; $('gInd').style.left = wI + 'px'; gI.applyOptions({ width: $('gInd').clientWidth, rightPriceScale: { minimumWidth: wD } }); }
-    const r = gM.timeScale().getVisibleLogicalRange(); if (r) { sincI = true; gI.timeScale().setVisibleLogicalRange(r); sincI = false; }
+    const ejesCambio = k !== ejesI;
+    if (ejesCambio) { ejesI = k; $('gInd').style.left = wI + 'px'; gI.applyOptions({ width: $('gInd').clientWidth, rightPriceScale: { minimumWidth: wD } }); }
+    // el rango se copia solo cuando cambiaron las horas (lo demás lo hacen las suscripciones), y nunca mientras se mueve el panel:
+    // copiarlo en cada dibujo deshacía el arrastre o el zoom hecho en el panel (el principal todavía no había aplicado el rango nuevo)
+    const r = gM.timeScale().getVisibleLogicalRange(); if (r && (nuevas || ejesCambio) && Date.now() - manoI > 500) { sincI = true; gI.timeScale().setVisibleLogicalRange(r); sincI = false; }
   } catch { sincI = false; }
 }
 gM.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (sincI || !r || !indOn) return; sincI = true; try { gI.timeScale().setVisibleLogicalRange(r); } catch {} sincI = false; });
-gI.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (sincI || !r || !indOn || tiemposSucios) return; sincI = true; try { gM.timeScale().setVisibleLogicalRange(r); } catch {} sincI = false; });
+// 9-dic (v206, Guillermo: "está raro el eje del tiempo... cuando paso a 2 min me lleva demasiado atrás"): el panel solo mueve al
+// gráfico de precio cuando la persona lo arrastra o hace zoom en él. Antes, cada vez que el panel recibía sus horas nuevas (cambio de
+// temporalidad, Hoy, refresco) su rango "se movía" solo y esa posición vieja se copiaba al principal, que se iba días atrás.
+let manoI = 0; const tocaI = () => { manoI = Date.now(); };
+for (const ev of ['pointerdown', 'wheel', 'touchstart', 'touchmove']) $('gInd').addEventListener(ev, tocaI, { passive: true });
+$('gInd').addEventListener('pointermove', (e) => { if (e.buttons) tocaI(); }, { passive: true });
+gI.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (sincI || !r || !indOn || tiemposSucios || Date.now() - manoI > 500) return; sincI = true; try { gM.timeScale().setVisibleLogicalRange(r); } catch {} sincI = false; });
 (() => {
   const d = $('divInd'); let y0 = null, a0 = 0;
   d.addEventListener('pointerdown', (e) => { y0 = e.clientY; a0 = altoInd; d.setPointerCapture(e.pointerId); e.preventDefault(); });
