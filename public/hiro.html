@@ -313,6 +313,7 @@ const CAPAS = [
   // 1-dic: VWAP y perfil de volumen del MES (solo en modo MES 24h: el SPX no trae volumen)
   { id: 'vol', nom: 'Volumen (MES)', color: '#f472b6', opciones: [['barras', 'Barras de volumen abajo (como TradingView)'], ['vwap', 'VWAP de la sesión (desde las 6 pm)'], ['poc', 'POC y zona de valor (VAH / VAL)'], ['pocAyer', 'POC de la sesión anterior']] },
   // 2-dic (Guillermo: "en Discord data no veo las marcas del inicio de la sesión de NY, Asia y Londres"): como en /mes.html
+  { id: 'macd', nom: 'MACD (CM Ult, como TradingView)', color: '#2962ff', opciones: [['lineas', 'Línea MACD (verde / roja) y señal (azul)'], ['puntos', 'Puntos en cada cruce (verde arriba · rojo abajo)'], ['hist', 'Histograma (apagado, como en tu TradingView)']] },
   { id: 'flow', nom: 'Option flow', color: '#22c55e', opciones: [['tabla', 'Lista de órdenes (Quant Data)'], ['marcas', 'Marcas en el gráfico (▲ bullish · ▼ bearish)'], ['grandes', 'Solo órdenes ≥ $250K']] },
 ];
 const DEFECTO = {
@@ -335,6 +336,7 @@ const DEFECTO = {
   conf: { on: false, fases: true, ttd: true, rec: false },
   flow: { on: false, tabla: true, marcas: true, grandes: false },
   vol: { on: true, barras: true, vwap: true, poc: true, pocAyer: true },
+  macd: { on: true, lineas: true, puntos: true, hist: false },
   ver: 11,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
 };
 const copia = (o) => JSON.parse(JSON.stringify(o));
@@ -390,6 +392,16 @@ const sLinea = gM.addLineSeries({ color: '#e8e8e8', lineWidth: 1, priceLineVisib
 const sVolH = gM.addHistogramSeries({ priceScaleId: 'volMes', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false });
 gM.priceScale('volMes').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
 const sVwapH = gM.addLineSeries({ color: '#f472b6', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });   // 1-dic: VWAP del MES
+// 9-dic (Guillermo: "en TradingView tengo un indicador de MACD que genera unos puntos rojos y azules... en un panel sobre el volumen"):
+// réplica del _CM_MacD_Ult_MTF_V2.1 de ChrisMoody como lo tiene en el MES: 12/26/9 con EMA, línea MACD verde sobre la señal y roja
+// debajo, señal azul, un punto en cada cruce (verde hacia arriba, rojo hacia abajo) y el histograma apagado. Escala propia en la
+// franja de abajo, encima de las barras de volumen; las velas se suben para no taparse. Solo pantalla: no decide nada.
+const sMacdH = gM.addHistogramSeries({ priceScaleId: 'macd', priceLineVisible: false, lastValueVisible: false });
+const sMacd = gM.addLineSeries({ priceScaleId: 'macd', color: '#22c55e', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+const sMacdS = gM.addLineSeries({ priceScaleId: 'macd', color: '#2962ff', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+const sMacdX = gM.addLineSeries({ priceScaleId: 'macd', color: '#22c55e', lineWidth: 1, lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 4, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+sMacd.createPriceLine({ price: 0, color: 'rgba(255,255,255,.22)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+let macdCruces = new Map();   // time → {m, s, arriba} de cada cruce, para la ayuda al pasar el mouse
 // Niveles que cambian en el día (GexBot, Bola 8): líneas escalonadas en el tiempo, sobre el eje del SPX
 const esc = (color, estilo, ancho = 1) => gM.addLineSeries({ color, lineWidth: ancho, lineStyle: estilo, lineType: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: autoscale });   // 25-nov: las etiquetas las dibuja etiquetasNivel() (una fila por strike)
 const RAYA = 3, PUNTEADA = 1;
@@ -1255,9 +1267,10 @@ function pintarMedias() {
       s.setData(out); s.applyOptions({ visible: true, color: x.color, lineWidth: x.w, title: '' });
       mediasHoy[i] = out;
     });
+    pintarMacd(vm.map((c) => ({ time: c.time, c: c.c, ver: true })));
     return;
   }
-  if (!fecha || !velasDia.length) { sMA.forEach((s) => { s.setData([]); s.applyOptions({ visible: false }); }); return; }   // sin velas del SPX (de noche): nada de lo del MES queda colgado
+  if (!fecha || !velasDia.length) { sMA.forEach((s) => { s.setData([]); s.applyOptions({ visible: false }); }); pintarMacd([]); return; }   // sin velas del SPX (de noche): nada de lo del MES queda colgado
   // cierres por vela de tf minutos, cada día alineado a su apertura (9:30), igual que TradingView
   // 29-nov: en 15m/30m/1h las EMA largas se calientan con ~8 meses de velas de 15 min de la SESIÓN (solo días anteriores a los
   // previos, sin noche), como TradingView. En 1m–10m alcanza con los días previos de 1 min.
@@ -1284,6 +1297,49 @@ function pintarMedias() {
     s.setData(out); s.applyOptions({ visible: true, color: x.color, lineWidth: x.w, title: '' });
     mediasHoy[i] = out;
   });
+  pintarMacd(cierres.map((c) => { const time = ts(c.dia, c.hora); return { time, c: c.c, ver: c.dia === fecha || colaT.has(time) }; }));
+}
+
+// 9-dic: MACD como el _CM_MacD_Ult_MTF_V2.1 de TradingView (ta.ema de Pine: arranca en el primer valor). `cierres` trae también los
+// días previos para calentar las EMAs; solo se dibujan los que tienen ver. Coloca la escala del MACD encima del volumen (en MES) o en
+// la franja de abajo (SPX, sin volumen) y sube las velas para que no se encimen.
+function pintarMacd(cierres) {
+  const e = est.macd || {}, on = !!e.on && cierres.length > 0;
+  macdCruces = new Map();
+  const conVol = esMes() && est.vol.on && est.vol.barras && !esLargo();
+  gM.priceScale('macd').applyOptions({ visible: false, scaleMargins: conVol ? { top: 0.63, bottom: 0.19 } : { top: 0.79, bottom: 0.02 } });
+  gM.priceScale('right').applyOptions({ scaleMargins: on ? { top: 0.08, bottom: conVol ? 0.4 : 0.24 } : { top: 0.2, bottom: 0.1 } });
+  if (!on) { for (const s of [sMacdH, sMacd, sMacdS, sMacdX]) { s.setData([]); s.applyOptions({ visible: false }); } return; }
+  const a12 = 2 / 13, a26 = 2 / 27, a9 = 2 / 10, r = (v) => Math.round(v * 100) / 100;
+  let e12 = null, e26 = null, sig = null, prevM = null, prevS = null, prevH = null;
+  const lM = [], lS = [], lH = [], lX = [];
+  for (const c of cierres) {
+    e12 = e12 == null ? c.c : a12 * c.c + (1 - a12) * e12;
+    e26 = e26 == null ? c.c : a26 * c.c + (1 - a26) * e26;
+    const m = e12 - e26; sig = sig == null ? m : a9 * m + (1 - a9) * sig;
+    const h = m - sig, arriba = m >= sig;
+    if (c.ver) {
+      lM.push({ time: c.time, value: r(m), color: arriba ? '#22c55e' : '#ef4444' });
+      lS.push({ time: c.time, value: r(sig) });
+      // colores del histograma de ChrisMoody: aqua sube sobre 0, azul baja sobre 0, rojo baja bajo 0, granate sube bajo 0
+      lH.push({ time: c.time, value: r(h), color: h > 0 ? (prevH == null || h > prevH ? '#00bcd4' : '#2962ff') : (prevH == null || h < prevH ? '#ef4444' : '#880e4f') });
+      // cruce (ta.cross de Pine): cambió el lado de la MACD respecto de la señal; el punto va en el valor de la señal
+      if (prevM != null && (prevM - prevS) * (m - sig) < 0) { const sube = m > sig; lX.push({ time: c.time, value: r(sig), color: sube ? '#22c55e' : '#ef4444' }); macdCruces.set(c.time, { m: r(m), s: r(sig), sube }); }
+    }
+    prevM = m; prevS = sig; prevH = h;
+  }
+  const ver = (s, v, d) => { s.setData(v ? d : []); s.applyOptions({ visible: v }); };
+  ver(sMacd, e.lineas !== false, lM); ver(sMacdS, e.lineas !== false, lS); ver(sMacdH, !!e.hist, lH); ver(sMacdX, e.puntos !== false, lX);
+}
+function ayudaMacd(p) {
+  if (!est.macd || !est.macd.on || est.macd.puntos === false || p.time === undefined) return [];
+  const x = macdCruces.get(p.time); if (!x) return [];
+  const y = sMacdX.priceToCoordinate(x.s); if (y == null || Math.abs(y - p.point.y) > 14) return [];
+  const hora = new Date(p.time * 1000).toISOString().slice(11, 16);
+  return [caja(x.sube ? 'MACD cruza hacia arriba' : 'MACD cruza hacia abajo', x.sube ? '#22c55e' : '#ef4444',
+    `Vela de las <span class="v">${hora}</span> · MACD <b>${x.m.toFixed(2)}</b> · señal <b>${x.s.toFixed(2)}</b><br>` +
+    (x.sube ? 'La línea MACD pasó <b>encima</b> de la señal azul: el impulso gira a favor de los compradores.' : 'La línea MACD pasó <b>debajo</b> de la señal azul: el impulso gira a favor de los vendedores.'),
+    'Réplica del CM_MacD_Ult_MTF de TradingView (12 / 26 / 9, EMA). Es apoyo visual: no cambia ninguna señal ni cuenta.')];
 }
 
 // ── Option flow (Quant Data, escenario "option flow" de Discord) ────────────────────────────────────────────────
@@ -2136,7 +2192,7 @@ gM.subscribeCrosshairMove((p) => {
   const z = zonas.filter((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h).sort((a, b) => a.w * a.h - b.w * b.h)[0];
   if (z) return mostrarAyuda(z.html, p, 'gMain');
   if (p.time === undefined) return mostrarAyuda(null);
-  const ls = [...ayudaHiroSobre(p), ...lineasEnCursor(p)];
+  const ls = [...ayudaMacd(p), ...ayudaHiroSobre(p), ...lineasEnCursor(p)];
   mostrarAyuda(ls.length ? ls.slice(0, 2).join(SEP_AY) : null, p, 'gMain');
 });
 // ── 30-nov: VALIDACIÓN de Guillermo (cuenta C de la prueba de fondeo demo) ─────────────────────────────────────────────
