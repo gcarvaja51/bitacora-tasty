@@ -90,7 +90,8 @@
       <button class="libro-btn" data-libro="senales" onclick="setLibro('senales')">📣 Señales Sigma</button>
       <button class="libro-btn" data-libro="robot" onclick="setLibro('robot')">🤖 Robot SPX</button>
       <button class="libro-btn" data-libro="ironballs" onclick="setLibro('ironballs')">💣 Iron Balls</button>
-      <button class="libro-btn" data-libro="us500" onclick="setLibro('us500')" title="Señal 15m/2m de Discord data sobre el precio del SPX, como un futuro de $5 por punto">📈 US500 futuros</button>
+      <!-- 9-dic-2026: US500 futuros sale de la Demo Tasty (apagado; código y datos guardados, US500_ENCENDIDO=1 en el servidor) -->
+      <button style="display:none" class="libro-btn" data-libro="us500" onclick="setLibro('us500')" title="Señal 15m/2m de Discord data sobre el precio del SPX, como un futuro de $5 por punto">📈 US500 futuros</button>
       <button class="libro-btn" data-libro="fondeosim" onclick="setLibro('fondeosim')" title="Noviembre (2 al 27) simulado con las reglas de hoy: cuentas A y B. No es la prueba real">🧪 Futuros simulados</button>
       <button class="libro-btn" data-libro="fondeo" onclick="setLibro('fondeo')" title="Prueba de fondeo: cuentas A, B, C y D en MES. En cada hoja eliges arriba una, varias o todas">🏁 Futuros fondeo</button>
     </div>
@@ -1679,6 +1680,13 @@ const HOJA_LIBRO = {
     cer.forEach((f) => { if (f.neto == null) return; nDia[f.dia] = (nDia[f.dia] || 0) + 1; if (f.neto > 0) gDia[f.dia] = (gDia[f.dia] || 0) + 1;
       const k = String(f.grupo || '—').split(' · ')[0]; (grDia[f.dia] = grDia[f.dia] || {})[k] = (grDia[f.dia][k] || 0) + f.neto; });
     x.filas.forEach((f) => { if (f.estado !== 'no_abierto' && f.diaApertura) abiertosDia[f.diaApertura] = (abiertosDia[f.diaApertura] || 0) + 1; });
+    // 9-dic (Guillermo: "en futuros simulados ¿por qué no tenemos datos de calendario?"): el calendario abría en el mes en curso y
+    // ese libro solo tiene noviembre. Al entrar a un libro, si el mes a la vista no tiene operaciones, salta al de la última que haya.
+    if (LH.mesAuto !== libroActual) {
+      LH.mesAuto = libroActual;
+      const pre0 = `${LH.y}-${String(LH.m + 1).padStart(2, '0')}`, ult = Object.keys(porDia).sort().pop();
+      if (ult && !Object.keys(porDia).some((d) => d.startsWith(pre0))) { LH.y = +ult.slice(0, 4); LH.m = +ult.slice(5, 7) - 1; }
+    }
     const y = LH.y, mo = LH.m, pre = `${y}-${String(mo + 1).padStart(2, '0')}`;
     const nombre = new Date(y, mo, 1).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
     let tot = 0, pos = 0, neg = 0;

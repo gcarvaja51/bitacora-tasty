@@ -289,7 +289,10 @@ if (!MODO_PRUEBAS && process.env.FONDEO_DEMO_APAGADO !== '1') { setTimeout(() =>
 // mismas velas del SPX que la prueba de fondeo. Apagar con US500_APAGADO=1.
 const { Us500Demo, filasUs500 } = require('./src/us500_demo');
 const us500Demo = new Us500Demo({ calendario, dataDir: DATA_DIR, log: (m) => console.log(m), velasDe: (f) => fondeoDemo.velasDe(f), previas: (f) => hiro.velasPrevias(f) });
-if (!MODO_PRUEBAS && process.env.US500_APAGADO !== '1') { setTimeout(() => us500Demo.tick(), 25000); setInterval(() => us500Demo.tick(), 60000); }
+// 9-dic-2026 (Guillermo: "borra US500 futuros... deja el código y los datos guardados, podría servirnos más adelante"): apagado y fuera
+// de la Demo Tasty. Código y DATA_DIR/us500_demo.json quedan; se vuelve a encender con US500_ENCENDIDO=1.
+const US500_ACTIVO = process.env.US500_ENCENDIDO === '1';
+if (!MODO_PRUEBAS && US500_ACTIVO) { setTimeout(() => us500Demo.tick(), 25000); setInterval(() => us500Demo.tick(), 60000); }
 
 // ── Gamma propia minuto a minuto (2026-11-28) — ver src/gamma_propia.js. Cadena 0DTE del SPX cada 60 s en horario de
 // mercado → GEX por strike, flip, mayores, dominantes, max change y convexidad para la hoja "Discord data" (estilo
@@ -9125,7 +9128,7 @@ app.get('/api/libros', async (req, res) => {
       winRate: (p.trades + a.trades) ? Math.round(100 * (p.ganados + a.ganados) / (p.trades + a.trades)) : null,
       abiertas: p.abiertas.length + a.abiertas.length }));
   } catch (e) { out.libros.push({ libro: 'Iron Balls', error: e.message }); }
-  try { const u = us500Demo.resumen(); out.libros.push(fila('US500 futuros', u, { cerradas: u.operaciones, ganadas: u.ganadas, winRate: u.winRate, realizado: u.realizado, abiertas: u.abiertas.length, pnlHoy: u.pnlHoy })); }
+  if (US500_ACTIVO) try { const u = us500Demo.resumen(); out.libros.push(fila('US500 futuros', u, { cerradas: u.operaciones, ganadas: u.ganadas, winRate: u.winRate, realizado: u.realizado, abiertas: u.abiertas.length, pnlHoy: u.pnlHoy })); }
   catch (e) { out.libros.push({ libro: 'US500 futuros', error: e.message }); }
   // 8-dic-2026: futuros de la prueba de fondeo (A, B, C y D juntas; capital 4 × $50.000)
   try {
@@ -9155,7 +9158,7 @@ app.get('/api/libros/filas', async (req, res) => {
     catch (e) { errores['Robot SPX'] = e.message; }
     try { d.ironPipe = ironBallsDemo.resumen(); d.ironAle = ironBallsAleDemo.resumen(); d.ironLibro = libroIronBalls(); }
     catch (e) { errores['Iron Balls'] = e.message; }
-    try { d.us500 = us500Demo.resumen(); d.filasUs500 = filasUs500; } catch (e) { errores['US500 futuros'] = e.message; }
+    if (US500_ACTIVO) try { d.us500 = us500Demo.resumen(); d.filasUs500 = filasUs500; } catch (e) { errores['US500 futuros'] = e.message; }
     try { d.fondeo = fondeoDemo.info(); d.filasFondeo = require('./src/filas_fondeo').filasFondeo; } catch (e) { errores['Futuros fondeo'] = e.message; }
     // 8-dic-2026: noviembre simulado con las reglas de hoy (A y B; C no tiene decisiones pasadas y D no tiene MES de noviembre), libro
     // aparte para no mezclarlo con la prueba real. La simulación se calcula en segundo plano: la primera vez dice "calculando".
