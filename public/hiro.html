@@ -399,7 +399,7 @@ const sVwapH = gM.addLineSeries({ color: '#f472b6', lineWidth: 2, priceLineVisib
 const sMacdH = gM.addHistogramSeries({ priceScaleId: 'macd', priceLineVisible: false, lastValueVisible: false });
 const sMacd = gM.addLineSeries({ priceScaleId: 'macd', color: '#22c55e', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
 const sMacdS = gM.addLineSeries({ priceScaleId: 'macd', color: '#2962ff', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-const sMacdX = gM.addLineSeries({ priceScaleId: 'macd', color: '#22c55e', lineWidth: 1, lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 4, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+const sMacdX = gM.addLineSeries({ priceScaleId: 'macd', color: '#22c55e', lineWidth: 1, lineVisible: false, pointMarkersVisible: false, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });   // invisible: los puntos los dibuja lienzoMacd (en 4.1.3 los point markers de una serie rala no salían); sirve para ubicarlos en la escala
 sMacd.createPriceLine({ price: 0, color: 'rgba(255,255,255,.22)', lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
 let macdCruces = new Map();   // time → {m, s, arriba} de cada cruce, para la ayuda al pasar el mouse
 // Niveles que cambian en el día (GexBot, Bola 8): líneas escalonadas en el tiempo, sobre el eje del SPX
@@ -1331,6 +1331,16 @@ function pintarMacd(cierres) {
   const ver = (s, v, d) => { s.setData(v ? d : []); s.applyOptions({ visible: v }); };
   ver(sMacd, e.lineas !== false, lM); ver(sMacdS, e.lineas !== false, lS); ver(sMacdH, !!e.hist, lH); ver(sMacdX, e.puntos !== false, lX);
 }
+function lienzoMacd(ctx, W, H) {
+  if (!est.macd || !est.macd.on || est.macd.puntos === false || !macdCruces.size) return;
+  const ancho = W - gM.priceScale('right').width();
+  for (const [time, x] of macdCruces) {
+    const px = gM.timeScale().timeToCoordinate(time), py = sMacdX.priceToCoordinate(x.s);
+    if (px == null || py == null || px < 0 || px > ancho || py < 0 || py > H) continue;
+    ctx.fillStyle = x.sube ? '#22c55e' : '#ef4444'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+}
 function ayudaMacd(p) {
   if (!est.macd || !est.macd.on || est.macd.puntos === false || p.time === undefined) return [];
   const x = macdCruces.get(p.time); if (!x) return [];
@@ -1568,6 +1578,7 @@ function lienzoNiveles() {
   lienzoSenal(ctx, W, H);
   lienzoSesiones(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
+  lienzoMacd(ctx, W, H);
   marcasLienzo = { W, H, izq };   // las marcas de entradas se dibujan después, en marcasArriba()
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
