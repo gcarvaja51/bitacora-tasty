@@ -1610,33 +1610,45 @@ function puntoCambio(ctx, x, y, r, ventana) {
 // (roja, sobre la vela). Re-entradas = "+1", "+2" más chicas. Débil (≤ 80/100) = tenue. Una etiqueta por vela vista.
 const esMadura = (s, tt = 15) => esMaduraTT(s, tt);   // 1-dic: la regla no la cuenta; se muestra en gris. 2-dic: 15m desde la 4.ª, 5m desde la 6.ª
 function senalVisible(s) { const e = est.senal; return (e.maduras || !esMadura(s)) && (s.fuerte ? e.fuertes : e.debiles) && (!s.reentrada || e.reentradas); }   // máx. 3 operaciones por tendencia
-// 29-nov (Guillermo: "marca la vela de 2 minutos con un color fucsia para saber en cuál entramos... en cualquier temporalidad"):
-// la vela de 2 min del gatillo se dibuja en FUCSIA en su sitio exacto. En 2 min tapa la vela; en 1 min abarca las dos velas
-// de 1 min; en 3/5/15… va angosta DENTRO de la vela grande, en la posición de esos 2 minutos. Más una raya con el precio de entrada (cierre).
+// 29-nov: la vela de la entrada en FUCSIA. 8-dic (Guillermo: "no quiero velitas angostas... que la vela de 15 min se pinte en dos
+// partes, cuerpo rojo y cuerpo fucsia, marcando el sitio donde hice la entrada... igual para spx y para mes"): ya no hay velita
+// angosta de 2 min; en cualquier temporalidad la vela vista se parte en el precio de entrada (ver pintarVelaEntrada).
 const FUCSIA = '#ff00ff';
-function velaEntrada(ctx, s, ancho, H) {
-  const k = s.fin - 2, mins = [hmDe(k), hmDe(k + 1)];
-  let o = null, h = -Infinity, l = Infinity, c = null;
-  for (const v of velasDia) { const hv = String(v.hora).slice(0, 5); if (!mins.includes(hv)) continue; if (o == null) o = v.o; h = Math.max(h, v.h); l = Math.min(l, v.l); c = v.c; }
-  if (o == null) return;
-  const b0 = balde(hmDe(k)), xb = gM.timeScale().timeToCoordinate(ts(fecha, b0)); if (xb == null) return;
-  let bs = 6; try { bs = gM.timeScale().options().barSpacing || 6; } catch { bs = 6; }
-  const mb = +b0.slice(0, 2) * 60 + +b0.slice(3, 5);   // la vela vista va de mb a mb+tf y su centro es xb
-  const xc = xb + ((k + 1) - (mb + tf / 2)) / tf * bs, w = Math.max(3, Math.min(bs * 2 / tf, bs) * 0.8);
-  if (xc < 0 || xc > ancho) return;
-  const Y = (p) => sBase.priceToCoordinate(p), yh = Y(h), yl = Y(l), yo = Y(o), yc = Y(c);
+// La vela (en la escala del gráfico) se pinta en fucsia desde su extremo (mínimo si es compra, máximo si es venta) hasta el precio
+// de la PRIMERA entrada; el resto queda en su color. Las entradas siguientes en la misma vela no pintan más (si no, la vela queda
+// toda fucsia, como el 8-dic con la V15 de 7240,50 y la manual de 7234,25 en la misma vela de 15 min): van como raya fucsia
+// horizontal con su etiqueta. ents: [{p, compra, txt, ayuda, tipo: 'C' | 'S'}] en orden de hora.
+function pintarVelaEntrada(ctx, x, bs, vela, ents, ancho) {
+  const Y = (p) => sBase.priceToCoordinate(p), yh = Y(vela.h), yl = Y(vela.l), yo = Y(vela.o), yc = Y(vela.c);
   if ([yh, yl, yo, yc].some((y) => y == null)) return;
-  ctx.globalAlpha = 1; ctx.strokeStyle = FUCSIA; ctx.fillStyle = FUCSIA; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(xc, yh); ctx.lineTo(xc, yl); ctx.stroke();
-  const top = Math.min(yo, yc), alto = Math.max(1.5, Math.abs(yo - yc));
-  ctx.fillRect(xc - w / 2, top, w, alto); ctx.strokeRect(xc - w / 2, top, w, alto);
-  // precio de entrada: raya punteada corta hacia la derecha con el valor
-  ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(xc + w / 2 + 2, yc); ctx.lineTo(Math.min(ancho, xc + w / 2 + 34), yc); ctx.stroke(); ctx.setLineDash([]);
-  ctx.font = 'bold 10px Inter, system-ui'; const txt = fP(c.toFixed(2)), tw = ctx.measureText(txt).width;
-  const xt = Math.min(ancho - tw / 2 - 2, xc + w / 2 + 38 + tw / 2);
-  ctx.fillStyle = 'rgba(14,14,18,.85)'; ctx.fillRect(xt - tw / 2 - 3, yc - 7, tw + 6, 14);
-  ctx.fillStyle = FUCSIA; ctx.fillText(txt, xt, yc + 0.5);
-  zona(xc - Math.max(w, 6) / 2, Math.min(yh, yl) - 2, Math.max(w, 6), Math.abs(yl - yh) + 4, AY.senal([s]));
+  const yDe = (p) => { const y = Y(Math.min(vela.h, Math.max(vela.l, p))); return y == null ? null : y; };
+  const wCuerpo = Math.max(1, Math.round(bs * 0.8)), cTop = Math.min(yo, yc), cBot = Math.max(yo, yc, cTop + 1);
+  const e0 = ents[0], ye0 = yDe(e0.p); if (ye0 == null) return;
+  const yExt = e0.compra ? yl : yh, desde = Math.min(yExt, ye0), hasta = Math.max(yExt, ye0);   // tramo fucsia (y crece hacia abajo)
+  ctx.globalAlpha = 1; ctx.strokeStyle = FUCSIA; ctx.fillStyle = FUCSIA;
+  ctx.lineWidth = Math.max(1, Math.round(bs * 0.12)); ctx.beginPath(); ctx.moveTo(x, Math.max(desde, Math.min(yh, yl))); ctx.lineTo(x, Math.min(hasta, Math.max(yh, yl))); ctx.stroke();
+  const b0 = Math.max(desde, cTop), b1 = Math.min(hasta, cBot);
+  if (b1 > b0) ctx.fillRect(x - wCuerpo / 2, b0, wCuerpo, b1 - b0);
+  ctx.font = 'bold 10px Inter, system-ui';
+  ents.forEach((e, i) => {
+    const ye = i === 0 ? ye0 : yDe(e.p); if (ye == null) return;
+    if (i > 0) { ctx.strokeStyle = FUCSIA; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - wCuerpo / 2 - 3, ye); ctx.lineTo(x + wCuerpo / 2 + 3, ye); ctx.stroke(); }
+    const tw = ctx.measureText(e.txt).width + 8, th = 13;
+    if (e.tipo === 'C' && i === 0) {   // la primera de C: recuadro fucsia debajo (compra) o encima (venta) de la vela, como antes
+      const yt = e.compra ? Math.max(yl, ye) + 6 : Math.min(yh, ye) - 6 - th;
+      ctx.fillStyle = FUCSIA; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - tw / 2, yt, tw, th, 3); else ctx.rect(x - tw / 2, yt, tw, th); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(e.txt, x, yt + th / 2 + 0.5);
+      zona(x - tw / 2, yt, tw, th, e.ayuda);
+    } else {   // señal, o entradas siguientes: raya punteada corta a la derecha con la etiqueta a la altura del precio
+      ctx.strokeStyle = FUCSIA; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x + wCuerpo / 2 + 2, ye); ctx.lineTo(Math.min(ancho, x + wCuerpo / 2 + 14), ye); ctx.stroke(); ctx.setLineDash([]);
+      const xt = Math.min(ancho - tw / 2 - 2, x + wCuerpo / 2 + 16 + tw / 2);
+      if (e.tipo === 'C') { ctx.fillStyle = FUCSIA; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(xt - tw / 2, ye - th / 2, tw, th, 3); else ctx.rect(xt - tw / 2, ye - th / 2, tw, th); ctx.fill(); ctx.fillStyle = '#fff'; }
+      else { ctx.fillStyle = 'rgba(14,14,18,.85)'; ctx.fillRect(xt - tw / 2, ye - 7, tw, 14); ctx.fillStyle = FUCSIA; }
+      ctx.fillText(e.txt, xt, ye + 0.5);
+      zona(xt - tw / 2, ye - th / 2, tw, th, e.ayuda);
+    }
+  });
+  zona(x - Math.max(wCuerpo, 6) / 2, desde - 2, Math.max(wCuerpo, 6), hasta - desde + 4, ents.map((e) => e.ayuda).join('<br>'));
 }
 function lienzoSombra(ctx, W, H) {
   const e = est.senal; if (!e || !e.on || e.sombra === false || !fecha) return;
@@ -1670,7 +1682,6 @@ function lienzoSenal(ctx, W, H) {
   for (const s of lista) { const t = ts(fecha, balde(hmDe(s.fin - 1))); if (!porVela.has(t)) porVela.set(t, []); porVela.get(t).push(s); }
   const ancho = W - gM.priceScale('right').width();
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if (e.entrada !== false) for (const s of lista) velaEntrada(ctx, s, ancho, H);
   for (const [t, ss] of porVela) {
     const s = ss.find((x) => !x.reentrada) || ss[0], compra = s.lado === 'C';
     const x = gM.timeScale().timeToCoordinate(t); if (x == null || x < 0 || x > ancho) continue;
@@ -1801,42 +1812,43 @@ function lienzoNocheMes(ctx, W, H) {
   }
   ctx.restore();
 }
-// la vela de cada entrada de la cuenta C, pintada en fucsia con una etiqueta "C" (o "C M" si fue manual)
+// la vela de cada entrada, partida en fucsia en el precio de entrada (pintarVelaEntrada). MES: las entradas de la cuenta C.
+// SPX (8-dic): las entradas de las señales 15m/2m (al cierre de la vela de 2 min del gatillo) y las de C traducidas con la base MES−SPX.
 function lienzoEntradasC(ctx, W, H) {
-  if (!entradasC.length || esLargo() || !esMes()) return;   // 3-dic: las ejecuciones (precio del MES) solo en el gráfico del MES
+  if (esLargo()) return;
   const ancho = W - gM.priceScale('right').width();
+  let bs = 6; try { bs = gM.timeScale().options().barSpacing || 6; } catch { bs = 6; }
+  const porVela = new Map();   // time de la vela vista → { vela, ents: [{min, ...}] }
+  const meter = (vela, e) => { if (!vela) return; let g = porVela.get(vela.time); if (!g) porVela.set(vela.time, (g = { vela, ents: [] })); g.ents.push(e); };
+  const ayudaC = (e) => caja(`Tu entrada · cuenta C${e.tt === 0 ? ' (manual, sin señal)' : ''}`, FUCSIA, `${e.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} de ${e.contratos} MES a las <b>${e.hora}</b> en <span class="v">${e.entrada}</span> (precio del MES)`);
+  const velaSpx = (hm) => { const hb = balde(hm); let o = null, h = -Infinity, l = Infinity, cc = null; for (const v of velasDia) { if (balde(String(v.hora).slice(0, 5)) !== hb) continue; if (o == null) o = v.o; h = Math.max(h, v.h); l = Math.min(l, v.l); cc = v.c; } return o == null ? null : { time: ts(fecha, hb), o, h, l, c: cc }; };
   const vm = esMes() ? velasMesTf(mesData.velas) : null;
+  if (esMes()) {
+    const b = baseVista();
+    for (const e of entradasC) {
+      const m = +e.hora.slice(0, 2) * 60 + +e.hora.slice(3, 5), k = Math.floor(msDeRealH(m) / tf) * tf;
+      meter(vm.find((x) => x.k === k), { min: msDeRealH(m), p: +e.entrada - b, compra: e.lado === 'C', tipo: 'C', txt: 'C' + (e.tt === 0 ? ' M' : '') + ' ' + e.entrada, ayuda: ayudaC(e) });
+    }
+  } else if (fecha) {
+    const es = est.senal;
+    if (es && es.on && es.entrada !== false) for (const s of senalesHoy().filter(senalVisible)) {
+      meter(velaSpx(hmDe(s.fin - 1)), { min: s.fin, p: s.c, compra: s.lado === 'C', tipo: 'S', lado: s.lado, txt: fP(s.c.toFixed(2)), ayuda: AY.senal([s]) });
+    }
+    if (baseMes) for (const e of entradasC) {
+      const m = +e.hora.slice(0, 2) * 60 + +e.hora.slice(3, 5); if (m < 570 || m >= 960) continue;
+      const g = velaSpx(e.hora); if (!g) continue;
+      const p = +e.entrada - baseMes, previa = porVela.get(g.time);
+      // la de C que copia una señal de la misma vela (mismo lado, a menos de 1,5 pts) no se marca dos veces: se suma a su etiqueta
+      const igual = previa && previa.ents.find((x) => x.tipo === 'S' && x.lado === e.lado && Math.abs(x.p - p) < 1.5);
+      if (igual) { igual.txt += ' · C'; igual.ayuda += '<br>' + ayudaC(e); continue; }
+      meter(g, { min: m + 1, p, compra: e.lado === 'C', tipo: 'C', lado: e.lado, txt: 'C' + (e.tt === 0 ? ' M' : '') + ' ' + e.entrada, ayuda: ayudaC(e) });
+    }
+  }
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const e of entradasC) {
-    const m = +e.hora.slice(0, 2) * 60 + +e.hora.slice(3, 5);
-    let vela = null;
-    if (vm) { const k = Math.floor(msDeRealH(m) / tf) * tf; vela = vm.find((x) => x.k === k); }
-    else { const hb = balde(e.hora); let o = null, h = -Infinity, l = Infinity, cc = null; for (const v of velasDia) { if (balde(String(v.hora).slice(0, 5)) !== hb) continue; if (o == null) o = v.o; h = Math.max(h, v.h); l = Math.min(l, v.l); cc = v.c; } if (o != null) vela = { time: ts(fecha, hb), o, h, l, c: cc }; }
-    if (!vela) continue;
+  for (const { vela, ents } of porVela.values()) {
     const x = gM.timeScale().timeToCoordinate(vela.time); if (x == null || x < 0 || x > ancho) continue;
-    let bs = 6; try { bs = gM.timeScale().options().barSpacing || 6; } catch { bs = 6; }
-    // 1-dic (Guillermo: "se debería pintar de fucsia la vela desde arriba hacia abajo hasta 7391... cuando sea alcista, de abajo hacia
-    // arriba"): no se pinta la vela entera sino el tramo hasta el precio de entrada, con una rayita horizontal en ese precio
-    const b = esMes() ? baseVista() : baseMes, pe = +e.entrada - b;   // precio de entrada (MES) en la escala del gráfico
-    // 1-dic (Guillermo: "que la vela donde entré quede pintada de dos colores, fucsia y rojo; la separación es el sitio exacto donde
-    // entré"): se repinta la MISMA forma de la vela (mecha y cuerpo) en fucsia sólido, solo en el tramo extremo → precio de entrada.
-    const Y = (p) => sBase.priceToCoordinate(p), yh = Y(vela.h), yl = Y(vela.l), ye = Y(pe), yo = Y(vela.o), yc = Y(vela.c);
-    if ([yh, yl, ye, yo, yc].some((y) => y == null)) continue;
-    const compra = e.lado === 'C', yExt = compra ? yl : yh;
-    const desde = Math.min(yExt, ye), hasta = Math.max(yExt, ye);   // tramo fucsia en píxeles (y crece hacia abajo)
-    const wCuerpo = Math.max(1, Math.round(bs * 0.8)), cTop = Math.min(yo, yc), cBot = Math.max(yo, yc, cTop + 1);
-    ctx.globalAlpha = 1; ctx.strokeStyle = FUCSIA; ctx.fillStyle = FUCSIA;
-    // mecha: la parte de la mecha que cae en el tramo
-    ctx.lineWidth = Math.max(1, Math.round(bs * 0.12)); ctx.beginPath(); ctx.moveTo(x, Math.max(desde, Math.min(yh, yl))); ctx.lineTo(x, Math.min(hasta, Math.max(yh, yl))); ctx.stroke();
-    // cuerpo: la parte del cuerpo que cae en el tramo
-    const b0 = Math.max(desde, cTop), b1 = Math.min(hasta, cBot);
-    if (b1 > b0) ctx.fillRect(x - wCuerpo / 2, b0, wCuerpo, b1 - b0);
-    const txt = 'C' + (e.tt === 0 ? ' M' : '') + ' ' + e.entrada;
-    ctx.font = 'bold 10px Inter, system-ui'; const tw = ctx.measureText(txt).width + 8, th = 13;
-    const yt = compra ? Math.max(yl, ye) + 6 : Math.min(yh, ye) - 6 - th;
-    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - tw / 2, yt, tw, th, 3); else ctx.rect(x - tw / 2, yt, tw, th); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(txt, x, yt + th / 2 + 0.5);
-    zona(x - tw / 2, yt, tw, th, caja(`Tu entrada · cuenta C${e.tt === 0 ? ' (manual, sin señal)' : ''}`, FUCSIA, `${compra ? '▲ COMPRA' : '▼ VENTA'} de ${e.contratos} MES a las <b>${e.hora}</b> en <span class="v">${e.entrada}</span> (precio del MES)`));
+    ents.sort((a, z) => a.min - z.min);
+    pintarVelaEntrada(ctx, x, bs, vela, ents, ancho);
   }
   ctx.restore();
 }
