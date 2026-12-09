@@ -17525,15 +17525,42 @@ app.post('/api/fondeo-demo/decision', async (req, res) => {
 const FONDEO_NOTAS = path.join(DATA_DIR, 'fondeo_notas.json');
 const leerNotasFondeo = () => { try { return JSON.parse(fs.readFileSync(FONDEO_NOTAS, 'utf8')); } catch { return {}; } };
 app.get('/api/fondeo-demo/notas', (req, res) => res.json({ ok: true, notas: leerNotasFondeo() }));
+// 9-dic (Guillermo: "déjame incluir un screenshot a los comentarios de cada trade... una foto, la decido yo"): una foto por
+// comentario. Va como archivo aparte (DATA_DIR/fondeo_fotos/<id>.jpg|png) y la nota solo guarda `foto: <id>`: /api/fondeo-demo/notas
+// se pide cada 5–30 s y con la imagen adentro pesaría cientos de KB. `foto` en el POST: data URL = poner o cambiar, null = quitar,
+// ausente = dejar la que está. La nota se borra solo si queda sin texto y sin foto.
+const FONDEO_FOTOS = path.join(DATA_DIR, 'fondeo_fotos');
+const CLAVE_NOTA_FONDEO = /^[ABC]\|\d{4}-\d{2}-\d{2}\|\d{2}:\d{2}\|[CV]x?$/;
+const borrarFotoFondeo = (id) => { if (id && /^[\w.-]+$/.test(id)) fs.unlink(path.join(FONDEO_FOTOS, id), () => {}); };
 app.post('/api/fondeo-demo/notas', (req, res) => {
   try {
     const b = req.body || {}, clave = String(b.clave || ''), texto = String(b.texto || '').trim().slice(0, 2000);
-    if (!/^[ABC]\|\d{4}-\d{2}-\d{2}\|\d{2}:\d{2}\|[CV]x?$/.test(clave)) return res.status(400).json({ ok: false, error: 'clave inválida' });
-    const notas = leerNotasFondeo();
-    if (texto) notas[clave] = { texto, cuando: new Date().toISOString() }; else delete notas[clave];
+    if (!CLAVE_NOTA_FONDEO.test(clave)) return res.status(400).json({ ok: false, error: 'clave inválida' });
+    const notas = leerNotasFondeo(), antes = notas[clave] || {};
+    let foto = antes.foto || null;
+    if (b.foto === null) { borrarFotoFondeo(foto); foto = null; }
+    else if (typeof b.foto === 'string' && b.foto) {
+      const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(b.foto);
+      if (!m) return res.status(400).json({ ok: false, error: 'la foto debe ser JPG, PNG o WEBP' });
+      const buf = Buffer.from(m[2], 'base64');
+      if (buf.length > 8 * 1024 * 1024) return res.status(400).json({ ok: false, error: 'la foto pesa más de 8 MB' });
+      fs.mkdirSync(FONDEO_FOTOS, { recursive: true });
+      const id = clave.replace(/[^\w]/g, '_') + '_' + Date.now() + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]);
+      fs.writeFileSync(path.join(FONDEO_FOTOS, id), buf);
+      borrarFotoFondeo(foto); foto = id;
+    }
+    if (texto || foto) notas[clave] = { texto, ...(foto ? { foto } : {}), cuando: new Date().toISOString() };
+    else delete notas[clave];
     fs.writeFileSync(FONDEO_NOTAS, JSON.stringify(notas, null, 1));
     res.json({ ok: true, clave, nota: notas[clave] || null });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+app.get('/api/fondeo-demo/notas/foto/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  if (!/^[\w.-]+\.(jpg|png|webp)$/.test(id)) return res.status(400).end();
+  const f = path.join(FONDEO_FOTOS, id);
+  if (!fs.existsSync(f)) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=31536000, immutable').sendFile(f);
 });
 app.post('/api/fondeo-demo/reiniciar', (req, res) => {
   const id = String((req.body && req.body.id) || '');

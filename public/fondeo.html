@@ -43,6 +43,12 @@
   #editorNota.ver { display:block; } #editorNota textarea { width:100%; min-height:90px; background:#111; color:var(--txt); border:1px solid var(--borde); border-radius:6px; padding:8px; font:inherit; }
   #editorNota .bt { display:flex; gap:8px; margin-top:6px; justify-content:flex-end; } #editorNota button { background:#26262b; color:var(--txt); border:1px solid #3a3a3e; border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; }
   #editorNota button.ok { border-color:var(--azul); color:var(--azul); }
+  /* 9-dic: foto del comentario */
+  #enFotoZona { display:flex; align-items:center; gap:10px; margin-top:6px; font-size:12px; flex-wrap:wrap; }
+  #enFotoPrev { max-height:110px; max-width:220px; border:1px solid var(--borde); border-radius:6px; cursor:zoom-in; display:none; }
+  #tipNota img { display:block; max-width:320px; max-height:200px; margin-top:6px; border-radius:4px; border:1px solid #3a3a3e; }
+  #verFoto { position:fixed; inset:0; background:#000d; z-index:60; display:none; align-items:center; justify-content:center; cursor:zoom-out; }
+  #verFoto img { max-width:96vw; max-height:94vh; border-radius:6px; }
   .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
   details.reglasBox > summary { cursor:pointer; font-weight:700; list-style:none; } details.reglasBox > summary::before { content:'▸ '; color:var(--dim); } details.reglasBox[open] > summary::before { content:'▾ '; }
   /* 2-dic (Guillermo: "ayúdame a mejorar la visual" en el celular): una columna, letra y márgenes más chicos, tablas que se
@@ -73,7 +79,9 @@
 <div id="decisiones"></div>
 <div id="editorNota"><div style="font-size:12.5px;margin-bottom:6px"><b>Comentario</b> · <span id="enTit" class="dim"></span></div>
   <textarea id="enTxt" maxlength="2000" placeholder="¿Qué pasó? ¿Qué error cometiste o qué hiciste bien? ¿Qué harías distinto?"></textarea>
+  <div id="enFotoZona"><img id="enFotoPrev" alt="foto del trade"><button id="enFotoElegir" type="button">📷 Foto</button><button id="enFotoQuitar" type="button" style="display:none">Quitar foto</button><span class="dim">o pégala con Ctrl+V (pantallazo de TradingView o de la bitácora)</span><input id="enFotoArchivo" type="file" accept="image/*" style="display:none"></div>
   <div class="bt"><span id="enEst" class="dim" style="margin-right:auto;font-size:12px"></span><button id="enBorrar">Borrar</button><button id="enCancelar">Cancelar</button><button id="enGuardar" class="ok">Guardar</button></div></div>
+<div id="verFoto"><img alt=""></div>
 <details class="card reglasBox" id="reglasBox" style="margin-top:14px" open>
   <summary>Reglas que aplica</summary>
   <ul class="reglas" id="reglas"></ul>
@@ -96,12 +104,13 @@ let modo = 'vivo', datos = null, abiertos = {};
 // 6-dic (Guillermo: "quiero poner comentarios al trade... manuales y no manuales también"): un comentario por operación de A, B y C,
 // guardado en el servidor (/api/fondeo-demo/notas). La mitad y el resto de una misma entrada comparten el comentario.
 let notas = {}, editando = null, vistas = new Set();
-const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const urlFoto = (id) => '/api/fondeo-demo/notas/foto/' + encodeURIComponent(id);
 const claveOp = (c, fecha, t) => `${c.id}|${fecha}|${t.hora}|${t.lado}${t.extra ? 'x' : ''}`;
 // 8-dic (Guillermo: "que se vean cuando paso el mouse por arriba... para que se vea más ordenada la tabla"): el comentario ya no
 // va escrito debajo de la operación; se ve al pasar el mouse por el 📝 (en el celular, al tocarlo se abre el editor con el texto)
 const bNota = (k, tit) => { const n = notas[k];
-  return ` <button class="bNota${n ? ' con' : ''}" data-k="${k}" data-tit="${esc(tit)}"${n ? ` data-tip="${esc(n.texto)}"` : ' title="Agregar comentario"'}>${n ? '📝' : '💬'}</button>`; };
+  return ` <button class="bNota${n ? ' con' : ''}" data-k="${k}" data-tit="${esc(tit)}"${n ? ` data-tip="${esc(n.texto)}"${n.foto ? ` data-foto="${esc(n.foto)}"` : ''}` : ' title="Agregar comentario"'}>${n ? (n.texto ? '📝' : '') + (n.foto ? '📷' : '') : '💬'}</button>`; };
 $('t-vivo').onclick = () => { modo = 'vivo'; $('t-vivo').classList.add('on'); $('t-sim').classList.remove('on'); cargar(); };
 $('t-sim').onclick = () => { modo = 'sim'; $('t-sim').classList.add('on'); $('t-vivo').classList.remove('on'); cargar(); };
 function curva(c, cfg) {
@@ -283,18 +292,48 @@ document.addEventListener('click', (ev) => {
   const b = ev.target.closest('.bNota'); if (!b) return;
   ev.stopPropagation();
   editando = b.dataset.k; $('enTit').textContent = b.dataset.tit; $('enTxt').value = (notas[editando] || {}).texto || ''; $('enEst').textContent = notas[editando] ? 'guardado ' + new Date(notas[editando].cuando).toLocaleString('es-CO') : '';
+  fotoNueva = undefined; mostrarFoto((notas[editando] || {}).foto ? urlFoto(notas[editando].foto) : null);
   $('editorNota').classList.add('ver'); $('enTxt').focus();
 }, true);
-async function guardarNota(texto) {
+// 9-dic (Guillermo: "déjame incluir un screenshot a los comentarios de cada trade... una foto, la decido yo"): una foto por
+// comentario, elegida o pegada (Ctrl+V). Se achica en el navegador (lado mayor 1600 px, JPEG 0,85) antes de subirla.
+// fotoNueva: undefined = sin cambios, null = quitar, data URL = poner o cambiar.
+let fotoNueva;
+function mostrarFoto(src) { const im = $('enFotoPrev'); im.src = src || ''; im.style.display = src ? 'block' : 'none'; $('enFotoQuitar').style.display = src ? '' : 'none'; $('enFotoElegir').textContent = src ? '📷 Cambiar foto' : '📷 Foto'; }
+function achicarFoto(archivo) {
+  return new Promise((ok, mal) => { const url = URL.createObjectURL(archivo), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
+      cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url); ok(cv.toDataURL('image/jpeg', 0.85)); };
+    im.onerror = () => { URL.revokeObjectURL(url); mal(new Error('no se pudo leer la imagen')); }; im.src = url; });
+}
+async function tomarFoto(archivo) {
+  if (!archivo || !/^image\//.test(archivo.type)) return;
+  try { fotoNueva = await achicarFoto(archivo); mostrarFoto(fotoNueva); $('enEst').textContent = 'foto lista: falta Guardar'; }
+  catch (e) { $('enEst').textContent = e.message; }
+}
+$('enFotoElegir').onclick = () => $('enFotoArchivo').click();
+$('enFotoArchivo').onchange = (ev) => { tomarFoto(ev.target.files[0]); ev.target.value = ''; };
+$('enFotoQuitar').onclick = () => { fotoNueva = null; mostrarFoto(null); $('enEst').textContent = 'se quitará al Guardar'; };
+document.addEventListener('paste', (ev) => { if (!editando) return;
+  const it = [...(ev.clipboardData ? ev.clipboardData.items : [])].find((x) => x.kind === 'file' && /^image\//.test(x.type));
+  if (it) { ev.preventDefault(); tomarFoto(it.getAsFile()); } });
+$('enFotoPrev').onclick = () => verFotoGrande($('enFotoPrev').src);
+function verFotoGrande(src) { if (!src) return; const v = $('verFoto'); v.querySelector('img').src = src; v.style.display = 'flex'; }
+$('verFoto').onclick = () => { $('verFoto').style.display = 'none'; };
+async function guardarNota(texto, borrarTodo) {
   $('enEst').textContent = 'guardando…';
-  const r = await fetch('/api/fondeo-demo/notas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clave: editando, texto }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+  const cuerpo = { clave: editando, texto };
+  if (borrarTodo) cuerpo.foto = null; else if (fotoNueva !== undefined) cuerpo.foto = fotoNueva;
+  const r = await fetch('/api/fondeo-demo/notas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
   if (!r.ok) { $('enEst').textContent = 'no se pudo: ' + r.error; return; }
   if (r.nota) notas[editando] = r.nota; else delete notas[editando];
   cerrarEditor();
 }
-function cerrarEditor() { editando = null; $('editorNota').classList.remove('ver'); pintar(); }
+function cerrarEditor() { editando = null; fotoNueva = undefined; $('editorNota').classList.remove('ver'); pintar(); }
 $('enGuardar').onclick = () => guardarNota($('enTxt').value);
-$('enBorrar').onclick = () => guardarNota('');
+$('enBorrar').onclick = () => guardarNota('', true);
 $('enCancelar').onclick = cerrarEditor;
 // 8-dic: con alguna posición abierta se refresca cada 5 s (antes 30), para ver el take profit o el stop apenas se asientan
 (function ciclo() { const ab = datos && (datos.cuentas || []).some((c) => c.hoy && (c.hoy.abiertas || []).length); setTimeout(async () => { if (modo === 'vivo') await cargar(); ciclo(); }, ab ? 5000 : 30000); })();
@@ -302,10 +341,13 @@ cargar();
 // globo del comentario al pasar el mouse (fijo a la ventana: la tabla tiene scroll propio y recortaría un globo de CSS)
 { const tip = document.createElement('div'); tip.id = 'tipNota'; document.body.appendChild(tip);
   document.addEventListener('mouseover', (ev) => { const b = ev.target.closest && ev.target.closest('.bNota[data-tip]'); if (!b) { tip.style.display = 'none'; return; }
-    tip.textContent = b.dataset.tip; tip.style.display = 'block';
+    tip.textContent = b.dataset.tip;
+    if (b.dataset.foto) { const im = document.createElement('img'); im.src = urlFoto(b.dataset.foto); im.onload = () => { if (tip.style.display === 'block') colocar(); }; tip.appendChild(im); }
+    tip.style.display = 'block'; colocar();
+    function colocar() {
     const r = b.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left)) + 'px';
-    tip.style.top = (r.bottom + h + 8 > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px'; });
+    tip.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(6, r.top - h - 6) : r.bottom + 6) + 'px'; } });
   document.addEventListener('scroll', () => { tip.style.display = 'none'; }, true); }
 </script>
 </body>
