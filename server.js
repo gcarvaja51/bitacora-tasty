@@ -9154,7 +9154,7 @@ app.get('/api/libros', async (req, res) => {
   catch (e) { out.libros.push({ libro: 'Entradas Manuales', error: e.message }); }
   try { const s = await libroSenales.resumen({ marcar: false }); out.libros.push(fila('Señales Sigma', s, { cerradas: s.cerradas, ganadas: s.ganadas, winRate: s.winRate, realizado: s.realizado, pnlHoy: s.pnlHoy, pnlMes: s.pnlMes, abiertas: s.abiertas.length })); }
   catch (e) { out.libros.push({ libro: 'Señales Sigma', error: e.message }); }
-  try { const r = cuentaDemoTendenciaActual(); out.libros.push(fila('Robot SPX', r, { cerradas: r.cerrados, ganadas: r.ganadores, abiertas: r.abiertos, realizado: +(r.saldo - r.capital).toFixed(2), pnlHoy: r.pnlHoy, metaDia: r.metaDia, metaAlcanzada: r.metaAlcanzada, porEstrategia: r.porEstrategia, nota: 'Direccional nativo en la demo; Mediodía, Iron Condor y Reversión en espejo de Tradier' })); }
+  try { const r = cuentaDemoTendenciaActual(); out.libros.push(fila('Robot SPX', r, { cerradas: r.cerrados, ganadas: r.ganadores, abiertas: r.abiertos, realizado: +(r.saldo - r.capital).toFixed(2), pnlHoy: r.pnlHoy, metaDia: r.metaDia, metaAlcanzada: r.metaAlcanzada, porEstrategia: r.porEstrategia, nota: 'Las cuatro estrategias ejecutan en la demo de TastyTrade (Mediodía, Iron Condor y Reversión desde el 10-dic); lo de antes, en espejo de Tradier' })); }
   catch (e) { out.libros.push({ libro: 'Robot SPX', error: e.message }); }
   try {
     const ib = libroIronBalls(), p = ironBallsDemo.resumen(), a = ironBallsAleDemo.resumen();

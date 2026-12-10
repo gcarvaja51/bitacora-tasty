@@ -1863,7 +1863,9 @@ const HOJA_LIBRO = {
 async function cargarComparar() {
   $('cmp-cards').innerHTML = '<div style="color:var(--muted)">Cargando…</div>';
   try {
-    const d = await (await fetch('/api/libros')).json();
+    const d0 = await (await fetch('/api/libros')).json();
+    // 10-dic: solo los 3 libros del selector (Guillermo: "solo los 3 libros"); Entradas Manuales y Futuros fondeo fuera.
+    const d = { ...d0, libros: (d0.libros || []).filter((x) => LIBROS_VIVOS[x.libro]) };
     const clave = { 'Entradas Manuales': 'manual', 'Señales Sigma': 'senales', 'Robot SPX': 'robot', 'Iron Balls': 'ironballs', 'US500 futuros': 'us500', 'Futuros fondeo': 'fondeo' };
     $('cmp-cards').style.gridTemplateColumns = 'repeat(auto-fit,minmax(200px,1fr))';
     $('cmp-cards').innerHTML = d.libros.map((x) => {
@@ -2978,7 +2980,37 @@ function toggleWheelRow(id) {
 //  produce exactamente lo que ya consume este render) — solo cambia el
 //  endpoint.
 // ══════════════════════════════════════════
+// Buying Power por libro (10-dic-2026, depuración de la Demo Tasty; Guillermo eligió "rehacerla con los libros").
+// La de antes le preguntaba a Tradier, que no autoriza la cuenta desde el 1-dic, y salía en blanco. Los libros
+// nunca se suman: cada uno es una cuenta de $10.000 aparte.
+const LIBROS_VIVOS = { 'Señales Sigma': 'senales', 'Robot SPX': 'robot', 'Iron Balls': 'ironballs' };
 async function loadBPTradier() {
+  $('bp-content').innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  let d;
+  try { d = await (await fetch('/api/libros?t=' + Date.now())).json(); }
+  catch (e) { $('bp-content').innerHTML = `<div class="dim" style="padding:40px;text-align:center;">Error: ${e.message}</div>`; return; }
+  const NOTA = { senales: 'Cuenta margin: cada posición aparta el margen que pide TastyTrade; tope 75 % del saldo.',
+                 robot: 'Cada trade aparta su pérdida máxima (ancho del spread − crédito).', ironballs: 'Cada trade aparta su pérdida máxima.' };
+  const tarjetas = (d.libros || []).filter((x) => LIBROS_VIVOS[x.libro]).map((x) => {
+    const k = LIBROS_VIVOS[x.libro], col = LIBROS[k].color;
+    if (x.error) return `<div class="kpi" style="border-top:3px solid ${col}"><div class="kpi-label">${x.libro}</div><div class="kpi-sub">sin datos: ${x.error}</div></div>`;
+    const saldo = Number(x.saldo) || 0, disp = x.disponible != null ? Number(x.disponible) : saldo;
+    const apartado = Math.max(0, saldo - disp), pct = saldo > 0 ? Math.min(100, 100 * apartado / saldo) : 0;
+    const colPct = pct >= 75 ? 'var(--red)' : pct >= 50 ? '#f7a54f' : 'var(--green)';
+    return `<div class="kpi" style="border-top:3px solid ${col};cursor:pointer" onclick="setLibro('${k}')">`
+      + `<div class="kpi-label" style="color:${col}">${x.libro}</div>`
+      + `<div class="kpi-val">${usdL(disp)}</div><div class="kpi-sub">disponible para abrir</div>`
+      + `<div style="height:8px;border-radius:4px;background:var(--border);margin:10px 0 6px;overflow:hidden"><div style="height:100%;width:${pct.toFixed(1)}%;background:${colPct}"></div></div>`
+      + `<div class="kpi-sub">Saldo ${usdL(saldo)} · apartado ${usdL(apartado)} (<b style="color:${colPct}">${pct.toFixed(0)} %</b>)`
+      + ` · ${x.abiertas ?? 0} abiertas</div>`
+      + `<div class="kpi-sub" style="margin-top:6px;font-size:10px">${NOTA[k]}</div></div>`;
+  }).join('');
+  $('bp-content').innerHTML = `<div style="font-size:12px;color:var(--muted);margin-bottom:12px">Poder de compra de cada libro de la Demo Tasty. Los libros no se suman: cada uno es una cuenta aparte. Clic en una tarjeta = abre ese libro.</div>`
+    + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">${tarjetas || '<div class="dim">Sin libros.</div>'}</div>`;
+}
+
+// La hoja vieja (Tradier). Sin uso desde el 10-dic; queda por si Tradier vuelve.
+async function loadBPTradierViejo() {
   $('bp-content').innerHTML = '<div class="loader"><div class="spinner"></div></div>';
   let d;
   try {
