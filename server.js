@@ -17656,6 +17656,11 @@ app.get('/api/maestro/registro', (req, res) => {
     res.json({ ok: true, vigilanteVivo: maestro.vivo(), vigilante: maestro.info(), filas: filas.reverse(), resumen: { mes: resumen('mes'), cuentaC: resumen('cuentaC'), vertical: resumen('vertical') } });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+app.post('/api/maestro/prueba', (req, res) => {
+  if (!claveClicOk(req)) return res.status(401).json({ ok: false, error: 'clave inválida' });
+  clicReal.MAESTRO.prueba = !!(req.body || {}).activo;
+  res.json({ ok: true, prueba: clicReal.MAESTRO.prueba });
+});
 app.get('/api/maestro/estado', async (req, res) => {
   try {
     let vertical = null; try { vertical = (await clicReal.estado()).trade; } catch (e) { /* sin vertical */ }

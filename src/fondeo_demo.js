@@ -420,7 +420,9 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (enUso + ctr > C.maxContratos) { res.saltadas.push({ ...key, motivo: `máximo de MFFU (${C.maxContratos} MES)` }); continue; }
     if (res.pausa || (LIM && res.pnl <= -LIM)) { res.saltadas.push({ ...key, motivo: topeTxt ? topeTxt + ' (no se opera más hoy)' : 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
     if (TECHO && (res.techo || res.pnl >= TECHO)) { res.saltadas.push({ ...key, motivo: 'tope ganancia $' + TECHO + ' (no se opera más hoy)' }); continue; }
-    if (!TECHO && enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
+    // 10-dic (Guillermo: "que abra todo"): una entrada hecha en TradingView (clic maestro) es la ejecución real: C la abre aunque
+    // ya haya pasado el tope de +800 por consistencia (no es regla de cierre de MFFU). Límite de pérdida, drawdown y plano siguen.
+    if (!TECHO && enEval && C.topeDiario && res.pnl >= C.topeDiario && s.origen !== 'tv') { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
     const tts = s.tt ?? tt;
     const cu = cuenta.modo !== 'validada' && C.cierresUnicosAB.find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
