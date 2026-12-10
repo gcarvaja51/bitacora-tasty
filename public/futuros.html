@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="manifest" href="/manifest-futuros.json">
+<meta name="theme-color" content="#f472b6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Futuros">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Bitácora Futuros</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="/puerta.js"></script>
+<link rel="stylesheet" href="/shared.css">
+<!--
+  Bitácora Futuros (10-dic-2026). Guillermo: "vamos a construir la bitácora de futuros, similar a la bitácora de tasty...
+  buscar el mejor esquema para hacerle el seguimiento a futuros y estar listos para pasarlo a la cuenta de fondeo".
+  La Bitácora Tasty queda solo con dinero real. Esta página no calcula nada propio: cada hoja es una página que ya
+  existe, cargada al abrirla:
+   · Dashboard, Calendario, Posiciones, Historial, Reportes, Curvas y Hoy = las hojas del libro «Futuros fondeo» de la
+     Demo Tasty (/tradier.html?incrustado=fondeo&hoja=…), así los números son los mismos en los dos lugares.
+   · Discord data = /hiro.html · Prueba de fondeo = /fondeo.html.
+-->
+<style>
+.sb-toggle { float:right; margin-top:-2px; background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:6px; cursor:pointer; font-size:12px; line-height:1; padding:4px 7px; }
+.sb-toggle:hover { color:var(--bright); }
+.sidebar { transition: width .2s; }
+@media (min-width:769px) {
+  body.sb-recogida .sidebar { width:52px; }
+  body.sb-recogida .logo-mark, body.sb-recogida .logo-account, body.sb-recogida .nav-section-label, body.sb-recogida .sidebar-footer { display:none; }
+  body.sb-recogida .sidebar-logo { padding:14px 6px; text-align:center; }
+  body.sb-recogida .sb-toggle { float:none; margin:0; }
+  body.sb-recogida .nav-item { font-size:0; justify-content:center; padding-left:0; padding-right:0; gap:0; }
+  body.sb-recogida .nav-item .icon { font-size:16px; width:auto; }
+}
+@media (max-width:768px) { .sb-toggle { display:none; } }
+.logo-mark span { color:#f472b6; }
+.panel.marco { padding:0 !important; overflow:hidden; }
+.panel.marco iframe { width:100%; height:100%; border:0; display:block; background:#0b0d12; }
+@media (max-width:1024px) { .panel.marco { padding-top:calc(48px + env(safe-area-inset-top)) !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+
+<div class="mobile-navbar">
+  <button class="mob-hamburger" onclick="toggleSidebar()"><span></span><span></span><span></span></button>
+  <div class="mob-title">Bitácora Futuros</div>
+</div>
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <button class="sb-toggle" id="sb-toggle" onclick="recogerSidebar()" title="Recoger / extender la columna">«</button>
+    <div class="logo-mark">FUTUROS<span>.</span></div>
+    <div class="logo-account">MES · prueba de fondeo MFFU</div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Principal</div>
+    <div class="nav-item" onclick="nav('dashboard',this)"><span class="icon">◈</span> Dashboard</div>
+    <div class="nav-item" onclick="nav('calendar',this)"><span class="icon">◷</span> Calendario</div>
+    <div class="nav-item" onclick="nav('positions',this)"><span class="icon">◉</span> Posiciones</div>
+    <div class="nav-section-label">Análisis</div>
+    <div class="nav-item" onclick="nav('history',this)"><span class="icon">≡</span> Historial</div>
+    <div class="nav-item" onclick="nav('reports',this)"><span class="icon">◑</span> Reportes</div>
+    <div class="nav-item" onclick="nav('curvas',this)"><span class="icon">⌁</span> Curvas</div>
+    <div class="nav-item" onclick="nav('hiro',this)"><span class="icon">〰</span> Discord data</div>
+    <div class="nav-item" onclick="nav('fondeo',this)"><span class="icon">🏁</span> Prueba de fondeo</div>
+    <div class="nav-item" onclick="nav('today',this)"><span class="icon">◎</span> Hoy</div>
+  </nav>
+  <div class="sidebar-footer">
+    <div style="line-height:1.5;">Cuentas A, B, C, D1 y D2 en MES (simuladas).<br>Sin dinero real.</div>
+    <div style="margin-top:8px;"><a href="/" style="color:var(--muted);">← Bitácora Tasty (real)</a></div>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="content" id="hojas"></div>
+</div>
+
+</div>
+<script>
+const HOJAS = {
+  dashboard: '/tradier.html?incrustado=fondeo&hoja=dashboard',
+  calendar:  '/tradier.html?incrustado=fondeo&hoja=calendar',
+  positions: '/tradier.html?incrustado=fondeo&hoja=positions',
+  history:   '/tradier.html?incrustado=fondeo&hoja=history',
+  reports:   '/tradier.html?incrustado=fondeo&hoja=reports',
+  curvas:    '/tradier.html?incrustado=fondeo&hoja=curvas',
+  today:     '/tradier.html?incrustado=fondeo&hoja=today',
+  hiro:      '/hiro.html',
+  fondeo:    '/fondeo.html',
+};
+const cont = document.getElementById('hojas');
+// cada hoja se carga la primera vez que se abre y después queda viva (cambiar de hoja no la recarga)
+function nav(tab, el) {
+  if (!HOJAS[tab]) tab = 'dashboard';
+  el = el || document.querySelector(`.nav-item[onclick*="'${tab}'"]`);
+  document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
+  if (el) el.classList.add('active');
+  document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+  let p = document.getElementById('panel-' + tab);
+  if (!p) {
+    p = document.createElement('div'); p.id = 'panel-' + tab; p.className = 'panel marco';
+    const f = document.createElement('iframe'); f.src = HOJAS[tab]; f.title = tab;
+    p.appendChild(f); cont.appendChild(p);
+  }
+  p.classList.add('active');
+  if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
+  if (window.innerWidth <= 768) document.querySelector('.sidebar').classList.remove('open');
+}
+function toggleSidebar() { document.querySelector('.sidebar').classList.toggle('open'); }
+function recogerSidebar(forzar) {
+  const on = forzar != null ? forzar : !document.body.classList.contains('sb-recogida');
+  document.body.classList.toggle('sb-recogida', on);
+  const b = document.getElementById('sb-toggle'); if (b) { b.textContent = on ? '»' : '«'; }
+  document.querySelectorAll('.sidebar .nav-item').forEach((n) => { n.title = on ? n.textContent.trim() : ''; });
+  try { localStorage.setItem('futSbRecogida', on ? '1' : '0'); } catch (e) {}
+}
+try { if (localStorage.getItem('futSbRecogida') === '1') recogerSidebar(true); } catch (e) {}
+// /futuros.html#fondeo, #hiro… abren esa hoja directo (lo usan los botones «volver» de fondeo.html y mes.html)
+nav((location.hash || '').slice(1) || 'dashboard');
+window.addEventListener('hashchange', () => nav(location.hash.slice(1)));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+</script>
+</body>
+</html>

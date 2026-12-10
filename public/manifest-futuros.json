@@ -1,0 +1,16 @@
+{
+  "name": "Bitácora Futuros",
+  "short_name": "Futuros",
+  "description": "Bitácora Futuros: seguimiento de los esquemas en MES (prueba de fondeo MFFU), Discord data y prueba de fondeo",
+  "start_url": "/futuros.html",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#f472b6",
+  "orientation": "any",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "categories": ["finance", "productivity"],
+  "lang": "es"
+}

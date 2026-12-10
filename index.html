@@ -76,14 +76,13 @@
     <div class="nav-item" onclick="nav('playbooks',this)">
       <span class="icon">📋</span> Playbooks
     </div>
-    <div class="nav-item" onclick="nav('hiro',this)">
-      <span class="icon">〰</span> Discord data
-    </div>
+    <!-- 10-dic-2026 (Guillermo: "la bitácora tasty queda solamente con los datos y dinero reales"): Discord data y Prueba de
+         fondeo se mudan a la Bitácora Futuros (/futuros.html). Los paneles siguen abajo para que /#hiro y /#fondeo no se rompan. -->
     <div class="nav-item" onclick="nav('demo',this)">
       <span class="icon">🧪</span> Cuenta demo SPX
     </div>
-    <div class="nav-item" onclick="nav('fondeo',this)">
-      <span class="icon">🏁</span> Prueba de fondeo (demo)
+    <div class="nav-item" onclick="location.href='/futuros.html'">
+      <span class="icon">📈</span> Bitácora Futuros ↗
     </div>
     <div class="nav-item" onclick="nav('wheel',this)">
       <span class="icon">🔄</span> La Rueda
@@ -7452,7 +7451,9 @@ async function aleLoadHistory(id) {
 loadDashboard();
 // 2-dic (Guillermo: "no sé cómo volver a la hoja de trabajo de la bitácora"): /#fondeo, /#hiro… abren esa hoja directo;
 // lo usan los botones «volver» de fondeo.html y mes.html cuando se abren fuera de la bitácora (celular)
-(() => { const t = (location.hash || '').slice(1); const el = t && document.querySelector(`.nav-item[onclick*="nav('${t}'"]`); if (el) nav(t, el); })();
+(() => { const t = (location.hash || '').slice(1);
+  if (t === 'hiro' || t === 'fondeo') { location.replace('/futuros.html#' + t); return; }   // 10-dic: viven en la Bitácora Futuros
+  const el = t && document.querySelector(`.nav-item[onclick*="nav('${t}'"]`); if (el) nav(t, el); })();
 loadJournalNotes();
 
 // ══════════════════════════════════════════

@@ -27,9 +27,20 @@
     .panel { padding-top: 12px !important; }
     .libro-btn { padding: 6px 9px !important; font-size: 11px !important; }
   }
+  /* 10-dic-2026: modo incrustado (/tradier.html?incrustado=fondeo&hoja=…) — la Bitácora Futuros carga aquí las hojas del
+     libro «Futuros fondeo» sin el menú, el selector de libros ni el botón de pánico de la Demo Tasty */
+  body.incrustado .sidebar, body.incrustado .mobile-navbar, body.incrustado #libro-barra, body.incrustado #libro-cartel { display: none !important; }
+  body.incrustado #libro-cabecera { padding: 10px 24px 0 !important; }
+  body.incrustado .content { padding-top: 0 !important; margin-left: 0 !important; }
+  body.incrustado .panel { padding-top: 12px !important; }
 </style>
 </head>
 <body>
+<script>
+// 10-dic-2026: ¿incrustada en la Bitácora Futuros? (antes de pintar, para que no parpadee el menú)
+const INCRUSTADO = (() => { try { const q = new URLSearchParams(location.search); const l = q.get('incrustado'); return l ? { libro: l, hoja: q.get('hoja') || 'dashboard' } : null; } catch (e) { return null; } })();
+if (INCRUSTADO) document.body.classList.add('incrustado');
+</script>
 <div class="app">
 <div class="mobile-navbar">
   <button class="mob-hamburger" onclick="toggleSidebar()">
@@ -139,7 +150,7 @@
     <!-- 8-dic-2026: futuros de la prueba de fondeo (A, B, C y D) como libro de la Demo Tasty. El detalle vive en /fondeo.html -->
     <div id="panel-libro-fondeo" class="panel">
       <div class="kpi-row cols-4" id="fd-kpis"></div>
-      <div class="card"><div class="card-header">Cómo leerlo</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Las cuatro cuentas de la prueba de fondeo (MES, $5 por punto, reglas de MyFundedFutures) están en todas las hojas del menú: Calendario, Posiciones, Historial, Reportes, Curvas y Hoy. Arriba de cada hoja marcas una cuenta, varias o todas para verlas juntas o separadas. El día es el de la sesión de MFFU (6 pm de la víspera a 5 pm). Reglas, saldos y aprobación: <a href="/fondeo.html" style="color:#f472b6">Prueba de fondeo</a>.</div></div>
+      <div class="card"><div class="card-header">Cómo leerlo</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Las cuentas de la prueba de fondeo (A, B, C, D1 y D2) (MES, $5 por punto, reglas de MyFundedFutures) están en todas las hojas del menú: Calendario, Posiciones, Historial, Reportes, Curvas y Hoy. Arriba de cada hoja marcas una cuenta, varias o todas para verlas juntas o separadas. El día es el de la sesión de MFFU (6 pm de la víspera a 5 pm). Reglas, saldos y aprobación: <a href="/fondeo.html" style="color:#f472b6">Prueba de fondeo</a>.</div></div>
     </div>
     <div id="panel-libro-fondeosim" class="panel">
       <div class="card"><div class="card-header">Futuros simulados · noviembre</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Del 2 al 27 de noviembre, antes de que arrancara la prueba de fondeo, simulados con las reglas de hoy sobre las mismas señales: cuenta A (15m) y B (sombra). La C no tiene decisiones tuyas en esas fechas y la D no tiene precio del MES de noviembre, por eso no salen. En noviembre no había precio del MES guardado: se simula sobre el SPX. Es un ensayo, no plata ni la prueba real; la prueba real (desde el 30-nov) está en 🏁 Futuros fondeo. Usa el menú: Calendario, Historial, Reportes, Curvas.</div></div>
@@ -1479,7 +1490,7 @@ const tablaL = (cab, filas) => filas.length
 
 function marcarLibro(libro) {
   libroActual = libro;
-  try { localStorage.setItem('demoTastyLibro', libro); } catch (e) { /* sin almacenamiento: no pasa nada */ }
+  if (!INCRUSTADO) try { localStorage.setItem('demoTastyLibro', libro); } catch (e) { /* sin almacenamiento: no pasa nada */ }
   const L = LIBROS[libro];
   document.querySelectorAll('.libro-btn').forEach((b) => {
     const on = b.dataset.libro === libro, c = LIBROS[b.dataset.libro].color;
@@ -2009,6 +2020,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
   // Libro elegido la última vez (Guillermo: "decido qué voy a observar y todas las hojas se actualizan")
+  if (INCRUSTADO) { hojaActual = HOJAS_LIBRO[INCRUSTADO.hoja] || INCRUSTADO.hoja === 'dashboard' ? INCRUSTADO.hoja : 'dashboard'; marcarLibro(INCRUSTADO.libro); setLibro(INCRUSTADO.libro); return; }
   try { const g = localStorage.getItem('demoTastyLibro'); marcarLibro('robot'); if (g && g !== 'robot') setLibro(g); }
   catch (e) { marcarLibro('robot'); }
   loadPanicStatus();
@@ -7018,7 +7030,7 @@ async function aleLoadHistory(id) {
 }
 
 // ══ INIT — arranca en Dashboard ══
-loadDashboardTradier();
+if (!INCRUSTADO) loadDashboardTradier();
 </script>
 </body>
 </html>
