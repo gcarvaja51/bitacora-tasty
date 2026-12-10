@@ -1432,6 +1432,17 @@ seccion('Ejecutor del direccional en TastyTrade (src/ejecutor_tasty.js)');
   chequear('abrir: vende la corta y compra la larga',
     abreCred.legs[0].action === 'Sell to Open' && abreCred.legs[1].action === 'Buy to Open'
     && abreCred.legs[0].symbol === 'SPXW  261109P07545000');
+  {
+    const sy = (t, k) => `SPXW261211${t}0${k}000`;
+    const ic = ejT.cuerpoOrden({ legs: { putShortSym: sy('P', 7000), putLongSym: sy('P', 6985), callShortSym: sy('C', 7000), callLongSym: sy('C', 7015) },
+      contratos: 1, credito: true }, 9.8, true);
+    chequear('ejecutor demo: una mariposa/condor arma 4 patas, 2 vendidas y 2 compradas, a crédito',
+      ic.legs.length === 4 && ic.legs.filter((l) => l.action === 'Sell to Open').length === 2 && ic['price-effect'] === 'Credit');
+    const dc = ejT.cuerpoOrden({ legs: { outerHighSym: sy('P', 7010), innerHighSym: sy('P', 7000), innerLowSym: sy('P', 6990), outerLowSym: sy('P', 6980) },
+      contratos: 1, credito: false }, 2.1, true);
+    chequear('ejecutor demo: el condor de débito abre pagando (Debit) con las internas vendidas',
+      dc['price-effect'] === 'Debit' && dc.legs.filter((l) => l.action === 'Sell to Open').map((l) => l.symbol.replace(/ /g, '')).join() === [sy('P', 7000), sy('P', 6990)].join());
+  }
   const cierraCred = ejT.cuerpoOrden({ legs: legsBP, contratos: 1, credito: true }, 2.30, false);
   chequear('cerrar un credito paga (Debit)', cierraCred['price-effect'] === 'Debit');
   chequear('cerrar: recompra la corta y vende la larga',

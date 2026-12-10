@@ -32,20 +32,35 @@ function modoValido(m) {
 
 // Orden limite de una vertical, en el formato de TastyTrade. `credito` es el de la ESTRUCTURA (Bull Put / Bear Call),
 // no el de la orden: al cerrar un credito se paga (Debit).
+// Pares (corta, larga) de una estructura: vertical (2 patas), iron condor / mariposa (4) o condor de débito (4).
+// 10-dic-2026: Mediodía y el Iron Condor pasan al demo, así que ya no basta con la vertical.
+function paresDe(legs) {
+  if (legs?.shortSym && legs?.longSym) return [[legs.shortSym, legs.longSym]];
+  if (legs?.putShortSym && legs?.putLongSym && legs?.callShortSym && legs?.callLongSym)
+    return [[legs.putShortSym, legs.putLongSym], [legs.callShortSym, legs.callLongSym]];
+  if (legs?.innerHighSym && legs?.outerHighSym && legs?.innerLowSym && legs?.outerLowSym)
+    return [[legs.innerHighSym, legs.outerHighSym], [legs.innerLowSym, legs.outerLowSym]];
+  return null;
+}
+
 function cuerpoOrden({ legs, contratos, credito }, precio, abrir) {
-  const corta = aSimboloTasty(legs?.shortSym), larga = aSimboloTasty(legs?.longSym);
-  if (!corta || !larga) throw new Error(`patas invalidas: ${legs?.shortSym} / ${legs?.longSym}`);
+  const pares = paresDe(legs);
+  if (!pares) throw new Error('patas invalidas: faltan simbolos');
   const efecto = (abrir ? !credito : credito) ? 'Debit' : 'Credit';
   const q = Math.max(1, Math.round(Number(contratos) || 1));
+  const patas = [];
+  for (const [cs, ls] of pares) {
+    const corta = aSimboloTasty(cs), larga = aSimboloTasty(ls);
+    if (!corta || !larga) throw new Error(`patas invalidas: ${cs} / ${ls}`);
+    patas.push({ 'instrument-type': 'Equity Option', symbol: corta, quantity: q, action: abrir ? 'Sell to Open' : 'Buy to Close' });
+    patas.push({ 'instrument-type': 'Equity Option', symbol: larga, quantity: q, action: abrir ? 'Buy to Open' : 'Sell to Close' });
+  }
   return {
     'time-in-force': 'Day',
     'order-type': 'Limit',
     price: Math.max(0.05, Math.abs(Number(precio) || 0)).toFixed(2),
     'price-effect': efecto,
-    legs: [
-      { 'instrument-type': 'Equity Option', symbol: corta, quantity: q, action: abrir ? 'Sell to Open' : 'Buy to Close' },
-      { 'instrument-type': 'Equity Option', symbol: larga, quantity: q, action: abrir ? 'Buy to Open' : 'Sell to Close' },
-    ],
+    legs: patas,
   };
 }
 

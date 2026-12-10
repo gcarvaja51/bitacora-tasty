@@ -10833,7 +10833,25 @@ async function checkIronCondor() {
         // real no cumple el minimo de calidad, la orden simplemente no llena — evita
         // pagar comision de apertura Y cierre por una posicion que nunca debio entrar
         // (paso justo con el IC de hoy: estimado 28.5% credito/ancho, fill real 16%).
-        const order = useDebit
+        // 10-dic: con trading.ejecutorPorFamilia.NEUTRAL = 'tasty_demo' no se manda nada a Tradier (marca cruzando las
+        // 4 patas + dry-run de TastyTrade). Si TastyTrade no lo valida, no hay trade.
+        const demoIC = ejecutorFamilia('NEUTRAL') === 'tasty_demo';
+        let demoN = null;
+        if (demoIC) {
+          const sym = (t, k) => tradier.buildOccSymbol('SPXW', strikes.expiry, t, k);
+          const legsN = useDebit
+            ? { outerHighSym: sym('P', strikes.outerHighStrike), innerHighSym: sym('P', strikes.innerHighStrike),
+                innerLowSym: sym('P', strikes.innerLowStrike), outerLowSym: sym('P', strikes.outerLowStrike) }
+            : { putShortSym: sym('P', strikes.shortStrike), putLongSym: sym('P', strikes.longStrike),
+                callShortSym: sym('C', strikes.callShortStrike), callLongSym: sym('C', strikes.callLongStrike) };
+          demoN = await ejecutorTasty.abrirDemo({ legs: legsN, contratos: contracts, credito: !useDebit });
+          if (!demoN.ok) {
+            await anotarNoAbrioDemoTasty({ familia: 'NEUTRAL', ctx, strikes: signal.strikes, motivo: demoN.motivo, etapa: demoN.etapa });
+            throw Object.assign(new Error(demoN.motivo), { demoNoAbrio: true });
+          }
+          demoN.legs = legsN;
+        }
+        const order = demoN ? { orderId: `DEMO-${Date.now()}`, status: 'filled', legs: demoN.legs } : useDebit
           ? await tradier.placeDebitCondorOrder({
               underlyingRoot: 'SPXW', expiry: strikes.expiry,
               outerHighStrike: strikes.outerHighStrike, innerHighStrike: strikes.innerHighStrike,
@@ -10864,10 +10882,10 @@ async function checkIronCondor() {
               // ejecucion a un parametro de estrategia.
               minCreditPrice:   limiteDeAperturaVertical('IRON_CONDOR', strikes.premium, null, true),
             });
-        signal.tradierOrder = { orderId: order.orderId, status: order.status, legs: order.legs };
-        anotarOrdenAceptada({ familia: 'NEUTRAL', ctx });
+        signal.tradierOrder = { orderId: order.orderId, status: order.status, legs: order.legs, ...(demoN ? { broker: 'tasty_demo' } : {}) };
+        if (!demoN) anotarOrdenAceptada({ familia: 'NEUTRAL', ctx });
         signal.status   = 'EXECUTED';
-        signal.notes    = (signal.notes ? signal.notes + ' | ' : '') + 'Auto-ejecutado en Tradier sandbox';
+        signal.notes    = (signal.notes ? signal.notes + ' | ' : '') + (demoN ? 'Auto-ejecutado en la demo de TastyTrade' : 'Auto-ejecutado en Tradier sandbox');
         signal.actionAt = new Date().toISOString();
         console.log(`[Tradier-IC] ✅ Orden enviada (${strategyName}): ${order.orderId} (${order.status})`);
 
@@ -10900,7 +10918,7 @@ async function checkIronCondor() {
         // y cada uno se marca cruzando su propio spread. Si es un condor de 2
         // patas (variante de debito), paresDePatas devuelve un solo par y la
         // cuenta es la misma.
-        const paperEntry = await marcarPaper(order.legs, 'apertura');
+        const paperEntry = demoN ? demoN.marca : await marcarPaper(order.legs, 'apertura');
         if (paperEntry.confiable) {
           console.log(`[PAPER-IC ${dte}] Apertura marcada en ${paperEntry.neto} (cruzando; al medio ` +
             `${paperEntry.netoAlMedio}, cruce ${paperEntry.costoCruce}) — cotizacion de ${paperEntry.edadSeg}s.`);
@@ -10931,9 +10949,11 @@ async function checkIronCondor() {
             contracts,
             orderId:       order.orderId,
             legs:          order.legs,
-            status:        'submitted',
-            entryFillPrice: null,
-            creditReceived: null,
+            broker:        demoN ? 'tasty_demo' : 'tradier',
+            status:        demoN ? 'filled' : 'submitted',
+            entryFillPrice: demoN ? +(-demoN.marca.neto).toFixed(2) : null,
+            creditReceived: demoN ? demoN.precio : null,
+            ...(demoN ? { feesApertura: demoN.fees, dryRunApertura: demoN.dryRun, filledAt: new Date().toISOString() } : {}),
             // Libro paper (2026-08-16) — ver marcarPaper/cerrarLibroPaper.
             paperEntry,
             paperExit:     null,
@@ -10965,7 +10985,7 @@ async function checkIronCondor() {
             cierre1DTE_ET: dte === '1DTE' ? (icCfg.cierre1DTE_ET ?? '10:30') : null,
             cierreForzadoET: icCfg.cierreForzadoET ?? '15:30',
             pinEntrada:    gate.pinState ?? null,
-            filledAt:      null,
+            ...(demoN ? {} : { filledAt: null }),
             closedAt:      null,
             closeReason:   null,
             pnl:           null,
@@ -10987,9 +11007,12 @@ async function checkIronCondor() {
         // Una señal que se genera y no se ejecuta es el evento MAS importante de
         // registrar: significa que la estrategia acerto el setup y perdio el
         // trade por plomeria.
-        signal.tradierOrder = { error: e.message };
-        console.error('[Tradier-IC] ❌ Error enviando orden:', e.message);
-        await anotarFalloDeOrden({ familia: 'NEUTRAL', error: e, ctx, strikes: signal.strikes });
+        if (e.demoNoAbrio) { signal.tradierOrder = { skipped: true, reason: `Demo TastyTrade no abrió: ${e.message}` }; }
+        else {
+          signal.tradierOrder = { error: e.message };
+          console.error('[Tradier-IC] ❌ Error enviando orden:', e.message);
+          await anotarFalloDeOrden({ familia: 'NEUTRAL', error: e, ctx, strikes: signal.strikes });
+        }
       }
     } else if (IS_PRODUCTION && !useDebit) {
       // Ejecución pausada: se mide en la sombra qué habría pasado con el piso
@@ -11091,22 +11114,32 @@ async function checkMediodia() {
                       spot: ctx.spxPrice, distanciaAlCentro: ctx.spxPrice ? +(ctx.spxPrice - c.centro).toFixed(2) : null,
                       creditoMid: credito, regla: R };
 
-    let order;
-    try {
-      order = await tradier.placeIronCondorOrder({
-        underlyingRoot: 'SPXW', expiry: fecha,
-        putShortStrike: c.centro, putLongStrike: strikes.longStrike,
-        callShortStrike: c.centro, callLongStrike: strikes.callLongStrike,
-        quantity: 1,
-        minCreditPrice: limiteDeAperturaVertical('IRON_CONDOR', credito, null, true),
-      });
-    } catch (e) {
-      console.error('[MEDIODIA] ❌ Error enviando orden:', e.message);
-      await anotarFalloDeOrden({ familia: 'MEDIODIA', error: e, ctx, strikes });
-      return;
+    let order, demoM = null;
+    if (ejecutorFamilia('MEDIODIA') === 'tasty_demo') {
+      // 10-dic: demo de TastyTrade (marca cruzando las 4 patas + dry-run), nunca una orden. Si no valida, no hay trade.
+      demoM = await ejecutorTasty.abrirDemo({ legs, contratos: 1, credito: true });
+      if (!demoM.ok) {
+        await anotarNoAbrioDemoTasty({ familia: 'MEDIODIA', ctx, strikes, motivo: demoM.motivo, etapa: demoM.etapa });
+        return;
+      }
+      order = { orderId: `DEMO-${Date.now()}`, status: 'filled', legs };
+    } else {
+      try {
+        order = await tradier.placeIronCondorOrder({
+          underlyingRoot: 'SPXW', expiry: fecha,
+          putShortStrike: c.centro, putLongStrike: strikes.longStrike,
+          callShortStrike: c.centro, callLongStrike: strikes.callLongStrike,
+          quantity: 1,
+          minCreditPrice: limiteDeAperturaVertical('IRON_CONDOR', credito, null, true),
+        });
+      } catch (e) {
+        console.error('[MEDIODIA] ❌ Error enviando orden:', e.message);
+        await anotarFalloDeOrden({ familia: 'MEDIODIA', error: e, ctx, strikes });
+        return;
+      }
+      anotarOrdenAceptada({ familia: 'MEDIODIA', ctx });
     }
-    anotarOrdenAceptada({ familia: 'MEDIODIA', ctx });
-    const paperEntry = await marcarPaper(order.legs, 'apertura');
+    const paperEntry = demoM ? demoM.marca : await marcarPaper(order.legs, 'apertura');
 
     await withExecutionsLock(() => {
       const executions = loadTradierExecutions();
@@ -11128,9 +11161,11 @@ async function checkMediodia() {
         contracts:      1,
         orderId:        order.orderId,
         legs:           order.legs,
-        status:         'submitted',
-        entryFillPrice: null,
-        creditReceived: null,
+        broker:         demoM ? 'tasty_demo' : 'tradier',
+        status:         demoM ? 'filled' : 'submitted',
+        entryFillPrice: demoM ? +(-demoM.marca.neto).toFixed(2) : null,
+        creditReceived: demoM ? demoM.precio : null,
+        ...(demoM ? { feesApertura: demoM.fees, dryRunApertura: demoM.dryRun } : {}),
         paperEntry,
         paperExit:      null,
         paperPnl:       null,
@@ -11140,7 +11175,7 @@ async function checkMediodia() {
         cierre1DTE_ET:  null,
         cierreForzadoET: R.cierreForzadoET,
         mediodia:       detalle,
-        filledAt:       null,
+        filledAt:       demoM ? new Date().toISOString() : null,
         closedAt:       null,
         closeReason:    null,
         pnl:            null,
@@ -12154,8 +12189,10 @@ async function checkIronCondorTPSLImpl() {
       // una reconciliación que no va a llegar — ver verificarCierreAnterior para
       // el caso real que motivó esto. Va ANTES del cooldown a propósito: si el
       // rechazo ya está confirmado, no hay orden viva que respetar.
-      if (await verificarCierreAnterior(ex, 'Tradier-IC-TPSL')) cambios = true;
-      if (await frenoDeCierre(ex, 'Tradier-IC-TPSL')) { cambios = true; continue; }
+      if (!esDemoTasty(ex)) {   // 10-dic: uno del demo nunca tuvo orden en Tradier
+        if (await verificarCierreAnterior(ex, 'Tradier-IC-TPSL')) cambios = true;
+        if (await frenoDeCierre(ex, 'Tradier-IC-TPSL')) { cambios = true; continue; }
+      }
 
       // Mismo fix que checkDirectionalTPSLImpl (2026-07-15) — sin este freno, si
       // la orden de cierre no se llena al instante, el siguiente ciclo (90s
@@ -12311,6 +12348,23 @@ async function checkIronCondorTPSLImpl() {
 
       if (!IS_PRODUCTION) {
         console.log(`[Tradier-IC-TPSL] (local, no ejecuta) tocaría cerrar por ${cerrarPor} — orden ${ex.orderId}.`);
+        continue;
+      }
+
+      // 10-dic: cierre en la demo de TastyTrade (las 4 patas cruzando + dry-run), en el acto y con su P&L
+      if (esDemoTasty(ex)) {
+        try {
+          const rc = await ejecutorTasty.cerrarDemo({ legs: ex.legs, contratos: ex.contracts, credito: !esDebito, feesApertura: ex.feesApertura ?? null });
+          if (!rc.ok) { console.warn(`[DEMO-IC] ${ex.id}: no se pudo cerrar por ${cerrarPor} (${rc.motivo}) — se reintenta.`); continue; }
+          ex.triggerCierre = { ...(dbgIC || {}), motivo: cerrarPor, at: new Date().toISOString() };
+          sellarCierre(ex, cerrarPor, 'DEMO-IC');
+          Object.assign(ex, asentarCierreDemo(ex, rc));
+          logStrategyEvent({ strategyFamily: ex.strategyFamily || 'NEUTRAL', stage: 'CIERRE_DISPARADO', passed: true,
+            reason: `${cerrarPor} en ${ex.id} (demo TastyTrade): salida ${rc.precio} cruzando | P&L $${ex.paperPnl?.bruto ?? '?'} bruto`,
+            snapshot: ex.triggerCierre });
+          cambios = true;
+          console.log(`[DEMO-IC] ✅ ${ex.id} cerrado por ${cerrarPor}: bruto $${ex.paperPnl?.bruto ?? '?'}, neto $${ex.paperPnl?.neto ?? '?'}`);
+        } catch (eDemo) { console.error(`[DEMO-IC] ❌ Error cerrando ${ex.id}:`, eDemo.message); }
         continue;
       }
 
