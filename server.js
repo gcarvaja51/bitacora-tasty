@@ -17416,7 +17416,20 @@ async function senalesSesionMes(fechaPedida) {
         dia.push({ tt: TT, lado: x.lado, fin: x.fin, ms, hm: x.hm, c: precioEn(ms) ?? null, cSpx: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: false });
       }
     }
-    return { ses, fecha, contrato, velas, previas, senales: [...noche, ...dia].sort((a, b) => a.ms - b.ms) };
+    // 9-dic (Guillermo: "hay una señal de compra a las 19:04... ¿no debería esperar hasta las 19:15?"): la regla de precio no mira
+    // las ventanas de apertura, así que la señal existe, pero ninguna cuenta la toma y C no puede aprobarla. Se marca `ventana`
+    // (bolsa, tipo antes/espera, desde–hasta) y pasaA/pasaB quedan en false para que las pantallas la pinten en gris con el porqué.
+    const senales = [...noche, ...dia].sort((a, b) => a.ms - b.ms);
+    try {
+      const { ventanasApertura, esperasApertura } = require('./src/fondeo_demo');
+      const h12 = (m) => { m = ((m % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mi = m % 60; return `${h % 12 || 12}:${String(mi).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+      const vent = [...ventanasApertura(fecha).map(([a, b, n]) => [a, b, n, 'antes']), ...esperasApertura(fecha).map(([a, b, n]) => [a, b, n, 'espera'])];
+      for (const s of senales) {
+        const w = vent.find(([a, b]) => s.ms >= a && s.ms < b);
+        if (w) { s.ventana = { bolsa: w[2], tipo: w[3], desde: h12(realDeMs(w[0])), hasta: h12(realDeMs(w[1])), min: w[1] - w[0] }; s.pasaA = false; s.pasaB = false; }
+      }
+    } catch { /* sin ventanas: las señales salen como siempre */ }
+    return { ses, fecha, contrato, velas, previas, senales };
 }
 app.get('/api/mes', async (req, res) => {
   try {

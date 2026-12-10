@@ -1911,7 +1911,7 @@ function lienzoNocheMes(ctx, W, H) {
     const yv = sBase.priceToCoordinate(compra ? v.l : v.h); if (yv == null || yv < -20 || yv > H) continue;
     const n = usadas.get(k + s.lado) || 0; usadas.set(k + s.lado, n + 1);   // dos en la misma vela: una debajo de la otra
     const col = pasa ? (compra ? '8,153,129' : '242,54,69') : '107,114,128';
-    const txt = (pasa ? (s.tt === 15 ? 'A' : 'B') : '') + s.tt + (s.reentrada ? ' +' + (s.orden - 1) : '') + (s.madura ? ' madura' : '');
+    const txt = (pasa ? (s.tt === 15 ? 'A' : 'B') : '') + s.tt + (s.reentrada ? ' +' + (s.orden - 1) : '') + (s.madura ? ' madura' : '') + (s.ventana ? ' · ' + s.ventana.bolsa : '');
     ctx.font = 'bold 10px Inter, system-ui';
     const w = ctx.measureText(txt).width + 10, h = 14, fl = 5, gap = 4 + n * (h + fl + 2);
     const yTop = compra ? yv + gap + fl : yv - gap - fl - h;
@@ -1924,12 +1924,20 @@ function lienzoNocheMes(ctx, W, H) {
     const sD = { ...s, c: s.c };   // fin real (hora de NY) y precio del MES: así lo espera el panel de aprobación
     const ay = caja(`${compra ? '▲ COMPRA' : '▼ VENTA'} de noche · ${s.tt}m / 2m${s.reentrada ? ' · re-entrada +' + (s.orden - 1) : ''}`, compra ? '#089981' : '#f23645',
       `Vela de 2 min de las <b>${s.hm}</b> · precio del MES <span class="v">${fP((+s.c).toFixed(2))}</span> · puntaje ${s.pts ?? '—'}/100<br>Regla de precio y EMAs calculada sobre el MES (de noche el SPX no cotiza) · ATR ${s.atr}<br>`
-      + (s.madura ? (s.tt === 5 ? '<b>Tendencia madura</b>: ya van 5 señales de 5m en esta fase.' : '<b>Tendencia madura</b>: ya van 3 señales de 15m en esta fase (o 4 impulsos).') + ' La regla no la cuenta y las cuentas automáticas no la toman; tú puedes aprobarla.' : pasa ? `<b style="color:#22c55e">La toma la cuenta ${s.tt === 15 ? 'A' : 'B'}</b>` : `No pasa el filtro de ${s.tt === 15 ? 'A (ATR 15m ≥ 12)' : 'B (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am)'}: la cuenta automática no la toma`),
+      + (s.ventana ? txtVentana(s) : s.madura ? (s.tt === 5 ? '<b>Tendencia madura</b>: ya van 5 señales de 5m en esta fase.' : '<b>Tendencia madura</b>: ya van 3 señales de 15m en esta fase (o 4 impulsos).') + ' La regla no la cuenta y las cuentas automáticas no la toman; tú puedes aprobarla.' : pasa ? `<b style="color:#22c55e">La toma la cuenta ${s.tt === 15 ? 'A' : 'B'}</b>` : `No pasa el filtro de ${s.tt === 15 ? 'A (ATR 15m ≥ 12)' : 'B (ATR 5m ≥ 6, sin 8 pm–2 am ni 8–9:30 am)'}: la cuenta automática no la toma`),
       'Fase 2/4 en 15 min (o 5 min), impulso y pullback a la EMA 10 de 2 min, gatillo saliendo de las EMAs.');
     zona(x - w / 2, compra ? yv + gap : yTop, w, h + fl, ay + AY_CLIC, { tt: s.tt, s: sD });
     marcaDecision(ctx, s.tt, sD, x, yTop, w, h);
   }
   ctx.restore();
+}
+// 9-dic (Guillermo: "hay una señal de compra a las 19:04... ¿no debería esperar hasta las 19:15?"): las señales que caen en una
+// ventana de apertura (5 min antes, o la espera después de Asia, Londres y NY) van en gris y la ayuda explica por qué no se toman.
+function txtVentana(s) {
+  const w = s.ventana; if (!w) return '';
+  return w.tipo === 'espera'
+    ? `<b>Ventana de apertura de ${w.bolsa}</b> (${w.desde} – ${w.hasta}): en los primeros ${w.min} min después de que abre una bolsa entra mucho volumen de golpe y el precio da tirones bruscos en los dos sentidos; un stop de 20 puntos se puede tocar sin que la tendencia haya cambiado. Por eso la prueba no abre nada ahí: <b>las cuentas automáticas no la toman y la cuenta C no puede aprobarla</b>. Si la tendencia sigue, la próxima señal desde las ${w.hasta} sí vale.`
+    : `<b>5 min antes de la apertura de ${w.bolsa}</b> (${w.desde} – ${w.hasta}): las cuentas cierran todo lo abierto y no abren nada, para no quedar con una posición encima en el tirón de la apertura. <b>Las cuentas automáticas no la toman y la cuenta C no puede aprobarla</b>.`;
 }
 // la vela de cada entrada, partida en fucsia en el precio de entrada (pintarVelaEntrada). MES: las entradas de la cuenta C.
 // SPX (8-dic): las entradas de las señales 15m/2m (al cierre de la vela de 2 min del gatillo) y las de C traducidas con la base MES−SPX.
