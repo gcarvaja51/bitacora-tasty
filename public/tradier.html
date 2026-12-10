@@ -67,7 +67,8 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
     <div class="nav-item" onclick="nav('curvas',this)"><span class="icon">⌁</span> Curvas</div>
     <!-- 8-dic-2026: Watchlist fuera del menú (Guillermo: "quitemos watchlist") -->
     <!-- 8-dic-2026: Monitor SPX fuera del menú (Guillermo: "quitemos monitor de spx"); el panel y su código siguen, sin entrada -->
-    <div class="nav-item" onclick="nav('wheel',this)"><span class="icon">🔄</span> La Rueda</div>
+    <!-- 10-dic-2026: La Rueda fuera del menú (depuración; la cuenta sandbox de Tradier no autoriza desde el 1-dic). El panel sigue -->
+    <div style="display:none" class="nav-item" onclick="nav('wheel',this)"><span class="icon">🔄</span> La Rueda</div>
     <div class="nav-item" onclick="nav('bp',this)"><span class="icon">⚖</span> Buying Power</div>
     <div class="nav-item" onclick="nav('ai',this)"><span class="icon">🤖</span> IA Análisis</div>
     <div class="nav-item" onclick="nav('today',this)"><span class="icon">◎</span> Hoy</div>

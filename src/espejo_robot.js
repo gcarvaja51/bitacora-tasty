@@ -56,7 +56,8 @@ function riesgoMaximo(patas, neto) {
 }
 
 function crearEspejoRobot({ dataDir, cotizar, dryRun, leerEjecuciones, libro = () => null, pnlTradier = () => null,
-                            ahora = () => new Date(), familias = FAMILIAS, archivo = 'espejo_robot.json' }) {
+                            ahora = () => new Date(), familias = FAMILIAS, archivo = 'espejo_robot.json',
+                            cierreSubyacente = async () => null }) {
   const ARCHIVO = path.join(dataDir, archivo);
   const cargar = () => { try { return JSON.parse(fs.readFileSync(ARCHIVO, 'utf8')); } catch (e) { return null; } };
   const guardar = (L) => fs.writeFileSync(ARCHIVO, JSON.stringify(L, null, 1), 'utf8');
@@ -155,6 +156,21 @@ function crearEspejoRobot({ dataDir, cotizar, dryRun, leerEjecuciones, libro = (
         if (String(ex.timestamp) < L.desde || ex.status !== 'filled') continue;
         try { const r = await abrir(L, ex); if (r !== 'ESPERA') hechos.push(`${ex.strategyFamily} ${ex.id}: ${r}`); }
         catch (e) { hechos.push(`${ex.id}: error al abrir (${e.message})`); }
+      }
+      // 10-dic (Guillermo: "cerrarlas al vencimiento"): un gemelo cuyo vencimiento ya pasó se liquida al intrínseco con el cierre
+      // oficial del SPX de ese día, aunque Tradier lo siga dando por abierto (la cuenta no autoriza desde el 1-dic y nunca reconcilió:
+      // 4 Mediodía de noviembre quedaron "abiertas" semanas). Índice = liquidación en efectivo.
+      const hoyET = ahora().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      for (const g of L.registros.filter((x) => x.status === 'filled')) {
+        const vto = g.expiry || (g.patas && g.patas[0] && g.patas[0].vto);
+        if (!vto || vto >= hoyET) continue;
+        let px = null; try { px = await cierreSubyacente(vto); } catch (e) { /* se reintenta */ }
+        if (!(px > 0)) continue;
+        const salida = r2(g.patas.reduce((a, p) => a + p.q * Math.max(0, p.tipo === 'C' ? px - p.strike : p.strike - px), 0));
+        Object.assign(g, { status: 'closed', closedAt: `${vto}T21:00:00.000Z`, closeReason: 'VENCIMIENTO', salida: { at: `${vto}T21:00:00.000Z`, precio: salida, fees: 0, subyacente: px },
+          feesCierre: 0, pnlBruto: r2((g.entrada.precio + salida) * 100), nota: `liquidado al vencimiento con el cierre del SPX del ${vto} (${px})` });
+        g.pnlNeto = r2(g.pnlBruto - (g.feesApertura || 0));
+        hechos.push(`${g.strategyFamily} ${g.id}: VENCIDA (SPX ${px}, ${g.pnlNeto})`);
       }
       for (const g of L.registros.filter((x) => x.status === 'filled')) {
         const ex = porId.get(g.espejoDe);

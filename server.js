@@ -9098,7 +9098,19 @@ const espejoRobot = crearEspejoRobot({
   leerEjecuciones: () => loadTradierExecutions(),
   libro: () => { try { return cuentaDemoTendenciaActual(); } catch (e) { return null; } },
   pnlTradier: (ex) => { try { return require('./src/pnl_oficial').resultadoOficial(ex)?.pnl ?? null; } catch (e) { return null; } },
+  // 10-dic: cierre oficial del SPX de un día (Yahoo ^GSPC diario), para liquidar al vencimiento los gemelos que Tradier no cerró
+  cierreSubyacente: async (fecha) => {
+    const c = cierresSpxDiarios.datos;
+    if (!c || Date.now() - cierresSpxDiarios.ts > 3600000) {
+      const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=3mo&interval=1d', { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
+      const j = await r.json(), x = j.chart.result[0], m = {};
+      x.timestamp.forEach((t, i) => { const v = x.indicators.quote[0].close[i]; if (v) m[calendario.fechaET(new Date(t * 1000))] = +v.toFixed(2); });
+      Object.assign(cierresSpxDiarios, { datos: m, ts: Date.now() });
+    }
+    return cierresSpxDiarios.datos[fecha] ?? null;
+  },
 });
+const cierresSpxDiarios = { datos: null, ts: 0 };
 const espejoRobotActivo = () => String(process.env.ESPEJO_ROBOT || 'encendido').toLowerCase() !== 'apagado';
 // Cada 10 s de 9:30 a 16:30 ET (la media hora extra es para asentar los cierres del final del día).
 setInterval(() => {
