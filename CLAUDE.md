@@ -900,7 +900,7 @@ en cada trade (`filtrosV2`) y en el log (etapas `V2_FILTROS` / `V2_BLOQUEA`).
   que veta ganan con TP 75%), pero Guillermo eligió el paquete completo por ser el más parejo.
 
 ### Ejecutor — Tradier o demo de TastyTrade (`src/ejecutor_tasty.js`, 2026-11-09)
-La bitácora de `public/tradier.html` se llama **DEMO-TASTY** desde el 2026-11-09 (pedido de
+**Desde el 10-dic-2026 se llama «Bitácora Opciones»** (Guillermo: *"bitacora opciones, esta bien"*; título, menú, manifiesto —`short_name` «Opciones»— y saludo de la IA; la URL `/tradier.html`, la carpeta y los identificadores no cambian; las bitácoras quedan: Tasty real, Opciones, Futuros y Polymarket). La bitácora de `public/tradier.html` se llama **DEMO-TASTY** desde el 2026-11-09 (pedido de
 Guillermo: diferenciarla de la Bitácora Tasty, que es la cuenta con dinero real). Solo cambió el
 nombre visible y el manifiesto; la URL `/tradier.html` y los identificadores del código siguen
 igual. En iOS hay que borrar el icono viejo y volver a crearlo para ver el nombre nuevo.
