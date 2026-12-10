@@ -17584,6 +17584,9 @@ app.post('/api/maestro/evento', async (req, res) => {
     const fecha = fondeoDemo.sesionAhora().dia;
     if (b.tipo === 'abrir') {
       const contratos = Math.round(+b.contratos), precio = +b.precio, sen = b.senal || null;
+      // TradingView tiene UNA posición de MES: si C conserva otra nacida en TV (p. ej. una que había saltado por un tope y después
+      // se abrió al cambiar la regla), ya no existe en TV → se anula (10-dic, la prueba de las 3:48 se coló en la de las 3:53)
+      for (const v of fondeoDemo.abiertasTv()) { const x = fondeoDemo.decidir({ fecha, tt: v.tt, lado: v.lado, fin: v.fin, decision: 'excluir', nota: 'TV: posición vieja, ya cerrada en TradingView' }); maestro.anotar({ tipo: 'anulada', lado: v.lado, fin: v.fin, ok: !!x.ok, error: x.error || null }); }
       const dec = sen && sen.tt && sen.fin
         ? fondeoDemo.decidir({ fecha, tt: +sen.tt, lado, fin: +sen.fin, decision: 'aprobar', contratos, precioTv: precio, origen: 'tv', nota: 'TV · clic maestro (aprobada en Discord data / ntfy)' })
         : fondeoDemo.decidir({ fecha, lado, decision: 'manual', contratos, precioTv: precio, origen: 'tv', nota: 'TV · clic maestro' });
@@ -17614,6 +17617,8 @@ app.post('/api/maestro/evento', async (req, res) => {
       return res.json(r);
     }
     if (b.tipo === 'cerrar') {
+      // plano en TV: cierra TODAS las de C nacidas en TV de ese lado (la más reciente abajo, como siempre)
+      for (const v of fondeoDemo.abiertasTv().filter((a) => a.lado === lado).slice(1)) fondeoDemo.decidir({ fecha, tt: v.tt, lado, fin: v.fin, decision: 'cerrar' });
       // las ejecuciones reales del MES en TradingView (precio y cantidad de cada fill) cierran la pata MES del registro
       const l = maestroReg.leer(), reg = [...l].reverse().find((x) => x.lado === lado && !x.mes.cerrado);
       if (reg) {
@@ -17656,6 +17661,9 @@ app.get('/api/maestro/registro', (req, res) => {
     res.json({ ok: true, vigilanteVivo: maestro.vivo(), vigilante: maestro.info(), filas: filas.reverse(), resumen: { mes: resumen('mes'), cuentaC: resumen('cuentaC'), vertical: resumen('vertical') } });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// una sola vez (10-dic): la venta de prueba de las 3:48 pm (ya cerrada en TV a las 3:51) se abrió en C al quitar el tope de +800
+setTimeout(() => { try { const d = fondeoDemo.estado.decisiones.find((x) => x.fecha === '2026-12-10' && x.origen === 'tv' && +x.fin === 948 && !x.excluida);
+  if (d) console.log('[MAESTRO] anular prueba 15:48:', JSON.stringify(fondeoDemo.decidir({ fecha: d.fecha, tt: d.tt, lado: d.lado, fin: d.fin, decision: 'excluir', nota: 'TV: prueba de las 3:48, cerrada en TradingView a las 3:51' }))); } catch (e) { console.error('[MAESTRO] anular prueba:', e.message); } }, 20000);
 app.post('/api/maestro/prueba', (req, res) => {
   if (!claveClicOk(req)) return res.status(401).json({ ok: false, error: 'clave inválida' });
   clicReal.MAESTRO.prueba = !!(req.body || {}).activo;

@@ -791,7 +791,7 @@ class FondeoDemo {
       const a = vivas.find((x) => x.lado === d.lado && x.senal === hm(+d.fin));
       return a ? { fecha: d.fecha, tt: d.tt, lado: d.lado, fin: d.fin, entrada: a.entrada, contratos: a.contratos, stop: a.stop, meta: a.meta ?? null,
                    mitad: a.parcialHecho ? null : (a.mitad ?? null), parcialHecho: !!a.parcialHecho } : null;
-    }).filter(Boolean);
+    }).filter(Boolean).sort((a, b) => b.fin - a.fin);   // la más reciente primero: es la que está viva en TradingView
   }
   decisionesConResultado() {
     const hoy = this.cal.fechaET(), velas = this.hiro.serie(hoy).velas;
