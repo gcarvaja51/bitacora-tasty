@@ -159,3 +159,7 @@ mes_respaldo/
 gamma_daemon/PAUSADO
 fondeo_notas.json
 fondeo_fotos/
+
+# 10-dic: clic maestro (vigilante del PC)
+scripts/clic_maestro.log
+scripts/clic_maestro.STOP

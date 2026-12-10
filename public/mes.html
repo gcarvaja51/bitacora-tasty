@@ -352,7 +352,7 @@ function marcas() {
     if (h && datos.fecha === datos.sesionEnCurso.dia) for (const t of [...(h.trades || []), ...(h.abiertas || [])]) {
       const clave = t.hora + t.lado + t.entrada; if (vistas.has(clave)) continue; vistas.add(clave);
       const m = +t.hora.slice(0, 2) * 60 + +t.hora.slice(3, 5), k = Math.floor(msDeReal(m) / tf) * tf, v = datos.velas.find((x) => Math.floor(x[5] / tf) * tf === k); if (!v) continue;
-      ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: t.lado === 'C' ? 'belowBar' : 'aboveBar', shape: 'circle', color: '#e040fb', text: 'C' + (t.tt === 0 ? ' M' : '') });
+      ms.push({ time: tNY(v[0] - (v[5] - k) * 60000), position: t.lado === 'C' ? 'belowBar' : 'aboveBar', shape: 'circle', color: '#e040fb', text: 'C' + (t.origen === 'tv' ? ' TV' : t.tt === 0 ? ' M' : '') });
     } }
   // 3-dic: las ejecuciones de A y B al precio del MES (de día la sugerencia salió del SPX; de noche, del MES)
   for (const [id, color] of [['A', '#38bdf8'], ['B', '#f59e0b']]) { const c = fondeo && fondeo.cuentas && fondeo.cuentas.find((x) => x.id === id), h = c && c.hoy, vistas = new Set();

@@ -282,7 +282,7 @@ if (!MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1') hiro.start();
 const { Mes, contratoDe: contratoMes, realDeMs, sesionDe: sesionMesDe } = require('./src/mes');
 const mes = new Mes({ tt, dataDir: DATA_DIR, log: (m) => console.log(m) });
 if (!MODO_PRUEBAS && process.env.MES_APAGADO !== '1') mes.start();
-const { FondeoDemo, pasaFiltroNoche } = require('./src/fondeo_demo');
+const { FondeoDemo, pasaFiltroNoche, CONFIG: CONFIG_FONDEO } = require('./src/fondeo_demo');
 const fondeoDemo = new FondeoDemo({ hiro, calendario, dataDir: DATA_DIR, log: (m) => console.log(m), mes });
 if (!MODO_PRUEBAS && process.env.FONDEO_DEMO_APAGADO !== '1') { setTimeout(() => fondeoDemo.tick(), 20000); setInterval(() => fondeoDemo.tick(), 60000); setInterval(() => fondeoDemo.vigilarNiveles(), 2000); }   // 8-dic: TP/stop en segundos, no al minuto
 // 3-dic-2026: 5.º libro de la Demo Tasty, US500 futuros (señal 15m/2m de Discord data sobre el precio del SPX, $5/pt). Usa las
@@ -9298,6 +9298,7 @@ const clicReal = crearClicReal({
   }).catch(() => {}),
 });
 clicReal.vigilar();
+clicReal.vigilarMaestro();   // 10-dic: TP $55 / SL 75 % del vertical del clic maestro
 // Contexto siempre listo para el clic (2026-10-19, Guillermo: "OK, procedamos"). Armarlo cuesta ~45 s; si al hacer
 // clic el ultimo tenia mas de 90 s, la ventana de validacion tardaba ~40 s en vez de ~15. En horario de mercado se
 // rearma solo cada 45 s (nunca dos a la vez).
@@ -17524,11 +17525,142 @@ if (!MODO_PRUEBAS) setInterval(avisarSenalesFondeo, 30000);
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")
 // 3-dic: la respuesta espera el recálculo de la cuenta (un cierre, una aprobación o un ajuste ya se ven al volver)
 app.post('/api/fondeo-demo/decision', async (req, res) => {
-  try { const b = req.body || {}; const r = fondeoDemo.decidir({ fecha: String(b.fecha || ''), tt: b.tt, lado: String(b.lado || ''), fin: b.fin, decision: String(b.decision || ''), nota: b.nota, precioSenal: b.precio, contratos: b.contratos, stop: b.stop, meta: b.meta, mitad: b.mitad }); if (r && r.ok) await Promise.race([fondeoDemo.tick(), new Promise((ok) => setTimeout(ok, 8000))]);
+  try { const b = req.body || {};
+    // 10-dic (clic maestro; Guillermo: "dejemos la posibilidad de ejecutar desde discord o celular hacia TV"): con el vigilante del PC
+    // vivo, aprobar una señal o entrar a mano NO registra C aquí: manda la orden de MES a TradingView, y es el fill de TradingView el
+    // que registra C (al precio de TV), marca Discord data y abre el vertical. Sin vigilante, todo como antes.
+    if ((b.decision === 'aprobar' || b.decision === 'manual') && b.aTV !== false && maestro.vivo()) {
+      const pd = maestro.pedir({ lado: String(b.lado || ''), contratos: Math.round(+b.contratos) || 6, senal: b.decision === 'aprobar' ? { tt: +b.tt, fin: +b.fin, fecha: String(b.fecha || '') } : null, nota: b.nota || '' });
+      if (b.nota === 'desde ntfy') ntfyFondeo({ title: pd.ok ? `➡️ Enviada a TradingView: ${b.lado === 'C' ? 'compra' : 'venta'} ${pd.pedido.contratos} MES` : '⚠️ No se pudo', message: pd.ok ? 'La orden sale en TradingView; desde ahí se registra la cuenta C y el vertical.' : String(pd.error), priority: 3, tags: [pd.ok ? 'arrow_right' : 'warning'] });
+      return res.json(pd.ok ? { ok: true, enviadoTV: true, pedido: pd.pedido } : pd);
+    }
+    const r = fondeoDemo.decidir({ fecha: String(b.fecha || ''), tt: b.tt, lado: String(b.lado || ''), fin: b.fin, decision: String(b.decision || ''), nota: b.nota, precioSenal: b.precio, contratos: b.contratos, stop: b.stop, meta: b.meta, mitad: b.mitad }); if (r && r.ok) await Promise.race([fondeoDemo.tick(), new Promise((ok) => setTimeout(ok, 8000))]);
     // 6-dic: la respuesta a un botón de ntfy vuelve como otro aviso (el celular no muestra la respuesta del servidor)
     if (b.nota === 'desde ntfy') ntfyFondeo({ title: r && r.ok ? (b.decision === 'aprobar' ? `✅ Aprobada: ${b.lado === 'C' ? 'compra' : 'venta'} ${b.contratos} MES (cuenta C)` : '❌ Rechazada') : '⚠️ No se pudo', message: r && r.ok ? (b.decision === 'aprobar' ? 'Entra al precio de este minuto. Stop, mitad y TP se ven en /mes.html y en Discord data.' : 'Queda anotada como rechazada.') : String((r && r.error) || 'error'), priority: 3, tags: [r && r.ok ? 'white_check_mark' : 'warning'] });
     res.json(r); }
   catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+
+// ── Clic maestro (10-dic-2026) ─────────────────────────────────────────────────────────────────────────────────────────
+// Guillermo: "con el click de entrada de la prueba de fondeo quiero que se ejecuten 3 cosas... trading view es el sitio donde
+// ejecutamos, la estrategia de entrada y salida la analizamos en discord data... la salida va con los criterios de C... si hago algún
+// cambio de tp o sl en tv debería reflejarse en C". El vigilante del PC (scripts/clic_maestro.py) lee la posición de MES del Paper
+// Trading de TradingView (después, la cuenta de MFFU) cada segundo y avisa aquí:
+//   abrir   → registra la entrada en la cuenta C al precio del fill de TV (origen 'tv', etiqueta "TV" en Discord data) y, en paralelo,
+//             abre el vertical 0DTE del SPX (clicReal.abrirMaestro: ATM, demo, TP $55 / SL 75 %, 9:31–15:15). Devuelve los niveles de
+//             C (stop 20, mitad +5, TP +10) para que el vigilante ponga esas órdenes en TradingView.
+//   ajustar → el stop / TP / mitad que movió Guillermo en TradingView pasa a C.
+//   cerrar  → quedó plano en TradingView: cierra C a mano si seguía abierta.
+//   latido  → el vigilante sigue vivo; devuelve las órdenes pedidas desde Discord data / ntfy para ponerlas en TradingView.
+// GET /api/maestro/estado: vigilante, posiciones de C nacidas en TV con sus niveles de ahora (el stop sigue al precio) y bitácora.
+const MAESTRO_REG = path.join(DATA_DIR, 'clic_maestro.json');
+const maestroReg = {
+  leer: () => { try { return JSON.parse(fs.readFileSync(MAESTRO_REG, 'utf8')); } catch { return []; } },
+  guardar: (l) => { try { fs.writeFileSync(MAESTRO_REG, JSON.stringify(l.slice(-500), null, 1)); } catch (e) { console.error('[MAESTRO] registro:', e.message); } },
+  cambiar: (id, f) => { const l = maestroReg.leer(), r = l.find((x) => x.id === id); if (r) { f(r); maestroReg.guardar(l); } return r; },
+};
+const maestro = (() => {
+  let latido = 0, info = {};
+  const pedidos = [], eventos = [];
+  const anotar = (e) => { eventos.unshift({ cuando: new Date().toISOString(), ...e }); eventos.length = Math.min(eventos.length, 60); };
+  return {
+    vivo: () => Date.now() - latido < 20000,
+    latir: (i) => { latido = Date.now(); info = i || {}; const fuera = pedidos.filter((p) => Date.now() - p.creado < 60000); pedidos.length = 0; return fuera; },
+    pedir: ({ lado, contratos, senal, nota }) => {
+      if (!['C', 'V'].includes(lado)) return { ok: false, error: 'lado inválido' };
+      if (!(contratos >= 1 && contratos <= 30)) return { ok: false, error: 'contratos entre 1 y 30' };
+      const pedido = { id: 'pd-' + Date.now(), lado, contratos, senal, nota: String(nota).slice(0, 100), creado: Date.now() };
+      pedidos.push(pedido); anotar({ tipo: 'pedido', ...pedido });
+      return { ok: true, pedido };
+    },
+    anotar, eventos: () => eventos, info: () => ({ ...info, latido: latido ? new Date(latido).toISOString() : null }),
+  };
+})();
+app.post('/api/maestro/evento', async (req, res) => {
+  if (!claveClicOk(req)) return res.status(401).json({ ok: false, error: 'clave inválida' });
+  const b = req.body || {}, t0 = Date.now(), lado = String(b.lado || '');
+  try {
+    if (b.tipo === 'latido') return res.json({ ok: true, pedidos: maestro.latir(b.info), abiertas: fondeoDemo.abiertasTv() });
+    const fecha = fondeoDemo.sesionAhora().dia;
+    if (b.tipo === 'abrir') {
+      const contratos = Math.round(+b.contratos), precio = +b.precio, sen = b.senal || null;
+      const dec = sen && sen.tt && sen.fin
+        ? fondeoDemo.decidir({ fecha, tt: +sen.tt, lado, fin: +sen.fin, decision: 'aprobar', contratos, precioTv: precio, origen: 'tv', nota: 'TV · clic maestro (aprobada en Discord data / ntfy)' })
+        : fondeoDemo.decidir({ fecha, lado, decision: 'manual', contratos, precioTv: precio, origen: 'tv', nota: 'TV · clic maestro' });
+      // el vertical va aparte: no demora la respuesta (el vigilante pone las órdenes de MES con estos niveles)
+      const reg = { id: 'cm-' + Date.now(), fecha, abierto: new Date().toISOString(), lado, contratos, precio, senal: sen,
+                    cuentaC: dec.ok ? { at: dec.decision.at, hora: null } : { error: dec.error }, vertical: null, mes: { fills: [], cerrado: null } };
+      { const l = maestroReg.leer(); l.push(reg); maestroReg.guardar(l); }
+      const vertical = clicReal.abrirMaestro(lado === 'C' ? 'BULLISH' : 'BEARISH', { lado, precio, contratos })
+        .then((r) => {
+          maestroReg.cambiar(reg.id, (x) => { x.vertical = r.ok ? { id: r.registro.id, seg: r.seg } : { error: r.error || 'error', omitido: !!r.omitido }; }); maestro.anotar({ tipo: 'vertical', lado, ok: !!r.ok, error: r.error || null, omitido: !!r.omitido, seg: r.seg ?? null, estructura: r.registro ? `${r.registro.nombre} ${r.registro.corto}/${r.registro.largo} @ ${r.registro.precioEntrada}` : null });
+          if (r.ok) ntfyFondeo({ title: `Vertical del clic maestro: ${r.registro.nombre}`, message: `${r.registro.corto}/${r.registro.largo} a $${r.registro.precioEntrada} (demo) en ${r.seg} s · TP $55 / SL 75 %`, priority: 3, tags: ['chart_with_upwards_trend'] });
+          else if (!r.omitido) ntfyFondeo({ title: 'Vertical del clic maestro: no abrió', message: String(r.error || 'error'), priority: 3, tags: ['warning'] });
+          return r; })
+        .catch((e) => maestro.anotar({ tipo: 'vertical', lado, ok: false, error: e.message }));
+      const d = CONFIG_FONDEO.cuentaC, dx = lado === 'C' ? 1 : -1, tick = (x) => Math.round(x * 4) / 4;
+      const niveles = { stop: tick(precio - dx * CONFIG_FONDEO.stopPts), mitad: d.mitadPts != null ? tick(precio + dx * d.mitadPts) : null, meta: d.metaPts != null ? tick(precio + dx * d.metaPts) : null,
+                        mitadContratos: d.mitadPts != null ? Math.floor(contratos / 2) : 0 };
+      maestro.anotar({ tipo: 'abrir', lado, contratos, precio, senal: sen, cuentaC: dec.ok ? 'registrada' : dec.error, ms: Date.now() - t0 });
+      if (dec.ok) fondeoDemo.tick();
+      if (b.esperarVertical) await Promise.race([vertical, new Promise((ok) => setTimeout(ok, 15000))]);
+      return res.json({ ok: true, cuentaC: dec, niveles, ms: Date.now() - t0 });
+    }
+    const ab = fondeoDemo.abiertasTv().find((a) => a.lado === lado) || null;
+    if (b.tipo === 'ajustar') {
+      if (!ab) return res.json({ ok: false, error: 'no hay entrada de TV abierta en C de ese lado' });
+      const r = fondeoDemo.decidir({ fecha, tt: ab.tt, lado, fin: ab.fin, decision: 'ajustar', stop: b.stop, ...('meta' in b ? { meta: b.meta } : {}), mitad: b.mitad });
+      maestro.anotar({ tipo: 'ajustar', lado, stop: b.stop ?? null, meta: b.meta ?? null, mitad: b.mitad ?? null, ok: !!r.ok, error: r.error || null });
+      return res.json(r);
+    }
+    if (b.tipo === 'cerrar') {
+      // las ejecuciones reales del MES en TradingView (precio y cantidad de cada fill) cierran la pata MES del registro
+      const l = maestroReg.leer(), reg = [...l].reverse().find((x) => x.lado === lado && !x.mes.cerrado);
+      if (reg) {
+        reg.mes.cerrado = new Date().toISOString();
+        if (Array.isArray(b.fills)) reg.mes.fills = b.fills.slice(0, 50).map((f) => ({ precio: +f.precio, qty: +f.qty, side: +f.side, time: f.time || null }));
+        const dx = reg.lado === 'C' ? 1 : -1, sal = reg.mes.fills.filter((f) => f.side === -dx), q = sal.reduce((a, f) => a + f.qty, 0);
+        if (q > 0) { reg.mes.salida = +(sal.reduce((a, f) => a + f.precio * f.qty, 0) / q).toFixed(2); reg.mes.pnl = +(sal.reduce((a, f) => a + dx * (f.precio - reg.precio) * f.qty * 5, 0) - CONFIG_FONDEO.comision * reg.contratos).toFixed(2); }
+        maestroReg.guardar(l);
+      }
+      if (!ab) return res.json({ ok: true, nada: true });
+      const r = fondeoDemo.decidir({ fecha, tt: ab.tt, lado, fin: ab.fin, decision: 'cerrar' });
+      maestro.anotar({ tipo: 'cerrar', lado, ok: !!r.ok, error: r.error || null });
+      return res.json(r);
+    }
+    return res.status(400).json({ ok: false, error: 'tipo: latido | abrir | ajustar | cerrar' });
+  } catch (e) { maestro.anotar({ tipo: 'error', error: e.message }); res.status(500).json({ ok: false, error: e.message }); }
+});
+// Hoja «3 en 1» de la Bitácora Futuros (10-dic, Guillermo: "una hoja que se llame 3 en 1, donde llevemos el registro de las 3
+// estrategias y hacerles seguimiento"): cada clic maestro con sus tres patas — MES en TradingView (fills reales), la cuenta C de la
+// prueba de fondeo (la operación nacida en TV) y el vertical del SPX (demo) — y el acumulado de cada una.
+app.get('/api/maestro/registro', (req, res) => {
+  try {
+    const info = fondeoDemo.info(), cC = info.cuentas.find((x) => x.id === 'C');
+    const opsC = cC ? [...(cC.dias || []), ...(cC.hoy ? [cC.hoy] : [])].flatMap((d) => (d.operaciones || []).filter((o) => o.origen === 'tv').map((o) => ({ ...o, dia: d.fecha }))) : [];
+    const verts = clicReal.registros();
+    const hmET = (iso) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' });
+    const filas = maestroReg.leer().map((r) => {
+      const horaC = r.cuentaC && r.cuentaC.at != null ? `${String(Math.floor(r.cuentaC.at / 60)).padStart(2, '0')}:${String(r.cuentaC.at % 60).padStart(2, '0')}` : null;
+      const oc = horaC ? opsC.find((o) => o.dia === r.fecha && o.hora === horaC && o.lado === r.lado) : null;
+      const v = r.vertical && r.vertical.id ? verts.find((x) => x.id === r.vertical.id) : null;
+      return { id: r.id, fecha: r.fecha, hora: hmET(r.abierto), lado: r.lado, contratos: r.contratos, precio: r.precio,
+        mes: { salida: r.mes.salida ?? null, pnl: r.mes.pnl ?? null, abierta: !r.mes.cerrado, fills: r.mes.fills.length },
+        cuentaC: oc ? { pnl: oc.usd ?? null, motivo: oc.motivo || null, abierta: !!oc.abierta, salida: oc.salida ?? null } : { error: r.cuentaC && r.cuentaC.error || null, pnl: null },
+        vertical: v ? { estructura: `${v.nombre} ${v.corto}/${v.largo}`, credito: v.credito, prima: v.precioEntrada, pnl: v.estado === 'cerrada' ? (v.pnlUsd ?? null) : null, abierta: v.estado !== 'cerrada', motivo: v.motivoCierre || null, seg: r.vertical.seg ?? null }
+                   : { error: r.vertical ? r.vertical.error : null, omitido: !!(r.vertical && r.vertical.omitido), pnl: null } };
+    });
+    const resumen = (k) => { const xs = filas.map((f) => f[k].pnl).filter((x) => x != null); const g = xs.filter((x) => x > 0);
+      return { n: xs.length, pnl: +xs.reduce((a, x) => a + x, 0).toFixed(2), ganadas: g.length, aciertoPct: xs.length ? Math.round(100 * g.length / xs.length) : null,
+               mejor: xs.length ? Math.max(...xs) : null, peor: xs.length ? Math.min(...xs) : null }; };
+    res.json({ ok: true, vigilanteVivo: maestro.vivo(), vigilante: maestro.info(), filas: filas.reverse(), resumen: { mes: resumen('mes'), cuentaC: resumen('cuentaC'), vertical: resumen('vertical') } });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+app.get('/api/maestro/estado', async (req, res) => {
+  try {
+    let vertical = null; try { vertical = (await clicReal.estado()).trade; } catch (e) { /* sin vertical */ }
+    res.json({ ok: true, vigilanteVivo: maestro.vivo(), vigilante: maestro.info(), abiertas: fondeoDemo.abiertasTv(), vertical, reglaVertical: clicReal.MAESTRO, eventos: maestro.eventos() });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // 6-dic (Guillermo: "hice un trade manual, cometí un error y salí por stop loss, quiero poner comentarios al trade... en este
 // trade y demás trades manuales y no manuales también"): un comentario libre por operación de A, B o C. Clave = cuenta|día de

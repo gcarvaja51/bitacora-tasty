@@ -1011,7 +1011,52 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
     }, 20000);
   }
 
+  // ── Clic maestro (10-dic-2026, Guillermo: "con el click de entrada de la prueba de fondeo quiero que se ejecuten 3 cosas") ──
+  // La entrada de MES en TradingView abre, además, UN vertical 0DTE del SPX: ATM (la vendida —o la comprada en débito— en el
+  // strike más cercano al precio), crédito o débito según el motor de siempre, en DEMO (dry-run) y sin ventana. Sale solo por su
+  // propio take profit de $55 (P&L neto al medio, el de la tabla) o su stop del 75 % de la prima; sigue aunque se cierre el MES;
+  // seguro a las 15:30. Solo de 9:31 a 15:15 ET. Si el precio se movió desde la cotización, se reintenta una vez con el nuevo.
+  const MAESTRO = { modo: 'dryrun', tpUsd: 55, slPct: 75, desde: 9 * 60 + 31, hasta: 15 * 60 + 15, seguro: 15 * 60 + 30 };
+  async function abrirMaestro(direccion, origen = {}) {
+    const t0 = Date.now(), m = horaETmin();
+    if (!isMarketHours() || m < MAESTRO.desde || m > MAESTRO.hasta) return { ok: false, omitido: true, error: 'fuera del horario del vertical (9:31–15:15 ET)' };
+    if (!permitidos().includes(MAESTRO.modo)) return { ok: false, error: `el modo ${MAESTRO.modo} no está permitido (CLIC_REAL_MODO=${modo()})` };
+    if (abierta('principal')) return { ok: false, omitido: true, error: 'ya hay un vertical del clic abierto' };
+    const pv = await preview(direccion, 1);
+    if (!pv.ok) return pv;
+    let v = (pv.variantes || []).find((x) => x.ubicacion === 'ATM');
+    if (!v || v.noCumple) return { ok: false, error: `el vertical ATM no cumple las reglas del clic${v && v.noCumple ? ' (' + v.noCumple + ')' : ''}` };
+    let r = await ejecutar(v.id, MAESTRO.modo);
+    if (!r.ok && r.recotizado && r.preview) r = await ejecutar(r.preview.id, MAESTRO.modo);
+    if (!r.ok) return r;
+    const lista = cargar(), rec = lista.find((x) => x.id === r.registro.id);
+    if (rec) {
+      rec.maestro = { tpUsd: MAESTRO.tpUsd, slPct: MAESTRO.slPct, slUsd: Math.round(MAESTRO.slPct / 100 * rec.precioEntrada * 100 * rec.contratos), origen, segDesdeClic: +((Date.now() - t0) / 1000).toFixed(1) };
+      guardar(lista);
+    }
+    return { ok: true, registro: rec || r.registro, seg: +((Date.now() - t0) / 1000).toFixed(1) };
+  }
+  // TP / SL del vertical del clic maestro: cada 3 s con el P&L estable de estado() (neto de comisiones de ida y vuelta)
+  let vigilandoMaestro = false;
+  function vigilarMaestro() {
+    setInterval(async () => {
+      if (vigilandoMaestro || ocupado) return;
+      const rec = abierta('principal');
+      if (!rec || !rec.maestro || rec.estado !== 'abierta') return;
+      vigilandoMaestro = true;
+      try {
+        if (horaETmin() >= MAESTRO.seguro) { await cerrar('CIERRE_MAESTRO_1530'); return; }
+        const e = await estado(), pnl = e && e.trade && e.trade.id === rec.id ? e.trade.pnl : null;
+        if (pnl == null) return;
+        if (pnl >= rec.maestro.tpUsd) await cerrar('TP_MAESTRO_' + rec.maestro.tpUsd);
+        else if (pnl <= -rec.maestro.slUsd) await cerrar('SL_MAESTRO_' + rec.maestro.slPct + 'PCT');
+      } catch (err) { console.error('[CLIC_MAESTRO] vigilancia:', err.message); }
+      finally { vigilandoMaestro = false; }
+    }, 3000);
+  }
+
   return { preview, previewIB, ejecutar, cerrar, cotizarAgregar, agregar, maxContratos, estado, vigilar, modo, resumen, demo, _cuerpoOrden: cuerpoOrden, _r05: r05,
+           abrirMaestro, vigilarMaestro, MAESTRO, registros: () => cargar(),
            _teoricoSincronizado: teoricoSincronizado, _medioDemo: medioDemo, _cotizar: cotizar, _ultimoAjusteDemo: () => ultimoAjusteDemo };
 }
 

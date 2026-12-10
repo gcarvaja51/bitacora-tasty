@@ -143,7 +143,7 @@ function tablaOpsC(c, fecha, ops, saltadas) {
     const varias = o.piernas && o.piernas.length > 1;
     const salida = varias ? o.piernas.map((q) => `${q.contratos} a ${p1(q.salida)} <span class="dim">${q.horaSalida}</span>`).join('<br>') + (o.abierta ? `<br><b>${o.abiertos} abiertos</b>` : '') : `${p1(o.salida)} <span class="dim">${o.horaSalida ?? ''}</span>${o.abierta ? `<br><b>${o.abiertos} siguen abiertos</b>` : ''}`;
     const como = varias ? o.piernas.map((q) => `${motivoTxt(q.motivo)} <span class="dim">(${q.pts > 0 ? '+' : ''}${p1(q.pts)})</span>`).join('<br>') : motivoTxt(o.motivo);
-    t += `<tr><td>${o.hora}</td><td>${ladoTxt(o.lado)}${o.reentrada ? ' +' + (o.orden - 1) : ''}${o.extra ? ' <span class="dim">(extra)</span>' : ''}${o.tt === 0 ? ' <span class="dim">M</span>' : o.tt ? ' <span class="dim">' + o.tt + 'm</span>' : ''}</td><td>${o.contratos}</td><td>${p1(o.entrada)}</td><td>${salida}</td><td>${como}</td>`
+    t += `<tr><td>${o.hora}</td><td>${ladoTxt(o.lado)}${o.reentrada ? ' +' + (o.orden - 1) : ''}${o.extra ? ' <span class="dim">(extra)</span>' : ''}${o.origen === 'tv' ? ' <span class="dim">TV</span>' : o.tt === 0 ? ' <span class="dim">M</span>' : o.tt ? ' <span class="dim">' + o.tt + 'm</span>' : ''}</td><td>${o.contratos}</td><td>${p1(o.entrada)}</td><td>${salida}</td><td>${como}</td>`
       + `<td class="${o.pts > 0 ? 'pos' : o.pts < 0 ? 'neg' : 'dim'}">${o.pts > 0 ? '+' : ''}${p1(o.pts)}${varias ? ' <span class="dim">prom.</span>' : ''}</td><td>${sg(o.usd)}${o.abierta ? ' <span class="dim">cobrado</span>' : ''}</td>`
       + `<td>${modo === 'vivo' ? bNota(claveOp(c, fecha, o), `${c.id} · ${fecha} ${o.hora} ${o.lado === 'C' ? 'compra' : 'venta'} en ${p1(o.entrada)}`) : ''}</td></tr>`;
   }

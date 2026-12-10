@@ -1954,7 +1954,7 @@ function lienzoEntradasC(ctx, W, H) {
     const b = baseVista();
     for (const e of entradasC) {
       const m = +e.hora.slice(0, 2) * 60 + +e.hora.slice(3, 5), k = Math.floor(msDeRealH(m) / tf) * tf;
-      meter(vm.find((x) => x.k === k), { min: msDeRealH(m), p: +e.entrada - b, compra: e.lado === 'C', tipo: 'C', txt: 'C' + (e.tt === 0 ? ' M' : '') + ' ' + e.entrada, ayuda: ayudaC(e) });
+      meter(vm.find((x) => x.k === k), { min: msDeRealH(m), p: +e.entrada - b, compra: e.lado === 'C', tipo: 'C', txt: 'C' + (e.origen === 'tv' ? ' TV' : e.tt === 0 ? ' M' : '') + ' ' + e.entrada, ayuda: ayudaC(e) });
     }
   } else if (fecha) {
     const es = est.senal;
@@ -1968,7 +1968,7 @@ function lienzoEntradasC(ctx, W, H) {
       // la de C que copia una señal de la misma vela (mismo lado, a menos de 1,5 pts) no se marca dos veces: se suma a su etiqueta
       const igual = previa && previa.ents.find((x) => x.tipo === 'S' && x.lado === e.lado && Math.abs(x.p - p) < 1.5);
       if (igual) { igual.txt += ' · C'; igual.ayuda += '<br>' + ayudaC(e); continue; }
-      meter(g, { min: m + 1, p, compra: e.lado === 'C', tipo: 'C', lado: e.lado, txt: 'C' + (e.tt === 0 ? ' M' : '') + ' ' + e.entrada, ayuda: ayudaC(e) });
+      meter(g, { min: m + 1, p, compra: e.lado === 'C', tipo: 'C', lado: e.lado, txt: 'C' + (e.origen === 'tv' ? ' TV' : e.tt === 0 ? ' M' : '') + ' ' + e.entrada, ayuda: ayudaC(e) });
     }
   }
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

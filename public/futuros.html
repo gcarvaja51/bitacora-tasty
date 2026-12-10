@@ -50,6 +50,18 @@
 .ai-ts { font-size:10px; color:var(--muted); margin-top:3px; }
 .ai-sug { background:transparent; border:1px solid var(--border2); color:var(--muted); border-radius:14px; padding:5px 11px; font-size:11px; cursor:pointer; }
 .ai-sug:hover { color:var(--bright); border-color:#f472b6; }
+/* 3 en 1 */
+.t3-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-bottom:14px; }
+.t3-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+.t3-card h4 { margin:0 0 6px; font-size:12px; color:var(--muted); font-weight:600; letter-spacing:.3px; }
+.t3-card .big { font-size:22px; font-weight:700; }
+.t3-card .sub { font-size:11px; color:var(--muted); margin-top:4px; line-height:1.5; }
+.t3-tab { width:100%; border-collapse:collapse; font-size:12px; }
+.t3-tab th { text-align:left; color:var(--muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+.t3-tab td { padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+.t3-tab td.n { text-align:right; white-space:nowrap; }
+.t3-pos { color:#4ade80; } .t3-neg { color:#f87171; } .t3-dim { color:var(--muted); font-size:11px; }
+.t3-estado { display:inline-flex; gap:6px; align-items:center; font-size:12px; padding:4px 10px; border-radius:14px; border:1px solid var(--border); }
 </style>
 </head>
 <body>
@@ -77,6 +89,7 @@
     <div class="nav-item" onclick="nav('curvas',this)"><span class="icon">⌁</span> Curvas</div>
     <div class="nav-item" onclick="nav('hiro',this)"><span class="icon">〰</span> Discord data</div>
     <div class="nav-item" onclick="nav('fondeo',this)"><span class="icon">🏁</span> Prueba de fondeo</div>
+    <div class="nav-item" onclick="nav('tres',this)"><span class="icon">③</span> 3 en 1</div>
     <div class="nav-item" onclick="nav('ai',this)"><span class="icon">🤖</span> IA Análisis</div>
     <div class="nav-item" onclick="nav('today',this)"><span class="icon">◎</span> Hoy</div>
   </nav>
@@ -88,6 +101,18 @@
 
 <div class="main">
   <div class="content" id="hojas">
+    <!-- 10-dic-2026: 3 en 1 — cada clic maestro con sus tres patas: MES en TradingView, cuenta C y vertical SPX (GET /api/maestro/registro) -->
+    <div id="panel-tres" class="panel">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+        <div style="font-size:18px;font-weight:700;color:var(--bright);">3 en 1 · clic maestro</div>
+        <span id="t3-vig" class="t3-estado">…</span>
+        <button class="ai-sug" onclick="cargar3()">↻ Actualizar</button>
+      </div>
+      <div class="t3-dim" style="margin-bottom:12px;line-height:1.5;">Cada entrada de MES en TradingView dispara tres cosas: <b>MES</b> (tu orden real en TradingView, salidas mitad +5 / resto +10 / stop 20),
+        <b>Cuenta C</b> (la prueba de fondeo con las mismas reglas) y el <b>vertical 0DTE del SPX</b> (ATM, demo, TP $55 / stop 75 %, de 9:31 a 3:15 pm). Aquí se comparan las tres.</div>
+      <div class="t3-kpis" id="t3-kpis"></div>
+      <div class="t3-card" style="overflow-x:auto;"><table class="t3-tab" id="t3-tabla"></table></div>
+    </div>
     <!-- 10-dic-2026: IA Análisis de futuros — POST /api/ai-chat-futuros (cuentas de la prueba de fondeo, reglas y operaciones) -->
     <div id="panel-ai" class="panel">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
@@ -152,15 +177,48 @@ async function enviarIA() {
   } catch (e) { carga.querySelector('.ai-bubble').textContent = '❌ Error: ' + e.message; histIA.pop(); }
   finally { btn.disabled = false; inp.focus(); document.getElementById('ai-area').scrollTop = 1e9; }
 }
+// ── 3 en 1 ──
+const us3 = (x) => x == null ? '<span class="t3-dim">—</span>' : `<span class="${x >= 0 ? 't3-pos' : 't3-neg'}">${x >= 0 ? '+' : '−'}$${Math.abs(x).toLocaleString('es-CO', { maximumFractionDigits: 2 })}</span>`;
+const pata3 = (x, extra) => x.pnl != null ? us3(x.pnl) + (extra ? `<div class="t3-dim">${extra}</div>` : '')
+  : x.abierta ? '<span class="t3-dim">abierta</span>' + (extra ? `<div class="t3-dim">${extra}</div>` : '')
+  : x.omitido ? `<span class="t3-dim">no aplica · ${x.error || ''}</span>` : x.error ? `<span class="t3-neg" style="font-size:11px">✗ ${x.error}</span>` : '<span class="t3-dim">—</span>';
+let t3timer = null;
+async function cargar3() {
+  try {
+    const d = await (await fetch('/api/maestro/registro', { cache: 'no-store' })).json();
+    if (!d.ok) throw new Error(d.error);
+    const v = document.getElementById('t3-vig');
+    v.innerHTML = d.vigilanteVivo ? `🟢 vigilante del PC conectado${d.vigilante && d.vigilante.cuenta ? ' · ' + d.vigilante.cuenta : ''}${d.vigilante && d.vigilante.posicion ? ' · ' + d.vigilante.posicion : ''}`
+                                  : '⚪ vigilante del PC apagado (las entradas de TradingView no se registran)';
+    const R = d.resumen, card = (t, r, nota) => `<div class="t3-card"><h4>${t}</h4><div class="big">${us3(r.n ? r.pnl : null)}</div>
+      <div class="sub">${r.n} cerradas · ${r.aciertoPct == null ? '—' : r.aciertoPct + ' % ganadoras'}<br>mejor ${us3(r.mejor)} · peor ${us3(r.peor)}${nota ? '<br>' + nota : ''}</div></div>`;
+    const tot = (R.mes.pnl || 0) + (R.vertical.pnl || 0);
+    document.getElementById('t3-kpis').innerHTML = card('MES · TradingView', R.mes, 'fills reales de TradingView')
+      + card('Cuenta C · prueba de fondeo', R.cuentaC, 'mismas reglas, simulada')
+      + card('Vertical SPX 0DTE · demo', R.vertical, 'TP $55 / stop 75 %')
+      + `<div class="t3-card"><h4>MES + vertical juntos</h4><div class="big">${us3(R.mes.n || R.vertical.n ? tot : null)}</div><div class="sub">lo que darían las dos ejecuciones a la vez<br>(C es la referencia de la prueba)</div></div>`;
+    const f = d.filas;
+    document.getElementById('t3-tabla').innerHTML = `<tr><th>Fecha</th><th>Hora NY</th><th>Lado</th><th class="n">MES</th><th class="n">Entrada</th><th class="n">MES (TV)</th><th class="n">Cuenta C</th><th>Vertical SPX</th><th class="n">Vertical</th></tr>`
+      + (f.length ? f.map((x) => `<tr><td>${x.fecha}</td><td>${x.hora}</td><td>${x.lado === 'C' ? '<span class="t3-pos">▲ compra</span>' : '<span class="t3-neg">▼ venta</span>'}</td>
+        <td class="n">${x.contratos}</td><td class="n">${x.precio}</td>
+        <td class="n">${pata3(x.mes, x.mes.salida != null ? 'salida ' + x.mes.salida : '')}</td>
+        <td class="n">${pata3(x.cuentaC, x.cuentaC.motivo || '')}</td>
+        <td>${x.vertical.estructura ? `${x.vertical.estructura}<div class="t3-dim">${x.vertical.credito ? 'crédito' : 'débito'} $${x.vertical.prima}${x.vertical.seg != null ? ' · ' + x.vertical.seg + ' s' : ''}</div>` : ''}</td>
+        <td class="n">${pata3(x.vertical, x.vertical.motivo || '')}</td></tr>`).join('')
+        : `<tr><td colspan="9" class="t3-dim" style="padding:18px 8px">Todavía no hay clics maestros. Arranca el vigilante en el PC (<code>python scripts/clic_maestro.py</code>) y entra a MES desde TradingView.</td></tr>`);
+  } catch (e) { document.getElementById('t3-tabla').innerHTML = `<tr><td class="t3-neg">Error: ${e.message}</td></tr>`; }
+}
 // cada hoja se carga la primera vez que se abre y después queda viva (cambiar de hoja no la recarga)
 function nav(tab, el) {
-  if (!HOJAS[tab] && tab !== 'ai') tab = 'dashboard';
+  if (!HOJAS[tab] && tab !== 'ai' && tab !== 'tres') tab = 'dashboard';
   el = el || document.querySelector(`.nav-item[onclick*="'${tab}'"]`);
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
   if (el) el.classList.add('active');
   document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
   let p = document.getElementById('panel-' + tab);
   if (tab === 'ai') iniciarIA();
+  clearInterval(t3timer);
+  if (tab === 'tres') { cargar3(); t3timer = setInterval(cargar3, 10000); }
   if (!p) {
     p = document.createElement('div'); p.id = 'panel-' + tab; p.className = 'panel marco';
     const f = document.createElement('iframe'); f.src = HOJAS[tab]; f.title = tab;

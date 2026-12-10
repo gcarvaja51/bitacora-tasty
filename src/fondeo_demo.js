@@ -212,7 +212,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
     // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
     // 1-dic (Guillermo: "era más para saber que todo estuviera bien, esa no cuenta"): una entrada excluida no se simula ni cuenta
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && !d.excluida && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
-      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, contratos: d.contratos || CONFIG.contratos, ...(d.metaPts != null ? { metaPts: d.metaPts } : {}), ...(d.mitadPts != null ? { mitadPts: d.mitadPts } : {}), ses: true,
+      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, ...(d.origen ? { origen: d.origen } : {}), contratos: d.contratos || CONFIG.contratos, ...(d.metaPts != null ? { metaPts: d.metaPts } : {}), ...(d.mitadPts != null ? { mitadPts: d.mitadPts } : {}), ses: true,
         manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + (d.cierre.inmediato ? 0 : 1), m: msDeReal(d.cierre.at), precio: d.cierre.precio } : null }))
       .sort((a, b) => a.fin - b.fin);
     return { lista, tt: null, r30: null };
@@ -386,7 +386,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     avanzar(s.fin);
     if (res.quemada) break;
     // 1-dic (Guillermo: "la entrada se demoró mucho"): en C la hora es la del CLIC; la simulación vigila desde el minuto siguiente
-    const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
+    const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), ...(s.origen ? { origen: s.origen } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
     // 7-dic, cuenta D: la señal contraria cierra la abierta (al cierre de su vela de 5m); abre solo si va a favor de la tendencia de 15m
     if (s.ciar) {
       if (pos.length && pos[0].lado !== s.lado && s.fin < flat) for (const p of [...pos]) cerrar(p, r2(s.c), s.fin, 'señal contraria');
@@ -678,16 +678,18 @@ class FondeoDemo {
   }
   // 30-nov: decisión de Guillermo sobre una señal (panel de la hoja Discord data). Se guarda el precio y el minuto del CLIC.
   // 1-dic (Guillermo: "dejemos esa opción libre para meter más contratos cuando yo lo vea viable"): contratos por entrada, 1 a 30 MES
-  decidir({ fecha, tt, lado, fin, decision, nota, precioSenal, contratos }) {
+  decidir({ fecha, tt, lado, fin, decision, nota, precioSenal, contratos, precioTv, origen }) {
     // minutos en hora real de NY; el día es el de sesión de MFFU (desde las 6 pm, el del día siguiente)
     const hoy = this.sesionAhora().dia, ahora = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de la sesión en curso' };
     if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
     if (decision === 'excluir') return this.excluir({ fecha, tt, lado, fin, nota });
-    if (decision === 'manual') return this.entradaManual({ fecha, lado, contratos, nota });
+    if (decision === 'manual') return this.entradaManual({ fecha, lado, contratos, nota, precioTv, origen });
     if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta, mitad: arguments[0].mitad });
     if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };   // tt 0 = manual: solo por decision 'manual'
-    const { precio, fuente } = this.ultimoPrecio(hoy), at = ahora;
+    // 10-dic (clic maestro): si la aprobación se ejecutó en TradingView, la entrada va al precio del fill de TV
+    const tv = Number.isFinite(+precioTv) && +precioTv > 0 ? { precio: r2(+precioTv), fuente: 'tv' } : null;
+    const { precio, fuente } = tv || this.ultimoPrecio(hoy), at = ahora;
     const pasaron = msDeReal(at) - msDeReal(+fin);
     if (decision === 'aprobar' && pasaron > VENCE_MIN) return { ok: false, error: `pasaron ${pasaron} min desde la señal (vence a los ${VENCE_MIN})` };
     if (decision === 'aprobar' && msDeReal(at) >= msDeReal(planoReal(this.cierreDe(hoy)))) return { ok: false, error: 'pasada la hora de cierre de la prueba' };
@@ -695,7 +697,7 @@ class FondeoDemo {
     { const ep = esperasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (decision === 'aprobar' && ep) return { ok: false, error: `no se abre en los primeros ${ep[1] - ep[0]} min de ${ep[2]}` }; }
     const ctr = Math.round(+contratos);
     if (contratos != null && contratos !== '' && !(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
-    const d = { fecha, tt: +tt, lado, fin: +fin, decision, contratos: ctr >= 1 ? ctr : CONFIG.cuentaC.contratos, ...(decision === 'aprobar' ? { metaPts: CONFIG.cuentaC.metaPts, mitadPts: CONFIG.cuentaC.mitadPts } : {}), nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
+    const d = { fecha, tt: +tt, lado, fin: +fin, decision, contratos: ctr >= 1 ? ctr : CONFIG.cuentaC.contratos, ...(decision === 'aprobar' ? { metaPts: CONFIG.cuentaC.metaPts, mitadPts: CONFIG.cuentaC.mitadPts } : {}), ...(origen ? { origen: String(origen).slice(0, 10) } : {}), nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: Number.isFinite(+precioSenal) ? r2(+precioSenal) : null, cuando: new Date().toISOString() };
     const i = this.estado.decisiones.findIndex((x) => x.fecha === fecha && x.tt === d.tt && x.lado === lado && x.fin === d.fin);
     if (i >= 0) { if (this.estado.decisiones[i].decision === 'aprobar') return { ok: false, error: 'ya estaba aprobada' }; this.estado.decisiones[i] = d; }
     else this.estado.decisiones.push(d);
@@ -717,7 +719,7 @@ class FondeoDemo {
   }
   // 1-dic (Guillermo: "posibilidad de que yo genere una entrada sin esperar la señal"): entrada MANUAL de la cuenta C, al precio del
   // MES de este momento, con las mismas reglas (stop que sigue al precio, mitad a +20, runner, plano 3:55). tt 0 = sin señal.
-  entradaManual({ fecha, lado, contratos, nota }) {
+  entradaManual({ fecha, lado, contratos, nota, precioTv, origen }) {
     const hoy = this.sesionAhora().dia, at = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo en la sesión en curso' };
     if (!['C', 'V'].includes(lado)) return { ok: false, error: 'lado inválido' };
@@ -727,10 +729,11 @@ class FondeoDemo {
     { const ep = esperasApertura(hoy).find(([a, b]) => msDeReal(at) >= a && msDeReal(at) < b); if (ep) return { ok: false, error: `no se abre en los primeros ${ep[1] - ep[0]} min de ${ep[2]}` }; }
     const ctr = Math.round(+contratos);
     if (!(ctr >= 1 && ctr <= CONFIG.maxContratos)) return { ok: false, error: `contratos entre 1 y ${CONFIG.maxContratos}` };
-    const { precio, fuente } = this.ultimoPrecio(hoy);
+    const tv = Number.isFinite(+precioTv) && +precioTv > 0 ? { precio: r2(+precioTv), fuente: 'tv' } : null;   // 10-dic: fill de TradingView
+    const { precio, fuente } = tv || this.ultimoPrecio(hoy);
     if (precio == null) return { ok: false, error: 'sin precio en este momento' };
     if (this.estado.decisiones.some((x) => x.fecha === fecha && x.tt === 0 && x.lado === lado && x.fin === at)) return { ok: false, error: 'ya hay una entrada manual de ese lado en este minuto' };
-    const d = { fecha, tt: 0, lado, fin: at, decision: 'aprobar', manualEntrada: true, contratos: ctr, metaPts: CONFIG.cuentaC.metaPts, mitadPts: CONFIG.cuentaC.mitadPts, nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: precio, cuando: new Date().toISOString() };
+    const d = { fecha, tt: 0, lado, fin: at, decision: 'aprobar', manualEntrada: true, ...(origen ? { origen: String(origen).slice(0, 10) } : {}), contratos: ctr, metaPts: CONFIG.cuentaC.metaPts, mitadPts: CONFIG.cuentaC.mitadPts, nota: String(nota || '').slice(0, 300), at, precio, fuente, precioSenal: precio, cuando: new Date().toISOString() };
     this.estado.decisiones.push(d);
     this.guardar(); this.tick();
     return { ok: true, decision: d };
@@ -775,6 +778,18 @@ class FondeoDemo {
     (d.ajustes = d.ajustes || []).push(aj);
     this.guardar(); this.tick();   // la página vuelve a pedir el estado al instante; el ajuste ya se ve como pendiente
     return { ok: true, ajuste: aj, precio };
+  }
+  // 10-dic (clic maestro): las entradas de C nacidas en TradingView que siguen abiertas, con sus niveles de ahora
+  // (stop que sigue al precio, mitad y TP, ya con los ajustes). El vigilante del PC los copia a las órdenes de TradingView.
+  abiertasTv() {
+    const hoy = this.sesionAhora().dia;
+    const ds = this.estado.decisiones.filter((d) => d.fecha === hoy && d.origen === 'tv' && d.decision === 'aprobar' && !d.cierre && !d.excluida);
+    const vivas = (this.vivo.C && this.vivo.C.abiertas) || [];
+    return ds.map((d) => {
+      const a = vivas.find((x) => x.lado === d.lado && x.senal === hm(+d.fin));
+      return a ? { fecha: d.fecha, tt: d.tt, lado: d.lado, fin: d.fin, entrada: a.entrada, contratos: a.contratos, stop: a.stop, meta: a.meta ?? null,
+                   mitad: a.parcialHecho ? null : (a.mitad ?? null), parcialHecho: !!a.parcialHecho } : null;
+    }).filter(Boolean);
   }
   decisionesConResultado() {
     const hoy = this.cal.fechaET(), velas = this.hiro.serie(hoy).velas;
