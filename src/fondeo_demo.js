@@ -69,6 +69,10 @@ const CONFIG = {
   // (parcialPts, regla vieja) con el TP a +10, así que el TP cerraba todo antes y la mitad nunca servía. Las entradas nuevas de C
   // nacen con la mitad a +5 (como A y B en 5m: mitad +5, resto +10), congelada en la decisión (d.mitadPts): no es retroactivo.
   cuentaC: { contratos: 6, metaPts: 10, mitadPts: 5 },
+  // 10-dic, 4:10 pm (Guillermo: "cuenta C: topes de +900 y -900"; jueves, excepción a la norma 2 autorizada por él): desde la
+  // sesión del 11-dic, C deja de operar el día al llegar a −$900 o a +$900 (lo cerrado + lo abierto), como D2. Reemplazan el límite
+  // de 1.000 de MFFU y el tope de +800 por consistencia. No retroactivo.
+  topesC: { desdeDia: '2026-12-11', limiteDiario: 900, gananciaDiaria: 900 },
   // 6-dic (domingo, excepción a la norma 2 autorizada por Guillermo): re-entrada "15 +1" con la posición abierta → 2 MES extra, stop
   // 20 propio que sigue, take profit +6. Estudio scripts/estudio_extra_reentrada.js (19 días de día, SPX): con la meta normal el
   // extra no sumaba (+$29 en 15m, −$96 en 5m); con TP +6 en 15m, 5 de 5 y +$280. En 5m no sirve (una pérdida de ~$180 se come 4–6
@@ -241,9 +245,10 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const C = CONFIG;
   const defCuenta = CUENTAS.find((c) => c.id === cuenta.id) || cuenta;
   // 10-dic: D2 tiene su propio tope diario ($900); las demás, el límite diario de MFFU
-  const LIM = (C[defCuenta.cfg] && C[defCuenta.cfg].limiteDiario) || C.limiteDiario;
+  const topesC = cuenta.id === 'C' && fecha >= C.topesC.desdeDia ? C.topesC : null;   // 10-dic: C con topes ±900 desde el 11-dic
+  const LIM = (topesC && topesC.limiteDiario) || (C[defCuenta.cfg] && C[defCuenta.cfg].limiteDiario) || C.limiteDiario;
   const topeTxt = LIM !== C.limiteDiario ? 'tope diario $' + LIM : null;
-  const TECHO = (C[defCuenta.cfg] && C[defCuenta.cfg].gananciaDiaria) || null;   // 10-dic, D2: +$900 cierra y para el día
+  const TECHO = (topesC && topesC.gananciaDiaria) || (C[defCuenta.cfg] && C[defCuenta.cfg].gananciaDiaria) || null;   // 10-dic, D2: +$900 cierra y para el día
   const spx = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
   const velas = (mes && mes.length ? mes.map((v) => ({ ...v, m: v.ms })) : spx.map((v) => ({ ...v, m: v.m + 360 }))).sort((a, b) => a.m - b.m);
   const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, pausa: null, abierta: null, abiertas: [], tt: null, r30: null, precio: mes && mes.length ? 'MES' : 'SPX' };
