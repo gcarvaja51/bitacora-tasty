@@ -17661,9 +17661,14 @@ app.get('/api/maestro/registro', (req, res) => {
     res.json({ ok: true, vigilanteVivo: maestro.vivo(), vigilante: maestro.info(), filas: filas.reverse(), resumen: { mes: resumen('mes'), cuentaC: resumen('cuentaC'), vertical: resumen('vertical') } });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
-// una sola vez (10-dic): la venta de prueba de las 3:48 pm (ya cerrada en TV a las 3:51) se abrió en C al quitar el tope de +800
-setTimeout(() => { try { const d = fondeoDemo.estado.decisiones.find((x) => x.fecha === '2026-12-10' && x.origen === 'tv' && +x.fin === 948 && !x.excluida);
-  if (d) console.log('[MAESTRO] anular prueba 15:48:', JSON.stringify(fondeoDemo.decidir({ fecha: d.fecha, tt: d.tt, lado: d.lado, fin: d.fin, decision: 'excluir', nota: 'TV: prueba de las 3:48, cerrada en TradingView a las 3:51' }))); } catch (e) { console.error('[MAESTRO] anular prueba:', e.message); } }, 20000);
+// una sola vez (10-dic, Guillermo: "quitemos esas últimas posiciones de hoy de la estadística... era solo de prueba, bórralas"):
+// las entradas de prueba del clic maestro del 10-dic salen de la cuenta C (excluidas), del registro 3 en 1 y de la demo del vertical
+setTimeout(() => { try {
+  for (const d of fondeoDemo.estado.decisiones.filter((x) => x.fecha === '2026-12-10' && x.origen === 'tv' && !x.excluida))
+    console.log('[MAESTRO] excluir prueba', d.fin, JSON.stringify(fondeoDemo.decidir({ fecha: d.fecha, tt: d.tt, lado: d.lado, fin: d.fin, decision: 'excluir', nota: 'TV: prueba del clic maestro (10-dic)' })).slice(0, 120));
+  const l = maestroReg.leer(), q = l.filter((x) => x.fecha !== '2026-12-10' || (x.mes && !x.mes.cerrado)); if (q.length !== l.length) maestroReg.guardar(q);
+  console.log('[MAESTRO] pruebas borradas: registro', l.length - q.length, '· verticales', clicReal.borrarPruebasMaestro('2026-12-10'));
+} catch (e) { console.error('[MAESTRO] borrar pruebas:', e.message); } }, 20000);
 app.post('/api/maestro/prueba', (req, res) => {
   if (!claveClicOk(req)) return res.status(401).json({ ok: false, error: 'clave inválida' });
   clicReal.MAESTRO.prueba = !!(req.body || {}).activo;

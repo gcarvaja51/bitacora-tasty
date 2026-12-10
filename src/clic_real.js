@@ -1059,6 +1059,8 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
 
   return { preview, previewIB, ejecutar, cerrar, cotizarAgregar, agregar, maxContratos, estado, vigilar, modo, resumen, demo, _cuerpoOrden: cuerpoOrden, _r05: r05,
            abrirMaestro, vigilarMaestro, MAESTRO, registros: () => cargar(),
+           // borra los verticales de prueba del clic maestro de un día (10-dic, Guillermo: "era solo de prueba, bórralas")
+           borrarPruebasMaestro: (fecha) => { const l = cargar(), q = l.filter((x) => !(x.maestro && x.fecha === fecha && !enCurso(x))); guardar(q); return l.length - q.length; },
            _teoricoSincronizado: teoricoSincronizado, _medioDemo: medioDemo, _cotizar: cotizar, _ultimoAjusteDemo: () => ultimoAjusteDemo };
 }
 
