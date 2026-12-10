@@ -12,6 +12,7 @@
   .tabs { display:flex; gap:6px; margin-bottom:14px; } .tabs button { background:var(--card); color:var(--dim); border:1px solid var(--borde); border-radius:8px; padding:6px 12px; cursor:pointer; font:inherit; }
   .tabs button.on { color:var(--txt); border-color:var(--azul); }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:14px; }
+  .cuentaC { margin-bottom:14px; } .grid3 { grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); }
   .card { background:var(--card); border:1px solid var(--borde); border-radius:12px; padding:14px; }
   .titulo { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
   .titulo b { font-size:15px; } .badge { font-size:11.5px; padding:2px 8px; border-radius:999px; border:1px solid; white-space:nowrap; }
@@ -75,7 +76,7 @@
 <div class="sub">Trades virtuales de <b>MES</b> medidos con el precio del propio MES (desde el 2-dic; antes, con el SPX) con las entradas de la señal 15m/2m de Discord data. De noche, la cuenta C opera lo que apruebes en el <a href="/mes.html" style="color:#a78bfa">gráfico MES 24h</a>. No se envía ninguna orden a ningún bróker. Mismas reglas de la evaluación; ver abajo.</div>
 <div id="tablero"></div>
 <div class="tabs"><button id="t-vivo" class="on">En vivo</button><button id="t-sim">Simulación noviembre (2–27 nov)</button></div>
-<div id="cuentas" class="grid"></div>
+<div id="cuentas"></div>
 <div id="decisiones"></div>
 <div id="editorNota"><div style="font-size:12.5px;margin-bottom:6px"><b>Comentario</b> · <span id="enTit" class="dim"></span></div>
   <textarea id="enTxt" maxlength="2000" placeholder="¿Qué pasó? ¿Qué error cometiste o qué hiciste bien? ¿Qué harías distinto?"></textarea>
@@ -252,7 +253,11 @@ function pintar() {
   vistas = new Set();
   const cfg = datos.config;
   pintarTablero(cfg);
-  $('cuentas').innerHTML = datos.cuentas.map((c) => tarjeta(c, cfg)).join('') + (datos.faltan && datos.faltan.length ? `<div class="nota">Días sin datos: ${datos.faltan.join(', ')}</div>` : '');
+  // 10-dic (Guillermo: "el C en una sola línea para que lo gestionado se vea en filas ordenadas... A, B, D abajo para comparar"):
+  // en vivo, C va sola a todo el ancho arriba y las demás en una fila de 3 debajo
+  const cC = modo === 'vivo' ? datos.cuentas.filter((c) => c.id === 'C') : [];
+  const otras = datos.cuentas.filter((c) => !cC.includes(c));
+  $('cuentas').innerHTML = (cC.length ? `<div class="cuentaC">${cC.map((c) => tarjeta(c, cfg)).join('')}</div>` : '') + `<div class="grid${cC.length ? ' grid3' : ''}">${otras.map((c) => tarjeta(c, cfg)).join('')}</div>` + (datos.faltan && datos.faltan.length ? `<div class="nota">Días sin datos: ${datos.faltan.join(', ')}</div>` : '');
   document.querySelectorAll('tr.dia').forEach((tr) => (tr.onclick = () => { abiertos[tr.dataset.k] = !abiertos[tr.dataset.k]; pintar(); }));
   $('decisiones').innerHTML = modo === 'vivo' ? tablaDecisiones(datos.decisiones || [], cfg) : '';
   $('reglas').innerHTML = [
