@@ -1016,9 +1016,9 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
   // strike más cercano al precio), crédito o débito según el motor de siempre, en DEMO (dry-run) y sin ventana. Sale solo por su
   // propio take profit de $55 (P&L neto al medio, el de la tabla) o su stop del 75 % de la prima; sigue aunque se cierre el MES;
   // seguro a las 15:30. Solo de 9:31 a 15:15 ET. Si el precio se movió desde la cotización, se reintenta una vez con el nuevo.
-  // prueba (10-dic, Guillermo: "activa todo por ahora"): sin la ventana 9:31-15:15; rigen las del clic demo (hasta 15:55 y la
-  // práctica nocturna 20:15-23:30 con SPX sintético) y el seguro pasa a 15:58. Se apaga con POST /api/maestro/prueba {activo:false}.
-  const MAESTRO = { modo: 'dryrun', tpUsd: 55, slPct: 75, desde: 9 * 60 + 31, hasta: 15 * 60 + 15, seguro: 15 * 60 + 30, prueba: process.env.MAESTRO_PRUEBA !== '0' };
+  // prueba (10-dic, apagada el mismo día: "dejemos todo como estaba antes de las pruebas"): sin la ventana 9:31-15:15; rigen las del clic demo (hasta 15:55 y la
+  // práctica nocturna 20:15-23:30 con SPX sintético) y el seguro pasa a 15:58. Se prende con POST /api/maestro/prueba {activo:true} o MAESTRO_PRUEBA=1.
+  const MAESTRO = { modo: 'dryrun', tpUsd: 55, slPct: 75, desde: 9 * 60 + 31, hasta: 15 * 60 + 15, seguro: 15 * 60 + 30, prueba: process.env.MAESTRO_PRUEBA === '1' };
   async function abrirMaestro(direccion, origen = {}) {
     const t0 = Date.now(), m = horaETmin();
     if (!MAESTRO.prueba && (!isMarketHours() || m < MAESTRO.desde || m > MAESTRO.hasta)) return { ok: false, omitido: true, error: 'fuera del horario del vertical (9:31–15:15 ET)' };

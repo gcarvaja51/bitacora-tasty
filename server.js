@@ -17666,7 +17666,7 @@ app.get('/api/maestro/registro', (req, res) => {
 setTimeout(() => { try {
   for (const d of fondeoDemo.estado.decisiones.filter((x) => x.fecha === '2026-12-10' && x.origen === 'tv' && !x.excluida))
     console.log('[MAESTRO] excluir prueba', d.fin, JSON.stringify(fondeoDemo.decidir({ fecha: d.fecha, tt: d.tt, lado: d.lado, fin: d.fin, decision: 'excluir', nota: 'TV: prueba del clic maestro (10-dic)' })).slice(0, 120));
-  const l = maestroReg.leer(), q = l.filter((x) => x.fecha !== '2026-12-10' || (x.mes && !x.mes.cerrado)); if (q.length !== l.length) maestroReg.guardar(q);
+  const l = maestroReg.leer(), q = l.filter((x) => x.fecha !== '2026-12-10'); if (q.length !== l.length) maestroReg.guardar(q);
   console.log('[MAESTRO] pruebas borradas: registro', l.length - q.length, '· verticales', clicReal.borrarPruebasMaestro('2026-12-10'));
 } catch (e) { console.error('[MAESTRO] borrar pruebas:', e.message); } }, 20000);
 app.post('/api/maestro/prueba', (req, res) => {
