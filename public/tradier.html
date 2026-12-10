@@ -1983,7 +1983,7 @@ async function cargarLibroFondeo() {
   const k = $('fd-kpis'); if (!k) return;
   try {
     const d = await (await fetch('/api/fondeo-demo')).json(), ini = d.config?.saldoInicial || 50000;
-    const corto = { A: 'A · principal', B: 'B · sombra', C: 'C · validada', D: 'D · CIAR' };
+    const corto = { A: 'A · principal', B: 'B · sombra', C: 'C · validada', D: 'D1 · CIAR 5m', D2: 'D2 · CIAR 2m NY' };
     k.innerHTML = (d.cuentas || []).map((c) => { const g = corto[c.id] || c.id, v = c.saldoVivo ?? c.saldo;
       const cfg = d.config || {}, hoyPnl = (c.hoy?.pnl || 0) + (c.hoy?.abiertas || []).reduce((a, x) => a + (x.usd || 0), 0);
       const barra = (txt, val, tope, malo) => { const pct = tope ? Math.max(0, Math.min(100, 100 * val / tope)) : 0, col = malo ? (pct > 80 ? 'var(--red)' : pct > 50 ? '#f59e0b' : 'var(--green)') : (pct >= 100 ? 'var(--green)' : '#60a5fa');

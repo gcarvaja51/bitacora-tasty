@@ -104,6 +104,14 @@ const CONFIG = {
   // aciertos 55 % (antes 46 %), peor racha −$2.650 (antes −$3.885); oct→nov −$1.197 (antes −$2.566). Con el stop a la entrada
   // después de la mitad daba solo +$491: no se usa.
   cuentaD: { tfSenal: 5, tfTendencia: 15, atrLen: 1, atrMult: 2.5, contratos: 6, metaPts: 15, mitadPts: 7.5, desdeDia: '2026-12-07', desdeMs: 975 },
+  // 10-dic, 1:10 pm (Guillermo: "hagamos un esquema D1 y D2, este se llamará D2 y empecemos a ejecutarla desde ya"; excepción a la
+  // norma 2 autorizada por él): cuenta D2 = CIAR (Chandelier) 50 × 4 con MECHAS (máximo y mínimo de las mechas, no de los cierres)
+  // en velas de 2m del MES, solo a favor de la tendencia de 15m (EMA10 vs EMA20), solo NY (entradas de 10:00 am al plano; la
+  // primera media hora ya la cierra la espera de NY), 6 MES, todo a +12, stop fijo 20, la señal contraria cierra la abierta, y
+  // TOPE DIARIO de $900 (lo cerrado + lo abierto del día): cierra la posición y no abre más ese día (`limiteDiario` de la cuenta).
+  // Estudio (velas de Yahoo 2m, 4-nov → 10-dic, ~18.800 combinaciones): zona estable CIAR 40–60 × 3,5–4,5 con mechas en NY; con
+  // el tope, 70 operaciones, 57 %, +$5.345, peor día −$900, peor caída −$1.620. Sin tope: +$3.994, peor día −$1.617.
+  cuentaD2: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, desdeDia: '2026-12-10', desdeMs: 1150 },
 };
 // minuto de NY (0–1439) en que abre una bolsa (hora local hhmm en su zona) el día de calendario fechaISO
 function minNYDe(zona, hhmm, fechaISO) {
@@ -137,7 +145,8 @@ const CUENTAS = [
   // la sombra todas las señales y después comparamos quién es más asertivo"): C solo opera lo que él aprueba, al precio del
   // minuto en que aprueba; la aprobación vence a los 10 min de la señal. A y B siguen tomando todo.
   { id: 'C', nombre: 'Validada por Guillermo', modo: 'validada', multiples: true },
-  { id: 'D', nombre: 'CIAR 5m a favor de la tendencia de 15m', modo: 'ciar' },
+  { id: 'D', etiqueta: 'D1', nombre: 'CIAR 5m a favor de la tendencia de 15m', modo: 'ciar', cfg: 'cuentaD' },
+  { id: 'D2', etiqueta: 'D2', nombre: 'CIAR 2m 50×4 a favor de 15m · solo NY · tope $900', modo: 'ciar', cfg: 'cuentaD2' },
 ];
 const VENCE_MIN = 10;
 // ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
@@ -159,8 +168,8 @@ function senalesNoche(id, fecha, mesPrev, mes, cerrada) {
 }
 // 7-dic: señales de la cuenta D sobre las velas de 1 min del MES (las previas calientan las EMAs y el Chandelier). Las velas de 5m y
 // 15m se arman por reloj (t), como en TradingView. fin = minuto de sesión en que cierra la vela de 5m; se entra a su cierre.
-function senalesCiar(fecha, mesPrev, mes, cerrada) {
-  const D = CONFIG.cuentaD; if (!mes || !mes.length) return [];
+function senalesCiar(fecha, mesPrev, mes, cerrada, D = CONFIG.cuentaD) {
+  if (!mes || !mes.length) return [];
   const todas = [...(mesPrev || []), ...mes].sort((a, b) => a.t - b.t);
   const barras = (tf) => { const g = [], L = tf * 60000; for (const v of todas) { const k = Math.floor(v.t / L), u = g[g.length - 1];
     if (u && u.k === k) { u.h = Math.max(u.h, v.h); u.l = Math.min(u.l, v.l); u.c = v.c; } else g.push({ k, tFin: (k + 1) * L, dia: v.dia, fin: v.ms - (v.t - k * L) / 60000 + tf, o: v.o, h: v.h, l: v.l, c: v.c }); } return g; };
@@ -172,14 +181,15 @@ function senalesCiar(fecha, mesPrev, mes, cerrada) {
     while (j < b15.length && b15[j].tFin <= x.tFin) { const c = b15[j++].c; e10 = e10 == null ? c : e10 + a10 * (c - e10); e20 = e20 == null ? c : e20 + a20 * (c - e20); tend = Math.sign(e10 - e20); }
     const tr = pc == null ? x.h - x.l : Math.max(x.h - x.l, Math.abs(x.h - pc), Math.abs(x.l - pc));
     atr = atr == null ? tr : atr + (tr - atr) / D.atrLen;
-    const win = b5.slice(Math.max(0, i - D.atrLen + 1), i + 1).map((y) => y.c);
-    let L = Math.max(...win) - D.atrMult * atr, S = Math.min(...win) + D.atrMult * atr;
+    const win = b5.slice(Math.max(0, i - D.atrLen + 1), i + 1);   // 10-dic: D2 toma máximo y mínimo de las mechas (D.mechas)
+    let L = Math.max(...win.map((y) => (D.mechas ? y.h : y.c))) - D.atrMult * atr, S = Math.min(...win.map((y) => (D.mechas ? y.l : y.c))) + D.atrMult * atr;
     const lp = ls ?? L, sp = ss ?? S;
     if (pc != null && pc > lp) L = Math.max(L, lp);
     if (pc != null && pc < sp) S = Math.min(S, sp);
     const antes = dir; dir = x.c > sp ? 1 : x.c < lp ? -1 : dir; ls = L; ss = S;
     if (i < 30 || dir === antes || x.dia !== fecha) continue;
     if (fecha < D.desdeDia || (fecha === D.desdeDia && x.fin < D.desdeMs)) continue;
+    if (D.soloNY && x.fin < msDeReal(570)) continue;   // 10-dic, D2: solo entradas en NY (el plano de las 3:55 corta el final)
     out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts, ...(D.mitadPts != null ? { mitadPts: D.mitadPts } : {}) });
   }
   return out;
@@ -227,6 +237,10 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
 // Sin velas del MES (días viejos, pruebas) se ejecuta sobre el SPX, como antes.
 function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes, mesPrevias }) {
   const C = CONFIG;
+  const defCuenta = CUENTAS.find((c) => c.id === cuenta.id) || cuenta;
+  // 10-dic: D2 tiene su propio tope diario ($900); las demás, el límite diario de MFFU
+  const LIM = (C[defCuenta.cfg] && C[defCuenta.cfg].limiteDiario) || C.limiteDiario;
+  const topeTxt = LIM !== C.limiteDiario ? 'tope diario $' + LIM : null;
   const spx = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
   const velas = (mes && mes.length ? mes.map((v) => ({ ...v, m: v.ms })) : spx.map((v) => ({ ...v, m: v.m + 360 }))).sort((a, b) => a.m - b.m);
   const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, pausa: null, abierta: null, abiertas: [], tt: null, r30: null, precio: mes && mes.length ? 'MES' : 'SPX' };
@@ -240,7 +254,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const precioEn = (ms) => { let u = null; for (const v of velas) { if (v.m >= ms) break; u = v; } return u ? u.c : null; };
   const lista = sen.lista.map((x) => (x.ses ? x : { ...x, fin: msDeReal(x.fin), c: res.precio === 'MES' ? (precioEn(msDeReal(x.fin)) ?? x.c) : x.c, cSpx: x.c }));
   // de noche, A y B: señales del propio MES con su filtro (solo si hay velas del MES)
-  if (res.precio === 'MES' && cuenta.modo === 'ciar') lista.push(...senalesCiar(fecha, mesPrevias, mes, (x) => x.fin <= ultMin + (completo ? 1 : 0)));
+  if (res.precio === 'MES' && cuenta.modo === 'ciar') lista.push(...senalesCiar(fecha, mesPrevias, mes, (x) => x.fin <= ultMin + (completo ? 1 : 0), C[defCuenta.cfg || 'cuentaD']));
   if (res.precio === 'MES' && cuenta.modo !== 'validada' && cuenta.modo !== 'ciar') {
     const id = cuenta.modo === 'principal' ? 'A' : 'B';
     lista.push(...senalesNoche(id, fecha, mesPrevias, mes, (x) => x.fin <= ultMin + (completo ? 1 : 0)));
@@ -271,7 +285,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   // 1-dic (Guillermo: "no estamos siendo estrictos"): el piso del día es el más alto entre el drawdown EOD y el límite diario de
   // 1.000 (add-on DLL: "soft pause" hasta el día siguiente). Los dos cuentan lo NO realizado y la comisión de salida: MFFU no
   // publica si su DLL mira solo lo realizado, así que se toma la lectura más dura.
-  const pisoDLL = C.limiteDiario ? r2(estado.saldo - C.limiteDiario) : -Infinity;
+  const pisoDLL = LIM ? r2(estado.saldo - LIM) : -Infinity;
   const pisoDia = () => Math.max(estado.piso, pisoDLL);
   const esDLL = () => pisoDLL > estado.piso;
   const precioPiso = (ps) => {
@@ -281,7 +295,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     return prom + (pisoDia() - saldo + C.comision * ctr) / (d * k);
   };
   const tocarPiso = (ps, pp, m) => {
-    if (esDLL()) { for (const x of ps) cerrar(x, pp, m, 'límite diario'); res.pausa = hmS(m); }
+    if (esDLL()) { for (const x of ps) cerrar(x, pp, m, topeTxt || 'límite diario'); res.pausa = hmS(m); }
     else { for (const x of ps) cerrar(x, pp, m, 'drawdown máximo'); res.quemada = hmS(m); }
   };
   // avanza las posiciones abiertas por las velas de 1 min [desde, hasta)
@@ -389,7 +403,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     const reglaAB = cuenta.modo !== 'validada' && !s.ciar && rigeReglaAB(fecha, s.fin);   // 3-dic: A y B → 6 MES y meta +10
     const ctr = s.contratos || (reglaAB ? C.reglaAB.contratos : C.contratos);
     if (enUso + ctr > C.maxContratos) { res.saltadas.push({ ...key, motivo: `máximo de MFFU (${C.maxContratos} MES)` }); continue; }
-    if (res.pausa || (C.limiteDiario && res.pnl <= -C.limiteDiario)) { res.saltadas.push({ ...key, motivo: 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
+    if (res.pausa || (LIM && res.pnl <= -LIM)) { res.saltadas.push({ ...key, motivo: topeTxt ? topeTxt + ' (no se opera más hoy)' : 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
     if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
     const tts = s.tt ?? tt;
@@ -481,7 +495,7 @@ function resumen(cta, hoy) {
   const todas = [...opsDias.flat(), ...opsHoy.filter((o) => !o.abierta)];
   const ganadas = todas.filter((t) => t.usd > 0).length;
   return {
-    id: cta.id, nombre: cta.nombre, modo: cta.modo, inicio: cta.inicio, fase: cta.fase, estado: cta.estado, fechaEstado: cta.fechaEstado || null, motivoEstado: cta.motivoEstado || null, aprobada: cta.aprobada || null,
+    id: cta.id, etiqueta: (CUENTAS.find((c) => c.id === cta.id) || {}).etiqueta || cta.id, nombre: (CUENTAS.find((c) => c.id === cta.id) || cta).nombre, modo: cta.modo, inicio: cta.inicio, fase: cta.fase, estado: cta.estado, fechaEstado: cta.fechaEstado || null, motivoEstado: cta.motivoEstado || null, aprobada: cta.aprobada || null,
     saldo: cta.saldo, saldoVivo, gananciaViva: r2(saldoVivo - C.saldoInicial), piso: cta.piso, aPiso: r2(saldoVivo - cta.piso), ganancia: gan,
     faltaMeta: cta.fase === 'EVALUACION' ? r2(Math.max(0, C.meta - gan)) : null,
     mejorDia: mejor, maxDiaPermitido: cta.fase === 'EVALUACION' ? r2(Math.max(C.consistencia * Math.max(gan, C.meta), 0)) : null,

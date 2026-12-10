@@ -1982,7 +1982,8 @@ function lienzoEntradasC(ctx, W, H) {
 // 3-dic (Guillermo: "las entradas también serían separadas... sugerencia en SPX y ejecución en MES (A y B)"): en MES 24h, las
 // operaciones que de verdad hicieron las cuentas A y B, al precio del MES: etiqueta en la vela de entrada, ✕ en la de salida y una
 // raya entre las dos. De día la señal salió del SPX (está en su gráfico); de noche, del propio MES.
-const COLOR_CTA = { A: '56,189,248', B: '245,158,11', D: '163,230,53' };   // celeste, ámbar, lima (C es fucsia)
+const COLOR_CTA = { A: '56,189,248', B: '245,158,11', D: '163,230,53', D2: '45,212,191' };   // celeste, ámbar, lima, turquesa (C es fucsia)
+const ETQ_CTA = { D: 'D1', D2: 'D2' };   // 10-dic: D pasa a llamarse D1 en pantalla; D2 = CIAR 2m solo NY
 function lienzoEjecucionesAB(ctx, W, H) {
   if (!esMes() || esLargo() || !ejecucionesAB.length) return;
   // vela por (día de sesión de MFFU, minuto de sesión): el día de sesión = fecha de NY 7 h después de su arranque (6 pm → 1 am)
@@ -2003,20 +2004,20 @@ function lienzoEjecucionesAB(ctx, W, H) {
       const xs = X(velaDe(s.horaSalida, s.dia)), ys = Y(s.salida); if (xs == null || ys == null) continue;
       ctx.strokeStyle = `rgba(${col},.8)`; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(xe, ye); ctx.lineTo(xs, ys); ctx.stroke(); ctx.setLineDash([]);
       ctx.lineWidth = 2; ctx.strokeStyle = s.pts >= 0 ? '#22c55e' : '#ef4444'; ctx.beginPath(); ctx.moveTo(xs - 4, ys - 4); ctx.lineTo(xs + 4, ys + 4); ctx.moveTo(xs + 4, ys - 4); ctx.lineTo(xs - 4, ys + 4); ctx.stroke();
-      zona(xs - 6, ys - 6, 12, 12, caja(`Salida · cuenta ${g.cuenta}`, `rgb(${col})`, `${s.horaSalida} en <span class="v">${fP(s.salida)}</span> (MES) · ${s.motivo}${s.parcial ? ' (la mitad)' : ''}<br>${s.pts >= 0 ? '+' : ''}${s.pts} pts · <b class="${s.usd >= 0 ? 'pos' : 'neg'}">${s.usd >= 0 ? '+' : '−'}$${Math.abs(Math.round(s.usd))}</b> con ${s.contratos} MES`));
+      zona(xs - 6, ys - 6, 12, 12, caja(`Salida · cuenta ${ETQ_CTA[g.cuenta] || g.cuenta}`, `rgb(${col})`, `${s.horaSalida} en <span class="v">${fP(s.salida)}</span> (MES) · ${s.motivo}${s.parcial ? ' (la mitad)' : ''}<br>${s.pts >= 0 ? '+' : ''}${s.pts} pts · <b class="${s.usd >= 0 ? 'pos' : 'neg'}">${s.usd >= 0 ? '+' : '−'}$${Math.abs(Math.round(s.usd))}</b> con ${s.contratos} MES`));
     }
     if (g.abierta && ult) {   // posición viva: raya hasta la última vela
       const xa = X(ult), ya = Y(g.abierta.actual ?? g.entrada);
       if (xa != null && ya != null) { ctx.strokeStyle = `rgba(${col},.8)`; ctx.lineWidth = 1.2; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(xe, ye); ctx.lineTo(xa, ya); ctx.stroke(); ctx.setLineDash([]); }
     }
     if (xe < 0 || xe > ancho) continue;
-    const txt = `${g.cuenta}${g.tt}${g.reentrada ? ' +' + (g.orden - 1) : ''} ${compra ? '▲' : '▼'} ${g.entrada}`;
+    const txt = `${ETQ_CTA[g.cuenta] ? ETQ_CTA[g.cuenta] + '·' : g.cuenta}${g.tt}${g.reentrada ? ' +' + (g.orden - 1) : ''} ${compra ? '▲' : '▼'} ${g.entrada}`;
     const tw = ctx.measureText(txt).width + 10, th = 14, yt = compra ? ye + 8 : ye - 8 - th;
     ctx.fillStyle = `rgb(${col})`; ctx.beginPath(); ctx.arc(xe, ye, 3, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(xe - tw / 2, yt, tw, th, 3); else ctx.rect(xe - tw / 2, yt, tw, th); ctx.fill();
     ctx.fillStyle = '#0e0e12'; ctx.fillText(txt, xe, yt + th / 2 + 0.5);
     const origen = g.noche ? 'precio y EMAs del MES (de noche el SPX no cotiza)' : `sugerencia del gráfico del <b>SPX</b>${g.precioSpx != null ? ` (cierre ${fP(g.precioSpx)})` : ''}`;
-    zona(xe - tw / 2, yt, tw, th, caja(`Ejecución · cuenta ${g.cuenta}`, `rgb(${col})`, `${compra ? '▲ COMPRA' : '▼ VENTA'} de ${g.contratos} MES a las <b>${g.hora}</b> en <span class="v">${fP(g.entrada)}</span> (precio del MES)<br>Señal ${g.tt}m de las ${g.senal}: ${origen}<br>${g.abierta ? `Abierta · ${g.abierta.pts >= 0 ? '+' : ''}${g.abierta.pts} pts · stop ${g.abierta.stop}` : `Cerrada en ${g.salidas.length} parte${g.salidas.length > 1 ? 's' : ''}`}`));
+    zona(xe - tw / 2, yt, tw, th, caja(`Ejecución · cuenta ${ETQ_CTA[g.cuenta] || g.cuenta}`, `rgb(${col})`, `${compra ? '▲ COMPRA' : '▼ VENTA'} de ${g.contratos} MES a las <b>${g.hora}</b> en <span class="v">${fP(g.entrada)}</span> (precio del MES)<br>Señal ${g.tt}m de las ${g.senal}: ${origen}<br>${g.abierta ? `Abierta · ${g.abierta.pts >= 0 ? '+' : ''}${g.abierta.pts} pts · stop ${g.abierta.stop}` : `Cerrada en ${g.salidas.length} parte${g.salidas.length > 1 ? 's' : ''}`}`));
   }
   ctx.restore();
 }
@@ -2288,7 +2289,7 @@ async function cargarDecisiones() {
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
   // 3-dic: en MES se dibujan las ejecuciones de TODOS los días que trae la cuenta (el gráfico muestra días previos): a las 6 pm
   // arranca la sesión siguiente y, leyendo solo la del día, las de la sesión anterior desaparecían de las velas que siguen a la vista
-  ejecucionesAB = ['A', 'B', 'D'].flatMap((id) => {
+  ejecucionesAB = ['A', 'B', 'D', 'D2'].flatMap((id) => {
     const c = (j.cuentas || []).find((x) => x.id === id); if (!c) return [];
     const dias = [...(c.dias || [])]; if (c.hoy && !dias.some((d) => d.fecha === c.hoy.fecha)) dias.push(c.hoy);
     return dias.flatMap((h) => [...(h.trades || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha })), ...(h.abiertas || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha, abierta: true }))]);

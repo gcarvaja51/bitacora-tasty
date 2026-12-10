@@ -11,7 +11,7 @@
 const { agruparPiernas, claveOperacion } = require('./agrupar_trades');
 
 const r2 = (x) => Math.round(x * 100) / 100;
-const CORTO = { A: 'A · principal', B: 'B · sombra', C: 'C · validada', D: 'D · CIAR' };
+const CORTO = { A: 'A · principal', B: 'B · sombra', C: 'C · validada', D: 'D1 · CIAR 5m', D2: 'D2 · CIAR 2m NY' };   // 10-dic: D se llama D1 en pantalla
 const grupoDe = (c) => CORTO[c.id] || `${c.id} · ${c.nombre || ''}`.trim();
 
 const mm = (h) => { const [a, b] = String(h || '0:0').split(':').map(Number); return a * 60 + (b || 0); };
