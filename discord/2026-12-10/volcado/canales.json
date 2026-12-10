@@ -1,0 +1,261 @@
+{
+ "fecha": "2026-12-10",
+ "desde": "2026-12-10T00:00:00.000Z",
+ "canales": [
+  {
+   "id": "1249733531912114176",
+   "etiqueta": "rules (text channel)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1541438113564598432",
+   "etiqueta": "🎥repeticiones-en-vivo (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1569362749673443459",
+   "etiqueta": "sesiones-de-herramientas (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1572620174639763526",
+   "etiqueta": "option flow (stage channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "nota": "sin chat de texto visible"
+  },
+  {
+   "id": "1487119644769779783",
+   "etiqueta": "gexbot (stage channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "nota": "sin chat de texto visible"
+  },
+  {
+   "id": "1490706593896202291",
+   "etiqueta": "gexbot state (stage channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "nota": "sin chat de texto visible"
+  },
+  {
+   "id": "1487120529784569957",
+   "etiqueta": "Quandata (stage channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "nota": "sin chat de texto visible"
+  },
+  {
+   "id": "1487125311098458283",
+   "etiqueta": "tradytics (stage channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "nota": "sin chat de texto visible"
+  },
+  {
+   "id": "1487125390119141486",
+   "etiqueta": "Hiro (stage channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "nota": "sin chat de texto visible"
+  },
+  {
+   "id": "1487125473145131078",
+   "etiqueta": "Trace (stage channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "nota": "sin chat de texto visible"
+  },
+  {
+   "id": "1247978348697616578",
+   "etiqueta": "Canales de texto (category)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1431787116790022235",
+   "etiqueta": "bienvenida (text channel)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1249670715133788250",
+   "etiqueta": "chat-general (text channel)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1249705567535239219",
+   "etiqueta": "unread, reportes-de-mercado (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 2,
+   "hoy": 2,
+   "imagenes": 5,
+   "primero": "2026-12-10T14:37:28.824Z",
+   "ultimo": "2026-12-10T14:37:38.371Z"
+  },
+  {
+   "id": "1249695905133887561",
+   "etiqueta": "unread, magic-8-ball-spx-predicciones (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 100,
+   "hoy": 100,
+   "imagenes": 82,
+   "primero": "2026-12-10T14:46:31.540Z",
+   "ultimo": "2026-12-10T20:47:42.385Z"
+  },
+  {
+   "id": "1261321492168446034",
+   "etiqueta": "tradytics bots (category)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1247978348697616580",
+   "etiqueta": "unread, tradytics-bot (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 40,
+   "hoy": 40,
+   "imagenes": 46,
+   "primero": "2026-12-10T14:33:30.407Z",
+   "ultimo": "2026-12-10T19:25:13.383Z"
+  },
+  {
+   "id": "1261322642682548254",
+   "etiqueta": "unread, options-sweeps (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 112,
+   "hoy": 112,
+   "imagenes": 148,
+   "primero": "2026-12-10T14:33:06.412Z",
+   "ultimo": "2026-12-10T21:10:43.973Z"
+  },
+  {
+   "id": "1261322844046889016",
+   "etiqueta": "unread, golden-sweeps (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 15,
+   "hoy": 15,
+   "imagenes": 21,
+   "primero": "2026-12-10T16:19:16.049Z",
+   "ultimo": "2026-12-10T19:30:03.150Z"
+  },
+  {
+   "id": "1261323482608701540",
+   "etiqueta": "unread, trady-flow (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1261323792211247167",
+   "etiqueta": "unread, darkpool (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 124,
+   "hoy": 124,
+   "imagenes": 175,
+   "primero": "2026-12-10T13:16:52.493Z",
+   "ultimo": "2026-12-10T21:13:07.507Z"
+  },
+  {
+   "id": "1261323953410936934",
+   "etiqueta": "unread, bullseye (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 6,
+   "hoy": 6,
+   "imagenes": 6,
+   "primero": "2026-12-10T14:38:51.248Z",
+   "ultimo": "2026-12-10T20:56:33.171Z"
+  },
+  {
+   "id": "1261324009950285944",
+   "etiqueta": "scalps (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1261324094209523723",
+   "etiqueta": "social-spike (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1261324171183525958",
+   "etiqueta": "unread, insider-trades (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 6,
+   "hoy": 6,
+   "imagenes": 6,
+   "primero": "2026-12-10T00:06:14.694Z",
+   "ultimo": "2026-12-10T00:16:24.442Z"
+  },
+  {
+   "id": "1261324474456739950",
+   "etiqueta": "unread, stock-breakouts (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 30,
+   "hoy": 30,
+   "imagenes": 87,
+   "primero": "2026-12-10T14:45:11.078Z",
+   "ultimo": "2026-12-10T21:00:41.462Z"
+  },
+  {
+   "id": "1261324569642401914",
+   "etiqueta": "unread, analyst-grades (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 20,
+   "hoy": 20,
+   "imagenes": 30,
+   "primero": "2026-12-10T12:02:27.347Z",
+   "ultimo": "2026-12-10T12:51:16.888Z"
+  },
+  {
+   "id": "1261324684084121680",
+   "etiqueta": "unread, important-news (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 51,
+   "hoy": 51,
+   "imagenes": 62,
+   "primero": "2026-12-10T00:01:37.284Z",
+   "ultimo": "2026-12-10T21:01:33.937Z"
+  },
+  {
+   "id": "1261324785926012948",
+   "etiqueta": "crypto-breakots (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  },
+  {
+   "id": "1261324855111061590",
+   "etiqueta": "crypto-signals (text channel), Private Channel (locked)",
+   "nombre": "Discord",
+   "mensajes": 0,
+   "hoy": 0,
+   "imagenes": 0
+  }
+ ]
+}
