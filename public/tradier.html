@@ -103,8 +103,9 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
       <button class="libro-btn" data-libro="ironballs" onclick="setLibro('ironballs')">💣 Iron Balls</button>
       <!-- 9-dic-2026: US500 futuros sale de la Demo Tasty (apagado; código y datos guardados, US500_ENCENDIDO=1 en el servidor) -->
       <button style="display:none" class="libro-btn" data-libro="us500" onclick="setLibro('us500')" title="Señal 15m/2m de Discord data sobre el precio del SPX, como un futuro de $5 por punto">📈 US500 futuros</button>
-      <button class="libro-btn" data-libro="fondeosim" onclick="setLibro('fondeosim')" title="Noviembre (2 al 27) simulado con las reglas de hoy: cuentas A y B. No es la prueba real">🧪 Futuros simulados</button>
-      <button class="libro-btn" data-libro="fondeo" onclick="setLibro('fondeo')" title="Prueba de fondeo: cuentas A, B, C y D en MES. En cada hoja eliges arriba una, varias o todas">🏁 Futuros fondeo</button>
+      <!-- 10-dic-2026: los dos libros de futuros salen del selector de la Demo Tasty (Guillermo: Noviembre simulado "déjalo en la sombra... no la pongas sobre la bitácora"; Futuros fondeo vive ahora en la Bitácora Futuros, /futuros.html, que lo carga en modo incrustado) -->
+      <button style="display:none" class="libro-btn" data-libro="fondeosim" onclick="setLibro('fondeosim')" title="Noviembre (2 al 27) simulado con las reglas de hoy: cuentas A y B. No es la prueba real">🧪 Futuros simulados</button>
+      <button style="display:none" class="libro-btn" data-libro="fondeo" onclick="setLibro('fondeo')" title="Prueba de fondeo: cuentas A, B, C y D en MES. En cada hoja eliges arriba una, varias o todas">🏁 Futuros fondeo</button>
     </div>
     <div id="libro-cartel" style="margin-bottom:10px;padding:8px 14px;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:.02em;"></div>
     <!-- 2026-11-17: hojas que no dependen del libro marcado (herramientas) o que solo existen para el Robot SPX -->
@@ -2021,7 +2022,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   // Libro elegido la última vez (Guillermo: "decido qué voy a observar y todas las hojas se actualizan")
   if (INCRUSTADO) { hojaActual = HOJAS_LIBRO[INCRUSTADO.hoja] || INCRUSTADO.hoja === 'dashboard' ? INCRUSTADO.hoja : 'dashboard'; marcarLibro(INCRUSTADO.libro); setLibro(INCRUSTADO.libro); return; }
-  try { const g = localStorage.getItem('demoTastyLibro'); marcarLibro('robot'); if (g && g !== 'robot') setLibro(g); }
+  try { const g = localStorage.getItem('demoTastyLibro'); marcarLibro('robot'); if (g && g !== 'robot' && !['fondeo', 'fondeosim', 'us500'].includes(g)) setLibro(g); }   // 10-dic: los de futuros ya no están en el selector
   catch (e) { marcarLibro('robot'); }
   loadPanicStatus();
   setInterval(loadPanicStatus, 60000); // refleja cambios hechos por afuera (ej. la reactivación automática de mañana)
