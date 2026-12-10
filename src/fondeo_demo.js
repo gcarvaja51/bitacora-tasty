@@ -111,7 +111,9 @@ const CONFIG = {
   // TOPE DIARIO de $900 (lo cerrado + lo abierto del día): cierra la posición y no abre más ese día (`limiteDiario` de la cuenta).
   // Estudio (velas de Yahoo 2m, 4-nov → 10-dic, ~18.800 combinaciones): zona estable CIAR 40–60 × 3,5–4,5 con mechas en NY; con
   // el tope, 70 operaciones, 57 %, +$5.345, peor día −$900, peor caída −$1.620. Sin tope: +$3.994, peor día −$1.617.
-  cuentaD2: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, desdeDia: '2026-12-10', desdeMs: 1150 },
+  cuentaD2: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900, desdeDia: '2026-12-10', desdeMs: 1150 },
+  // 10-dic, 1:25 pm (Guillermo: "mantén la ganancia diaria máxima de 900 dólares y pérdida máxima de 900"): D2 también cierra y
+  // deja de operar el día cuando lo cerrado + lo abierto llega a +$900 (`gananciaDiaria`; reemplaza en D2 al tope de +800 de A–D1).
 };
 // minuto de NY (0–1439) en que abre una bolsa (hora local hhmm en su zona) el día de calendario fechaISO
 function minNYDe(zona, hhmm, fechaISO) {
@@ -241,6 +243,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   // 10-dic: D2 tiene su propio tope diario ($900); las demás, el límite diario de MFFU
   const LIM = (C[defCuenta.cfg] && C[defCuenta.cfg].limiteDiario) || C.limiteDiario;
   const topeTxt = LIM !== C.limiteDiario ? 'tope diario $' + LIM : null;
+  const TECHO = (C[defCuenta.cfg] && C[defCuenta.cfg].gananciaDiaria) || null;   // 10-dic, D2: +$900 cierra y para el día
   const spx = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
   const velas = (mes && mes.length ? mes.map((v) => ({ ...v, m: v.ms })) : spx.map((v) => ({ ...v, m: v.m + 360 }))).sort((a, b) => a.m - b.m);
   const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, pausa: null, abierta: null, abiertas: [], tt: null, r30: null, precio: mes && mes.length ? 'MES' : 'SPX' };
@@ -294,6 +297,13 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     const prom = ps.reduce((a, p) => a + p.entrada * p.contratos, 0) / ctr;
     return prom + (pisoDia() - saldo + C.comision * ctr) / (d * k);
   };
+  // precio al que lo cerrado + lo abierto del día llega a `objetivo` (saldo), con la comisión de salida (mismo cálculo que el piso)
+  const precioSaldo = (ps, objetivo) => {
+    const k = ps.reduce((a, p) => a + p.contratos * C.usdPunto, 0), d = dir(ps[0]);
+    const ctr = ps.reduce((a, p) => a + p.contratos, 0);
+    const prom = ps.reduce((a, p) => a + p.entrada * p.contratos, 0) / ctr;
+    return prom + (objetivo - saldo + C.comision * ctr) / (d * k);
+  };
   const tocarPiso = (ps, pp, m) => {
     if (esDLL()) { for (const x of ps) cerrar(x, pp, m, topeTxt || 'límite diario'); res.pausa = hmS(m); }
     else { for (const x of ps) cerrar(x, pp, m, 'drawdown máximo'); res.quemada = hmS(m); }
@@ -301,7 +311,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   // avanza las posiciones abiertas por las velas de 1 min [desde, hasta)
   const avanzar = (hasta) => {
     for (const v of velas) {
-      if (!pos.length || res.quemada || res.pausa) return;
+      if (!pos.length || res.quemada || res.pausa || res.techo) return;
       if (v.m >= hasta) return;
       const vivas = pos.filter((p) => v.m >= p.desde);
       if (!vivas.length) continue;
@@ -345,6 +355,11 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       if (resto.length) {   // ¿el piso se toca sin que salte ningún stop más?
         const pp = precioPiso(resto);
         if (d > 0 ? extremo <= pp : extremo >= pp) { tocarPiso(resto, pp, v.m); return; }
+      }
+      if (TECHO && resto.length) {   // 10-dic, D2: ¿el día llega a +$900 antes que la meta?
+        const pt = precioSaldo(resto, r2(estado.saldo + TECHO));
+        const metaAntes = resto.some((p) => p.meta != null && d * (p.meta - pt) < 0 && (d > 0 ? v.h >= p.meta : v.l <= p.meta));
+        if (!metaAntes && (d > 0 ? v.h >= pt : v.l <= pt)) { for (const x of [...resto]) cerrar(x, r2(pt), v.m, 'tope ganancia $' + TECHO); res.techo = hmS(v.m); return; }
       }
       for (const p of resto) {
         if (p.meta != null && (d > 0 ? v.h >= p.meta : v.l <= p.meta)) { cerrar(p, p.meta, v.m, p.ajustes && p.ajustes.some((a) => a.tieneMeta) ? 'take profit' : 'meta'); continue; }
@@ -404,7 +419,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     const ctr = s.contratos || (reglaAB ? C.reglaAB.contratos : C.contratos);
     if (enUso + ctr > C.maxContratos) { res.saltadas.push({ ...key, motivo: `máximo de MFFU (${C.maxContratos} MES)` }); continue; }
     if (res.pausa || (LIM && res.pnl <= -LIM)) { res.saltadas.push({ ...key, motivo: topeTxt ? topeTxt + ' (no se opera más hoy)' : 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
-    if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
+    if (TECHO && (res.techo || res.pnl >= TECHO)) { res.saltadas.push({ ...key, motivo: 'tope ganancia $' + TECHO + ' (no se opera más hoy)' }); continue; }
+    if (!TECHO && enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
     const d = s.lado === 'C' ? 1 : -1;
     const tts = s.tt ?? tt;
     const cu = cuenta.modo !== 'validada' && C.cierresUnicosAB.find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
@@ -414,7 +430,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   }
   avanzar(24 * 60);
   // 3-dic: un cierre manual ya pedido se asienta en el acto, aunque la vela de su minuto todavía no haya llegado
-  for (const p of [...pos]) if (p.manual && p.manual.m != null && p.manual.fin === p.manual.m && !res.quemada && !res.pausa) cerrar(p, p.manual.precio, p.manual.m, 'cierre manual');
+  for (const p of [...pos]) if (p.manual && p.manual.m != null && p.manual.fin === p.manual.m && !res.quemada && !res.pausa && !res.techo) cerrar(p, p.manual.precio, p.manual.m, 'cierre manual');
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
   // 1-dic (Guillermo: "muevo el stop pero no se queda, vuelve a donde estaba"): en vivo, un ajuste que todavía no rige (rige desde
   // el minuto siguiente al cambio) ya se muestra en la posición abierta, marcado pendiente. Solo presentación: cada minuto la
