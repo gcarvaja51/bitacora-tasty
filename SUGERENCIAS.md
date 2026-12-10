@@ -3447,3 +3447,16 @@ trades lleva los cierres por objetivo de 20% a 36% y los stops de 78% a 59%.
 más grandes; si la pérdida media crece en la misma proporción, la mejora del win rate se
 cancela exacto. **La variable a seguir es la pérdida media, hoy en $39.** Cada ejecución nueva
 graba `stopTimeframe` para poder separar las muestras.
+
+---
+
+## BUG-BASE-ROLL (9-dic-2026) — la base MES−SPX usa el contrato viejo la noche del cambio de contrato
+
+Es un bug, no una regla: se puede arreglar cualquier día, **antes del próximo cambio (11-mar-2027 en la noche)**.
+
+La noche del 9-dic el MES pasó de diciembre (MESZ26) a marzo (MESH27) a las 6 pm. `FondeoDemo.base()` mide MES − SPX
+con `velasMes(fechaET)`, o sea con el contrato del día de calendario (diciembre), y dio **7,05** cuando con marzo era
+**~70**. El gráfico MES 24h y `/mes.html` usan marzo, así que en la vista SPX las líneas de C (y arrastrarlas) quedaban
+corridas ~63 pts esa noche. Al día siguiente a las 9:31 se corrige solo. Arreglo: en `base()` pedir las velas del
+contrato de la sesión en curso (`this.mes.sesion(hoy, contratoDe(sesionAhora().dia).simbolo)`). Guillermo: *"¿es
+necesario?"* → se decidió dejarlo anotado.
