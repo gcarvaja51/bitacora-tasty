@@ -91,7 +91,9 @@ function parsearAlerta(texto) {
   const porNombre = out.nombre ? NOMBRES[out.nombre.toLowerCase()] : null;
 
   out.patas = [];
-  const rePata = /(Buy|Sell|Compra|Venta|Vende|Compro)\s+(\d+)\s*[×x]\s*(Put|Call)\s+([\d,.]+)\s*\(\s*([A-Za-z]{3,})\s+(\d{1,2}),\s*(\d{4})\s*\)\s*@\s*\$?([\d,.]+)/gi;
+  // 10-dic: desde ~17-nov Sigma agrega la raíz y la sesión dentro del paréntesis: "(Dec 7, 2026 · SPXW PM)". La regex exigía ")"
+  // justo después del año y NINGUNA apertura de Pipe se leía desde entonces (14 NO_SOPORTADA). Se acepta el agregado opcional.
+  const rePata = /(Buy|Sell|Compra|Venta|Vende|Compro)\s+(\d+)\s*[×x]\s*(Put|Call)\s+([\d,.]+)\s*\(\s*([A-Za-z]{3,})\s+(\d{1,2}),\s*(\d{4})\s*(?:[·•|\-–—]\s*([A-Z]{2,6})?\s*(AM|PM)?\s*)?\)\s*@\s*\$?([\d,.]+)/gi;
   let m;
   while ((m = rePata.exec(t))) {
     const verbo = m[1].toLowerCase();
@@ -101,7 +103,8 @@ function parsearAlerta(texto) {
       tipo: m[3].toLowerCase() === 'put' ? 'P' : 'C',
       strike: num(m[4]),
       expiry: mes(m[5]) ? iso(Number(m[7]), mes(m[5]), Number(m[6])) : null,
-      precio: num(m[8]),
+      precio: num(m[10]),
+      ...(m[8] ? { raiz: m[8] } : {}), ...(m[9] ? { sesion: m[9] } : {}),
     });
   }
 

@@ -1211,6 +1211,10 @@ const a1 = ibm.parsearAlerta(IB_BPS);
 chequear('IRONBALLS: Bull Put 7645/7640 del 26-oct — vende 7645, compra 7640, credito 1.20, 0DTE',
          a1.ok && a1.vertical.strategy === 'BULL_PUT_SPREAD' && a1.vertical.shortStrike === 7645 && a1.vertical.longStrike === 7640 &&
          a1.expiry === '2026-10-26' && a1.prima === 1.2 && a1.netoDolares === 120 && a1.isCredit === true && a1.dte === 0, JSON.stringify(a1));
+// 10-dic: formato nuevo de Sigma con la raíz y la sesión en el paréntesis (Chat VIP, 7-dic; antes salía NO_SOPORTADA)
+const aN = ibm.parsearAlerta(IB_BPS.replace(/\(Oct 26, 2026\)/g, '(Oct 26, 2026 · SPXW PM)'));
+chequear('IRONBALLS: formato nuevo "(Oct 26, 2026 · SPXW PM)" se lee igual que el viejo',
+         aN.ok && aN.vertical.shortStrike === 7645 && aN.vertical.longStrike === 7640 && aN.expiry === '2026-10-26' && aN.prima === 1.2, JSON.stringify(aN));
 const a2 = ibm.parsearAlerta(IB_ES);
 chequear('IRONBALLS: la alerta en espanol (Compra/Venta) se lee igual — Bear Call vende 7700',
          a2.ok && a2.vertical.strategy === 'BEAR_CALL_SPREAD' && a2.vertical.shortStrike === 7700 && a2.vertical.longStrike === 7710 && a2.expiry === '2026-09-14');

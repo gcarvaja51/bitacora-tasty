@@ -97,7 +97,8 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
          los demás libros abren su propia hoja. Cada libro tiene su color y su saldo de $10.000; nunca se suman. -->
     <div id="libro-barra" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px;">
       <button class="libro-btn" data-libro="comparar" onclick="setLibro('comparar')">⚖ Comparar</button>
-      <button class="libro-btn" data-libro="manual" onclick="setLibro('manual')">✋ Entradas Manuales</button>
+      <!-- 10-dic: Entradas Manuales fuera del selector (depuración; los verticales del clic maestro se ven en la hoja 3 en 1 de la Bitácora Futuros) -->
+      <button style="display:none" class="libro-btn" data-libro="manual" onclick="setLibro('manual')">✋ Entradas Manuales</button>
       <button class="libro-btn" data-libro="senales" onclick="setLibro('senales')">📣 Señales Sigma</button>
       <button class="libro-btn" data-libro="robot" onclick="setLibro('robot')">🤖 Robot SPX</button>
       <button class="libro-btn" data-libro="ironballs" onclick="setLibro('ironballs')">💣 Iron Balls</button>
@@ -2022,7 +2023,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   // Libro elegido la última vez (Guillermo: "decido qué voy a observar y todas las hojas se actualizan")
   if (INCRUSTADO) { hojaActual = HOJAS_LIBRO[INCRUSTADO.hoja] || INCRUSTADO.hoja === 'dashboard' ? INCRUSTADO.hoja : 'dashboard'; marcarLibro(INCRUSTADO.libro); setLibro(INCRUSTADO.libro); return; }
-  try { const g = localStorage.getItem('demoTastyLibro'); marcarLibro('robot'); if (g && g !== 'robot' && !['fondeo', 'fondeosim', 'us500'].includes(g)) setLibro(g); }   // 10-dic: los de futuros ya no están en el selector
+  try { const g = localStorage.getItem('demoTastyLibro'); marcarLibro('robot'); if (g && g !== 'robot' && !['fondeo', 'fondeosim', 'us500', 'manual'].includes(g)) setLibro(g); }   // 10-dic: los de futuros ya no están en el selector
   catch (e) { marcarLibro('robot'); }
   loadPanicStatus();
   setInterval(loadPanicStatus, 60000); // refleja cambios hechos por afuera (ej. la reactivación automática de mañana)
