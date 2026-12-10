@@ -17925,6 +17925,61 @@ Responde en español, de forma concisa y directa. Usa bullet points cuando sea �
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
+// ── IA Análisis de la Bitácora Futuros (10-dic-2026, Guillermo: "IA sí") ──────────────────────────────────────────
+// Mismo esquema que /api/ai-chat-tradier, con las cuentas de la prueba de fondeo (A, B, C, D1, D2 en MES): resumen de
+// cada una, reglas vigentes y TODAS las operaciones (mitad + resto = una), más los comentarios de Guillermo. Solo lee.
+app.post('/api/ai-chat-futuros', async (req, res) => {
+  try {
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+    if (!apiKey) return res.status(400).json({ error: 'ANTHROPIC_API_KEY no configurada' });
+    const { question, history = [] } = req.body || {};
+    if (!question) return res.status(400).json({ error: 'falta la pregunta' });
+    const info = fondeoDemo.info();
+    const $f = (v) => (v == null || isNaN(v) ? '—' : (v < 0 ? '-$' : '$') + Math.abs(+v).toFixed(0));
+    let notas = {};
+    try { notas = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'fondeo_notas.json'), 'utf8')); } catch (e) { /* sin notas */ }
+    const bloques = info.cuentas.map((c) => {
+      const dias = [...(c.dias || []), ...(c.hoy ? [{ ...c.hoy, enCurso: true }] : [])];
+      const ops = dias.flatMap((d) => (d.operaciones || []).map((o) => {
+        const nota = Object.entries(notas).find(([k]) => k.startsWith(`${c.id}|${d.fecha}|${o.hora}|${o.lado}`));
+        const txt = nota ? (typeof nota[1] === 'string' ? nota[1] : nota[1] && nota[1].texto) : '';
+        return `  ${d.fecha} ${o.hora} ${o.lado === 'C' ? 'compra' : 'venta'} ${o.tt === 0 ? 'manual' : (o.tt || '') + 'm'}${o.reentrada ? ' +' + (o.orden - 1) : ''}${o.extra ? ' extra' : ''} ${o.contratos} MES en ${o.entrada}`
+          + (o.abierta && !o.piernas ? ' · ABIERTA' : ` → ${o.salida} (${o.motivo}) ${o.pts >= 0 ? '+' : ''}${o.pts} pts ${$f(o.usd)}`)
+          + (o.mfe != null ? ` · MFE ${o.mfe} MAE ${o.mae}` : '') + (txt ? ` · nota de Guillermo: "${String(txt).slice(0, 200)}"` : '');
+      }));
+      const porDia = dias.map((d) => `${d.fecha}${d.enCurso ? ' (en curso)' : ''} ${$f(d.pnl)}${d.quemada ? ' QUEMADA' : ''}${d.pausa ? ' pausa ' + d.pausa : ''}`).join(' · ');
+      return `CUENTA ${c.etiqueta || c.id} — ${c.nombre}\n- Estado: ${c.estado} (${c.fase}) · desde ${c.inicio} · saldo en vivo ${$f(c.saldoVivo)} (ganancia ${$f(c.gananciaViva)}) · piso de drawdown ${$f(c.piso)}, a ${$f(c.aPiso)} del piso\n`
+        + `- ${c.trades} operaciones, ${c.aciertoPct}% de aciertos · mejor día ${$f(c.mejorDia)} (máx. permitido por consistencia ${$f(c.maxDiaPermitido)}) · días operados ${c.diasOperados}/${c.diasMin} · falta para la meta ${$f(c.faltaMeta)}\n`
+        + `- Por día: ${porDia || 'sin días'}\n- Operaciones:\n${ops.join('\n') || '  ninguna'}`;
+    });
+    const C = info.config || {};
+    const context = `Eres un coach experto en trading de futuros intradía y en pruebas de fondeo (prop firms). Tienes los datos de la Bitácora Futuros de Guillermo: una evaluación MyFundedFutures Rapid EOD 50K SIMULADA con MES (micro E-mini S&P, $5 por punto, comisión ~$1,90 ida y vuelta por contrato), con varias cuentas que siguen esquemas distintos sobre las mismas velas del MES. La próxima semana pasará el mejor esquema a una cuenta real de MFFU: ayúdalo a elegir y a afinarlo.
+
+REGLAS DE MFFU (simuladas): meta $3.000, drawdown EOD $2.000 (piso que sube con el cierre del día y se rompe intradía), límite diario $1.000 con lo no realizado, consistencia 30 % (el mejor día no puede pasar del 30 % de la ganancia), mínimo 4 días, plano a las 3:55 pm, día de sesión de 6 pm a 4:10 pm (hora de NY).
+
+LAS CUENTAS (resumen de reglas):
+- A: señal 15m (pullback a la EMA20 de 2m a favor de la tendencia de 15m, de Discord data); B: la misma señal en 5m; 6 MES, mitad y resto con metas por temporalidad, stop 20 que sigue al precio; de noche con filtro de ATR.
+- C: las que Guillermo aprueba o entra a mano (manual = clic propio), 6 MES, TP +10, mitad +5.
+- D1: CIAR v3 (Chandelier 1×2,5) en 5m a favor de la tendencia de 15m, 6 MES, mitad +7,5 y resto +15, stop fijo 20, día y noche.
+- D2 (desde el 10-dic 1:10 pm): CIAR 50×4 con mechas en 2m a favor de 15m, solo NY (10:00–3:55), 6 MES todo a +12, stop fijo 20, topes diarios −$900 / +$900.
+Configuración completa: ${JSON.stringify({ trailingPts: C.trailingPts, reglaAB: C.reglaAB, cuentaC: C.cuentaC, cuentaD: C.cuentaD, cuentaD2: C.cuentaD2, noche: C.noche, extraReentrada: C.extraReentrada })}
+
+DATOS (hora de NY; "mitad + resto" ya vienen juntos como una operación):
+${bloques.join('\n\n')}
+
+Responde en español sencillo, concreto y con los números de los datos. Usa viñetas cuando ayude. Si la muestra es chica, dilo. No inventes datos que no estén aquí. Máximo 500 palabras.`;
+    const messages = [...history.slice(-8).map((h) => ({ role: h.role, content: h.content })), { role: 'user', content: question }];
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 1200, system: context, messages }),
+    });
+    if (!response.ok) throw new Error(`API error: ${response.status}`);
+    const data = await response.json();
+    res.json({ reply: data.content?.[0]?.text || 'Sin respuesta' });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/ai-analysis', async (req, res) => {
   try {
     const apiKey = process.env.ANTHROPIC_API_KEY;

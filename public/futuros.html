@@ -41,6 +41,15 @@
 .panel.marco { padding:0 !important; overflow:hidden; }
 .panel.marco iframe { width:100%; height:100%; border:0; display:block; background:#0b0d12; }
 @media (max-width:1024px) { .panel.marco { padding-top:calc(48px + env(safe-area-inset-top)) !important; } }
+.ai-msg { display:flex; gap:10px; align-items:flex-start; }
+.ai-msg.user { flex-direction:row-reverse; }
+.ai-avatar { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--card2); flex:none; }
+.ai-bubble { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:10px 14px; font-size:13px; line-height:1.55; max-width:780px; color:var(--bright); }
+.ai-msg.user .ai-bubble { background:#f472b622; border-color:#f472b6; }
+.ai-bubble ul { margin:4px 0 4px 18px; padding:0; }
+.ai-ts { font-size:10px; color:var(--muted); margin-top:3px; }
+.ai-sug { background:transparent; border:1px solid var(--border2); color:var(--muted); border-radius:14px; padding:5px 11px; font-size:11px; cursor:pointer; }
+.ai-sug:hover { color:var(--bright); border-color:#f472b6; }
 </style>
 </head>
 <body>
@@ -68,6 +77,7 @@
     <div class="nav-item" onclick="nav('curvas',this)"><span class="icon">⌁</span> Curvas</div>
     <div class="nav-item" onclick="nav('hiro',this)"><span class="icon">〰</span> Discord data</div>
     <div class="nav-item" onclick="nav('fondeo',this)"><span class="icon">🏁</span> Prueba de fondeo</div>
+    <div class="nav-item" onclick="nav('ai',this)"><span class="icon">🤖</span> IA Análisis</div>
     <div class="nav-item" onclick="nav('today',this)"><span class="icon">◎</span> Hoy</div>
   </nav>
   <div class="sidebar-footer">
@@ -77,7 +87,27 @@
 </aside>
 
 <div class="main">
-  <div class="content" id="hojas"></div>
+  <div class="content" id="hojas">
+    <!-- 10-dic-2026: IA Análisis de futuros — POST /api/ai-chat-futuros (cuentas de la prueba de fondeo, reglas y operaciones) -->
+    <div id="panel-ai" class="panel">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
+        <button class="btn btn-primary" style="padding:6px 16px;" onclick="preguntar('Compara todas las cuentas y dime cuál esquema llevarías a la cuenta real de MFFU la próxima semana, y por qué.')">⚡ ¿Qué esquema llevo a la real?</button>
+        <button class="ai-sug" onclick="preguntar('¿Qué cuenta va mejor en riesgo: peor día, peor racha y distancia al piso del drawdown?')">Riesgo por cuenta</button>
+        <button class="ai-sug" onclick="preguntar('¿En qué sesión (Asia, Londres, NY) y en qué horario gana y pierde cada cuenta?')">Por sesión</button>
+        <button class="ai-sug" onclick="preguntar('Revisa mis entradas de la cuenta C: ¿qué hago bien y qué debería dejar de hacer?')">Mis entradas (C)</button>
+        <button class="ai-sug" onclick="preguntar('¿Cómo van las cuentas con la regla de consistencia del 30 % y cuántos días les faltan para aprobar?')">Consistencia y aprobación</button>
+        <button class="ai-sug" onclick="limpiarIA()">🗑 Limpiar</button>
+      </div>
+      <div id="ai-area" style="height:calc(100vh - 250px);overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:4px 2px;margin-bottom:12px;"></div>
+      <div style="display:flex;gap:10px;align-items:flex-end;">
+        <textarea id="ai-input" rows="2" placeholder="Pregunta lo que quieras sobre las cuentas de futuros… (ej: ¿por qué D1 va perdiendo? / ¿conviene subir el TP de D2?)"
+          style="flex:1;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 16px;color:var(--bright);font-size:13px;resize:none;min-height:50px;max-height:120px;font-family:inherit;line-height:1.5;"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviarIA();}"></textarea>
+        <button id="ai-send" class="btn btn-primary" style="padding:12px 20px;height:50px;" onclick="enviarIA()">➤ Enviar</button>
+      </div>
+      <div style="font-size:10px;color:var(--muted);margin-top:6px;">Enter para enviar · Shift+Enter para nueva línea · Lee todas las cuentas de la prueba de fondeo (A, B, C, D1, D2), sus reglas, cada operación y tus comentarios. Solo analiza: no cambia nada.</div>
+    </div>
+  </div>
 </div>
 
 </div>
@@ -94,14 +124,43 @@ const HOJAS = {
   fondeo:    '/fondeo.html',
 };
 const cont = document.getElementById('hojas');
+// ── IA Análisis ──
+const histIA = [];
+const mdIA = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
+  .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/^#{1,4} (.+)$/gm, '<strong>$1</strong>')
+  .replace(/^[•\-\*] (.+)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, (m) => '<ul>' + m.replace(/\n/g, '') + '</ul>').replace(/\n/g, '<br>');
+const horaIA = () => new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' });
+function msgIA(rol, texto, cargando) {
+  const area = document.getElementById('ai-area'), d = document.createElement('div');
+  d.className = 'ai-msg ' + rol;
+  d.innerHTML = `<div class="ai-avatar">${rol === 'bot' ? '🤖' : '👤'}</div><div><div class="ai-bubble">${cargando ? 'Pensando…' : mdIA(texto)}</div>${cargando ? '' : `<div class="ai-ts">${horaIA()}</div>`}</div>`;
+  area.appendChild(d); area.scrollTop = area.scrollHeight; return d;
+}
+function iniciarIA() { if (!histIA.length && !document.getElementById('ai-area').children.length) msgIA('bot', '¡Hola! Soy tu coach de futuros. Tengo todas las cuentas de la prueba de fondeo (A, B, C, D1 y D2), sus reglas, cada operación y tus comentarios.\n\nPregúntame lo que quieras o toca **⚡ ¿Qué esquema llevo a la real?** para una comparación completa.'); }
+function limpiarIA() { histIA.length = 0; document.getElementById('ai-area').innerHTML = ''; iniciarIA(); }
+function preguntar(t) { document.getElementById('ai-input').value = t; enviarIA(); }
+async function enviarIA() {
+  const inp = document.getElementById('ai-input'), q = inp.value.trim(); if (!q) return;
+  inp.value = ''; msgIA('user', q); histIA.push({ role: 'user', content: q });
+  const carga = msgIA('bot', '', true), btn = document.getElementById('ai-send'); btn.disabled = true;
+  try {
+    const r = await fetch('/api/ai-chat-futuros', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, history: histIA.slice(-10, -1) }) });
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    carga.querySelector('.ai-bubble').innerHTML = mdIA(d.reply);
+    carga.querySelector('.ai-bubble').insertAdjacentHTML('afterend', `<div class="ai-ts">${horaIA()}</div>`);
+    histIA.push({ role: 'assistant', content: d.reply });
+  } catch (e) { carga.querySelector('.ai-bubble').textContent = '❌ Error: ' + e.message; histIA.pop(); }
+  finally { btn.disabled = false; inp.focus(); document.getElementById('ai-area').scrollTop = 1e9; }
+}
 // cada hoja se carga la primera vez que se abre y después queda viva (cambiar de hoja no la recarga)
 function nav(tab, el) {
-  if (!HOJAS[tab]) tab = 'dashboard';
+  if (!HOJAS[tab] && tab !== 'ai') tab = 'dashboard';
   el = el || document.querySelector(`.nav-item[onclick*="'${tab}'"]`);
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
   if (el) el.classList.add('active');
   document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
   let p = document.getElementById('panel-' + tab);
+  if (tab === 'ai') iniciarIA();
   if (!p) {
     p = document.createElement('div'); p.id = 'panel-' + tab; p.className = 'panel marco';
     const f = document.createElement('iframe'); f.src = HOJAS[tab]; f.title = tab;
