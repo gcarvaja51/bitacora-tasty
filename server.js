@@ -5495,6 +5495,20 @@ app.post('/api/spx/strategies/:nombre', (req, res) => {
 
 // ── Ejecutor del direccional: interruptor y cuenta demo (2026-11-09, ver src/ejecutor_tasty.js) ──
 // GET  /api/tendencia/ejecutor            -> { modo, cuentaDemo }
+// GET  /api/robot/ejecutor                 -> el ejecutor de Reversión, Mediodía e Iron Condor (10-dic)
+// POST /api/robot/ejecutor {familia, modo}  -> 'tradier' | 'tasty_demo' para REVERSION | MEDIODIA | NEUTRAL
+app.get('/api/robot/ejecutor', (req, res) => res.json({ ok: true, familias: Object.fromEntries(FAMILIAS_EJECUTOR.map((f) => [f, ejecutorFamilia(f)])) }));
+app.post('/api/robot/ejecutor', (req, res) => {
+  const { familia, modo } = req.body || {};
+  if (!FAMILIAS_EJECUTOR.includes(familia)) return res.status(400).json({ ok: false, error: `familia: ${FAMILIAS_EJECUTOR.join(' | ')}` });
+  if (!['tradier', 'tasty_demo'].includes(modo)) return res.status(400).json({ ok: false, error: 'modo: tradier | tasty_demo' });
+  const cfg = loadSPXConfig();
+  cfg.trading = cfg.trading || {};
+  cfg.trading.ejecutorPorFamilia = { ...(cfg.trading.ejecutorPorFamilia || {}), [familia]: modo };
+  saveSPXConfig(cfg);
+  logStrategyEvent({ strategyFamily: familia, stage: 'EJECUTOR_CAMBIADO', passed: true, reason: `${familia} ahora ejecuta en ${modo}` });
+  res.json({ ok: true, familias: Object.fromEntries(FAMILIAS_EJECUTOR.map((f) => [f, ejecutorFamilia(f)])) });
+});
 // POST /api/tendencia/ejecutor {modo}     -> 'tradier' | 'tasty_demo'. 'tasty_real' se rechaza: no existe todavia.
 // Cambiar de ejecutor con un trade abierto es seguro: cada registro se gestiona por SU broker (campo `broker`),
 // asi que un trade de Tradier abierto antes del cambio sigue cerrandose por Tradier.
@@ -5918,6 +5932,14 @@ const CIERRE_ENVIADO_GRACIA_SPXW_MS = 90 * 1000;
 // el clic (CLIC_TV), la Reversion, el Iron Condor y el Mediodia siguen en Tradier.
 function ejecutorTendencia() {
   try { return modoEjecutorValido(loadSPXConfig()?.trading?.ejecutorTendencia); }
+  catch (e) { return 'tradier'; }
+}
+// 10-dic-2026 (Guillermo: "se pueden pasar esos robots al demo de tastytrade?" → "si, dale"): Reversión, Mediodía e Iron Condor
+// pasan uno por uno al demo de TastyTrade, como el direccional. trading.ejecutorPorFamilia = { REVERSION: 'tasty_demo', ... };
+// sin dato = 'tradier' (como siempre). Solo cambia DÓNDE se ejecuta: las reglas de cada estrategia no se tocan.
+const FAMILIAS_EJECUTOR = ['REVERSION', 'MEDIODIA', 'NEUTRAL'];
+function ejecutorFamilia(fam) {
+  try { return modoEjecutorValido(loadSPXConfig()?.trading?.ejecutorPorFamilia?.[fam]); }
   catch (e) { return 'tradier'; }
 }
 // Un registro abierto y cerrado por la demo de TastyTrade: nunca tuvo orden en Tradier, asi que ningun proceso de
@@ -14371,13 +14393,31 @@ async function checkReversionAperturaVuelta() {
 
     if (IS_PRODUCTION && ap.tradierAutoExecute) {
       try {
-        const order = await tradier.placeSpreadOrder({
-          strategy, underlyingRoot: 'SPXW', expiry: strikes.expiry,
-          shortStrike: strikes.shortStrike, longStrike: strikes.longStrike, quantity: contracts,
-          netLimitPrice: limiteDeAperturaVertical(strategy, strikes.premium, spxConfig.trading),
-        });
-        signal.tradierOrder = { orderId: order.orderId, status: order.status, legs: order.legs };
-        anotarOrdenAceptada({ familia: 'REVERSION', ctx });
+        // 10-dic: en el demo de TastyTrade (trading.ejecutorPorFamilia.REVERSION = 'tasty_demo') no se manda nada a Tradier:
+        // marca cruzando el spread + dry-run (comisiones reales), como el direccional. Si TastyTrade no lo valida, no hay trade.
+        const demoRev = ejecutorFamilia('REVERSION') === 'tasty_demo';
+        let order, demoR = null;
+        if (demoRev) {
+          const tipoOpc = strategy === 'BULL_PUT_SPREAD' ? 'P' : 'C';
+          const legsDemo = { shortSym: tradier.buildOccSymbol('SPXW', strikes.expiry, tipoOpc, strikes.shortStrike),
+                             longSym:  tradier.buildOccSymbol('SPXW', strikes.expiry, tipoOpc, strikes.longStrike) };
+          demoR = await ejecutorTasty.abrirDemo({ legs: legsDemo, contratos: contracts, credito: true });
+          if (!demoR.ok) {
+            signal.tradierOrder = { skipped: true, reason: `Demo TastyTrade no abrió: ${demoR.motivo}` };
+            await anotarNoAbrioDemoTasty({ familia: 'REVERSION', ctx, strikes: signal.strikes, motivo: demoR.motivo, etapa: demoR.etapa });
+            throw Object.assign(new Error(demoR.motivo), { demoNoAbrio: true });
+          }
+          order = { orderId: `DEMO-${Date.now()}`, status: 'filled', legs: legsDemo };
+          signal.tradierOrder = { orderId: order.orderId, status: 'filled', legs: legsDemo, broker: 'tasty_demo' };
+        } else {
+          order = await tradier.placeSpreadOrder({
+            strategy, underlyingRoot: 'SPXW', expiry: strikes.expiry,
+            shortStrike: strikes.shortStrike, longStrike: strikes.longStrike, quantity: contracts,
+            netLimitPrice: limiteDeAperturaVertical(strategy, strikes.premium, spxConfig.trading),
+          });
+          signal.tradierOrder = { orderId: order.orderId, status: order.status, legs: order.legs };
+          anotarOrdenAceptada({ familia: 'REVERSION', ctx });
+        }
         signal.status = 'EXECUTED';
         signal.actionAt = new Date().toISOString();
         console.log(`[Tradier-REV-AP] ✅ Orden enviada: ${order.orderId} (${order.status}) — ${strategy} ${strikes.shortStrike}/${strikes.longStrike}`);
@@ -14388,7 +14428,7 @@ async function checkReversionAperturaVuelta() {
             tipo: strategy === 'BULL_PUT_SPREAD' ? 'P' : 'C', legs: order.legs,
           });
         } catch (e) { console.warn('[SOMBRA-REV-AP] no se pudo capturar la apertura:', e.message); }
-        const paperEntry = await marcarPaper(order.legs, 'apertura');
+        const paperEntry = demoR ? demoR.marca : await marcarPaper(order.legs, 'apertura');
         await withExecutionsLock(() => {
           const execs = loadTradierExecutions();
           execs.unshift({
@@ -14398,6 +14438,10 @@ async function checkReversionAperturaVuelta() {
             strategy,
             strategyFamily: 'REVERSION',
             modo:           'APERTURA',
+            isCredit:       true,
+            broker:         demoR ? 'tasty_demo' : 'tradier',
+            ...(demoR ? { entryFillPrice: +(-demoR.marca.neto).toFixed(2), creditReceived: demoR.precio, feesApertura: demoR.fees,
+                          dryRunApertura: demoR.dryRun, filledAt: new Date().toISOString() } : {}),
             algoVersion:    sellarVersion(spxConfig, 'REVERSION'),
             direction,
             strikes:        signal.strikes,
@@ -14405,9 +14449,8 @@ async function checkReversionAperturaVuelta() {
             contracts,
             orderId:        order.orderId,
             legs:           order.legs,
-            status:         'submitted',
-            entryFillPrice: null,
-            creditReceived: null,
+            status:         demoR ? 'filled' : 'submitted',
+            ...(demoR ? {} : { entryFillPrice: null, creditReceived: null }),
             paperEntry, paperExit: null, paperPnl: null,
             // Lo que lee checkAlejamientoSMATPSL. Los nombres son los historicos
             // de la familia; aca el stop NO sale de una vela ancla sino del
@@ -14424,7 +14467,7 @@ async function checkReversionAperturaVuelta() {
             gammaFuente:     ctx.gex?.source ?? null,
             gammaRegimen:    ctx.gex?.regime ?? null,
             sombraApertura,
-            filledAt:   null,
+            ...(demoR ? {} : { filledAt: null }),
             closedAt:   null,
             closeReason: null,
             pnl:        null,
@@ -14433,9 +14476,12 @@ async function checkReversionAperturaVuelta() {
           saveTradierExecutions(execs);
         });
       } catch (e) {
-        signal.tradierOrder = { error: e.message };
-        console.error('[Tradier-REV-AP] ❌ Error enviando orden:', e.message);
-        await anotarFalloDeOrden({ familia: 'REVERSION', error: e, ctx, strikes: signal.strikes });
+        if (e.demoNoAbrio) console.warn('[DEMO-REV-AP] no abrió:', e.message);
+        else {
+          signal.tradierOrder = { error: e.message };
+          console.error('[Tradier-REV-AP] ❌ Error enviando orden:', e.message);
+          await anotarFalloDeOrden({ familia: 'REVERSION', error: e, ctx, strikes: signal.strikes });
+        }
       }
     } else {
       console.log(`[SPX-REV-AP] (${IS_PRODUCTION ? 'kill-switch apagado' : 'local'}, no ejecuta) ${successReason}`);
@@ -14508,8 +14554,10 @@ async function checkAlejamientoSMATPSLImpl() {
       // Y por lo mismo es el mas expuesto a un cierre RECHAZADO que pase
       // inadvertido: corriendo cada 15s acumula intentos mucho mas rapido que
       // los otros dos. Ver verificarCierreAnterior (2026-08-13).
-      if (await verificarCierreAnterior(ex, 'Tradier-REV-TPSL')) cambios = true;
-      if (await frenoDeCierre(ex, 'Tradier-REV-TPSL')) { cambios = true; continue; }
+      if (!esDemoTasty(ex)) {   // 10-dic: uno de la demo nunca tuvo orden en Tradier
+        if (await verificarCierreAnterior(ex, 'Tradier-REV-TPSL')) cambios = true;
+        if (await frenoDeCierre(ex, 'Tradier-REV-TPSL')) { cambios = true; continue; }
+      }
 
       const CLOSE_ORDER_COOLDOWN_MS = 2 * 60 * 1000;
       if (ex.closeOrderSentAt && (Date.now() - new Date(ex.closeOrderSentAt).getTime()) < CLOSE_ORDER_COOLDOWN_MS) {
@@ -14582,6 +14630,23 @@ async function checkAlejamientoSMATPSLImpl() {
 
       if (!IS_PRODUCTION) {
         console.log(`[Tradier-REV-TPSL] (local, no ejecuta) tocaría cerrar por ${cerrarPor} — orden ${ex.orderId}.`);
+        continue;
+      }
+
+      // 10-dic: cierre en la demo de TastyTrade (marca cruzando + dry-run), en el acto y con su P&L, como el direccional
+      if (esDemoTasty(ex)) {
+        try {
+          const rc = await ejecutorTasty.cerrarDemo({ legs: ex.legs, contratos: ex.contracts, credito: true, feesApertura: ex.feesApertura ?? null });
+          if (!rc.ok) { console.warn(`[DEMO-REV] ${ex.id}: no se pudo cerrar por ${cerrarPor} (${rc.motivo}) — se reintenta.`); continue; }
+          ex.fuenteCotizacionTPSL = `spot_${spot.fuente}`;
+          ex.edadCotizacionTPSLSeg = spot.edadSeg;
+          sellarCierre(ex, cerrarPor, 'DEMO-REV');
+          Object.assign(ex, asentarCierreDemo(ex, rc));
+          logStrategyEvent({ strategyFamily: 'REVERSION', stage: 'CIERRE_DISPARADO', passed: true,
+            reason: `${cerrarPor} en ${ex.id} (demo TastyTrade): salida ${rc.precio} cruzando | P&L $${ex.paperPnl?.bruto ?? '?'} bruto` });
+          cambios = true;
+          console.log(`[DEMO-REV] ✅ ${ex.id} cerrado por ${cerrarPor}: bruto $${ex.paperPnl?.bruto ?? '?'}, neto $${ex.paperPnl?.neto ?? '?'}`);
+        } catch (eDemo) { console.error(`[DEMO-REV] ❌ Error cerrando ${ex.id}:`, eDemo.message); }
         continue;
       }
 
