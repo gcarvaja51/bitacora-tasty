@@ -178,8 +178,8 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
       </div>
       <!-- Cuenta demo del direccional en TastyTrade (2026-11-09) — ver src/ejecutor_tasty.js -->
       <div class="card" style="margin-bottom:16px;">
-        <div class="card-header">Direccional · demo TastyTrade
-          <span style="color:var(--muted);font-size:10px;margin-left:6px;">cuenta demo de $10.000: llenado cruzando el spread en la cadena real y comisiones reales de TastyTrade</span>
+        <div class="card-header">Robot SPX · demo TastyTrade
+          <span style="color:var(--muted);font-size:10px;margin-left:6px;">libro de $10.000: llenado cruzando el spread en la cadena real y comisiones reales de TastyTrade</span>
         </div>
         <div class="card-body" id="dash-demo-tasty">
           <div class="loader"><div class="spinner"></div></div>
@@ -695,7 +695,7 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
       </div>
       <div id="ai-chat-area" style="height:calc(100vh - 280px);overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:4px 2px;margin-bottom:12px;"></div>
       <div style="display:flex;gap:10px;align-items:flex-end;">
-        <textarea id="ai-input" placeholder="Pregúntame cualquier cosa sobre tus trades en Tradier... (ej: ¿por qué gané todos los Bull Call Spread? / ¿debo cerrar la put de ANET?)"
+        <textarea id="ai-input" placeholder="Pregúntame sobre los libros del demo... (ej: ¿qué profe de Sigma va mejor? / ¿qué estrategia del robot funciona mejor?)"
           style="flex:1;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 16px;color:var(--bright);font-size:13px;resize:none;min-height:50px;max-height:120px;font-family:inherit;line-height:1.5;"
           rows="2"
           onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAIChatTradier();}"></textarea>
@@ -703,7 +703,7 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
           ➤ Enviar
         </button>
       </div>
-      <div style="font-size:10px;color:var(--muted);margin-top:6px;">Enter para enviar · Shift+Enter para nueva línea · Datos de la cuenta sandbox de Tradier completa (sin filtro de período, a diferencia de Bitácora Tasty)</div>
+      <div style="font-size:10px;color:var(--muted);margin-top:6px;">Enter para enviar · Shift+Enter para nueva línea · Datos de los tres libros del demo de TastyTrade (Señales Sigma, Robot SPX, Iron Balls), completos</div>
     </div>
 
     <!-- ══ RENDIMIENTO (2026-08-08) — la cuenta arriba, cada estrategia debajo ══
@@ -1531,7 +1531,8 @@ function mostrarHoja() {
     TABS[currentTab]();
     return;
   }
-  if (deOtroLibro && HOJAS_LIBRO[tab]) {
+  // 10-dic-2026: el Robot SPX también lee su libro del demo (antes leía la cuenta de Tradier, que no responde desde el 1-dic)
+  if ((deOtroLibro || libro === 'robot') && HOJAS_LIBRO[tab]) {
     $('panel-libro-hoja').classList.add('active');
     currentTab = 'libro-hoja';
     cargarHojaLibro();
@@ -1588,7 +1589,7 @@ async function filasDeLibro(libro, fresco) {
 
 async function cargarHojaLibro(fresco) {
   const libro = libroActual, tab = hojaActual, c = $('lh-cuerpo');
-  if (!c || !HOJAS_LIBRO[tab] || libro === 'robot' || libro === 'comparar') return;
+  if (!c || !HOJAS_LIBRO[tab] || libro === 'comparar') return;
   const k = `${libro}|${tab}`;
   if (c.dataset.k !== k) c.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
   try {
@@ -4739,7 +4740,65 @@ function renderEquityChartTradier(curve, nlvSnapshots, _tipo, _chtype) {
 // metrics.strategies, la MISMA fuente que Historial/Reportes/Calendario — si se
 // calculara aparte podria contradecirlas, que es justo el tipo de bug que ya
 // aparecio tres veces en esta bitacora.
-async function loadRendimiento(){
+// Rendimiento por estrategia (10-dic-2026, Guillermo: "rehacerla por estrategia"). Lee el libro Robot SPX del demo: la
+// curva del saldo arriba y una tarjeta por estrategia con su curva acumulada. La versión vieja (Tradier) queda abajo.
+const NOMBRE_EST_R = (g) => String(g || '').replace(' (espejo)', '');
+async function loadRendimiento() {
+  const panel = $('panel-rendimiento');
+  if (panel) [...panel.querySelectorAll('.filters')].forEach((el) => { el.style.display = 'none'; });
+  try {
+    const x = await filasDeLibro('robot', true);
+    const cerr = (x.filas || []).filter((f) => f.estado === 'cerrado' && typeof f.neto === 'number' && f.cerradaAt)
+      .sort((a, b) => String(a.cerradaAt).localeCompare(String(b.cerradaAt)));
+    const capital = 10000;
+    const diaDe = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const dias = [...new Set(cerr.map((f) => diaDe(f.cerradaAt)))];
+    let acum = capital; const saldoDia = {};
+    for (const f of cerr) { acum += f.neto; saldoDia[diaDe(f.cerradaAt)] = acum; }
+    const ctxC = $('rendCuenta').getContext('2d');
+    if (S.charts.rendCuenta) S.charts.rendCuenta.destroy();
+    S.charts.rendCuenta = new Chart(ctxC, { type: 'line',
+      data: { labels: ['inicio', ...dias], datasets: [{ data: [capital, ...dias.map((d) => +saldoDia[d].toFixed(2))], borderColor: '#4f8ef7', borderWidth: 2, pointRadius: 0, fill: false, tension: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 8, color: '#8a94a6' } }, y: { ticks: { color: '#8a94a6' } } } } });
+    $('rend-cuenta-kpi').innerHTML = `saldo <b style="color:${colorL(acum - capital)}">${usdL(acum)}</b> · ${cerr.length} cerradas`;
+    const grupos = {};
+    for (const f of cerr) (grupos[NOMBRE_EST_R(f.grupo)] = grupos[NOMBRE_EST_R(f.grupo)] || []).push(f);
+    const abiertas = (x.filas || []).filter((f) => f.estado === 'abierto');
+    const hoy = x.hoy || diaDe(new Date().toISOString());
+    const orden = ['Direccional', 'Reversión', 'Iron Condor', 'Mediodía'];
+    const nombres = [...orden.filter((n) => grupos[n]), ...Object.keys(grupos).filter((n) => !orden.includes(n))];
+    const stats = nombres.map((n) => {
+      const l = grupos[n], g = l.filter((f) => f.neto > 0), pdd = l.filter((f) => f.neto < 0);
+      const neto = l.reduce((a, f) => a + f.neto, 0), ganado = g.reduce((a, f) => a + f.neto, 0), perdido = -pdd.reduce((a, f) => a + f.neto, 0);
+      let a = 0, pico = 0, dd = 0; const serie = [0];
+      for (const f of l) { a += f.neto; serie.push(+a.toFixed(2)); pico = Math.max(pico, a); dd = Math.max(dd, pico - a); }
+      return { n, l, neto, pg: Math.round(100 * g.length / l.length), prom: neto / l.length,
+        promG: g.length ? ganado / g.length : null, promP: pdd.length ? -perdido / pdd.length : null,
+        pf: perdido > 0 ? ganado / perdido : null, dd, serie, hoyN: l.filter((f) => diaDe(f.cerradaAt) === hoy).reduce((s2, f) => s2 + f.neto, 0),
+        abiertas: abiertas.filter((f) => NOMBRE_EST_R(f.grupo) === n).length, ultima: l[l.length - 1].cerradaAt };
+    });
+    $('rend-estrategias').innerHTML = (stats.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px">` + stats.map((st, i) =>
+      `<div class="card"><div class="card-header" style="display:flex;justify-content:space-between"><span>${st.n}</span>`
+      + `<span style="color:${colorL(st.neto)}" class="td-mono">${usdL(st.neto)}</span></div>`
+      + `<div class="card-body"><div class="chart-wrap" style="height:120px;min-height:120px"><canvas id="rendE${i}"></canvas></div>`
+      + `<div style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.7">${st.l.length} cerradas · <b>${st.pg}%</b> ganadas · promedio ${usdL(st.prom)}<br>`
+      + `ganadora media ${usdL(st.promG)} · perdedora media ${usdL(st.promP)} · factor ${st.pf != null ? st.pf.toFixed(2) : '—'}<br>`
+      + `peor caída ${usdL(-st.dd)} · hoy <span style="color:${colorL(st.hoyN)}">${usdL(st.hoyN)}</span> · ${st.abiertas} abiertas · última ${horaL(st.ultima)}</div></div></div>`).join('') + `</div>`
+      : '<div class="dim">Sin operaciones cerradas todavía.</div>')
+      + `<div style="font-size:10px;color:var(--muted);margin-top:8px">Fuente: libro Robot SPX del demo de TastyTrade (llenado cruzando el spread, comisiones reales). Las operaciones copiadas de Tradier (espejo) cuentan en su estrategia.</div>`;
+    stats.forEach((st, i) => {
+      const el = $('rendE' + i); if (!el) return;
+      if (S.charts['rendE' + i]) S.charts['rendE' + i].destroy();
+      S.charts['rendE' + i] = new Chart(el.getContext('2d'), { type: 'line',
+        data: { labels: st.serie.map((_, k) => k), datasets: [{ data: st.serie, borderColor: st.neto >= 0 ? '#4fca7a' : '#e05c5c', borderWidth: 2, pointRadius: 0, fill: false, tension: 0 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { ticks: { color: '#8a94a6', maxTicksLimit: 4 } } } } });
+    });
+  } catch (e) {
+    $('rend-estrategias').innerHTML = `<div class="error-box">No se pudo leer el libro Robot SPX: ${e.message}</div>`;
+  }
+}
+
+async function loadRendimientoViejo(){
   try{
     const [tx, curva, sw] = await Promise.all([
       fetchTxnsTradier(), api('/api/curve-tradier'),
@@ -5364,6 +5423,42 @@ async function toggleEstrategia(nombre, enabled, despues){
 async function loadDemoTastyTradier() {
   const box = $('dash-demo-tasty');
   if (!box) return;
+  // 10-dic-2026: el libro entero, con una tarjeta por estrategia (Guillermo: "tarjetas del libro")
+  try {
+    const [r, ejT, ejF] = await Promise.all([api('/api/libros/robot'), api('/api/tendencia/ejecutor').catch(() => ({})),
+      api('/api/robot/ejecutor').catch(() => ({}))]);
+    const c = r.cuenta || {}, esp = (r.espejo && r.espejo.porEstrategia) || [];
+    const resultado = (c.saldo ?? c.capital ?? 0) - (c.capital ?? 0);
+    const wr = c.cerrados ? Math.round((c.ganadores || 0) / c.cerrados * 100) + '%' : '—';
+    const dondeEj = (fam) => ((fam === 'TENDENCIA' ? ejT.modo : (ejF.familias || {})[fam]) === 'tasty_demo' ? 'demo TastyTrade' : 'Tradier (no opera)');
+    const NOM = { TENDENCIA: 'Direccional', REVERSION: 'Reversión', NEUTRAL: 'Iron Condor', MEDIODIA: 'Mediodía' };
+    const porE = {};
+    for (const x of (c.porEstrategia || [])) porE[x.estrategia] = x;
+    const tarjetas = ['TENDENCIA', 'REVERSION', 'NEUTRAL', 'MEDIODIA'].map((f) => {
+      const x = porE[f] || { cerrados: 0, ganadores: 0, neto: 0, netoHoy: 0, abiertos: 0 };
+      const e = esp.find((y) => y.estrategia === f);
+      const pg = x.cerrados ? Math.round(100 * x.ganadores / x.cerrados) + '%' : '—';
+      return `<div class="kpi"><div class="kpi-label">${NOM[f]}</div>`
+        + `<div class="kpi-val" style="color:${colorL(x.neto)}">${usdL(x.neto)}</div>`
+        + `<div class="kpi-sub">${x.cerrados} cerrados · ${pg} ganados · ${x.abiertos} abiertos</div>`
+        + `<div class="kpi-sub">hoy <b style="color:${colorL(x.netoHoy)}">${usdL(x.netoHoy)}</b> · ejecuta en ${dondeEj(f)}</div>`
+        + (e && e.cerrados ? `<div class="kpi-sub" style="font-size:10px">incluye ${e.cerrados} copiados de Tradier (espejo, hasta el 1-dic)</div>` : '')
+        + `</div>`;
+    }).join('');
+    box.innerHTML = `<div class="kpi-row cols-5">${[
+      kpiCard('Saldo', fa$(c.saldo ?? c.capital ?? 0), `${f$(resultado)} sobre ${fa$(c.capital ?? 0)}`, cc(resultado)),
+      kpiCard('Hoy', f$(c.pnlHoy || 0), c.metaDia != null ? (c.metaAlcanzada ? `✔ meta del día ${fa$(c.metaDia)} alcanzada` : `meta del día ${fa$(c.metaDia)}`) : `${c.cerradosHoy || 0} cerrados hoy`, cc(c.pnlHoy || 0)),
+      kpiCard('Disponible', fa$(c.disponible ?? 0), `${fa$(c.reservado ?? 0)} en ${c.abiertos || 0} abierta(s)`, 'dim'),
+      kpiCard('Trades cerrados', c.cerrados || 0, `aciertos ${wr} · comisiones ${fa$(c.comisiones || 0)}`, 'dim'),
+      kpiCard('Peor racha', c.maxDrawdown ? '-' + fa$(c.maxDrawdown) : '$0', 'caída máxima del saldo', c.maxDrawdown ? 'neg' : 'dim'),
+    ].join('')}</div>`
+      + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px">${tarjetas}</div>`
+      + `<div style="font-size:10px;color:var(--muted);margin-top:8px">Detalle de cada operación en Historial, Calendario y Reportes (filtro por estrategia arriba de cada hoja).</div>`;
+    return;
+  } catch (e) {
+    box.innerHTML = `<div class="error-box">No se pudo leer el libro Robot SPX: ${e.message}</div>`;
+    return;
+  }
   try {
     const d = await api('/api/tendencia/ejecutor');
     const c = d.cuentaDemo || {};
@@ -5388,6 +5483,11 @@ async function loadDashboardTradier() {
   // fallo del resto del Dashboard no los deje con el spinner.
   loadSwitchesTradier();
   loadDemoTastyTradier();
+  // 10-dic-2026: lo de abajo (KPIs, curva y tablas de la cuenta de Tradier) se esconde: Tradier no responde desde el
+  // 1-dic y salía vacío. El Dashboard es ahora el libro del demo (loadDemoTastyTradier). El código queda.
+  const pd = $('panel-dashboard');
+  if (pd) [...pd.children].slice(2).forEach((el) => { el.style.display = 'none'; });
+  if (!window.DASH_TRADIER_VIEJO) return;
   try {
     const [bp, curveData, txData, posData] = await Promise.all([
       api('/api/bp-dashboard-tradier'),
@@ -5541,7 +5641,7 @@ function marked(text) {
 
 function loadAITradier() {
   if (aiHistoryTradier.length === 0) {
-    addAIMsgTradier('bot', `¡Hola! 👋 Soy tu coach de trading con IA para la Bitácora Opciones.\n\nTengo acceso a los datos reales de la cuenta sandbox (SPX 0DTE/1DTE + La Rueda automatizada). Puedes preguntarme cualquier cosa:\n\n• **"¿Por qué gané todos los Bull Call Spread?"**\n• **"¿Debo cerrar la put de ANET?"**\n• **"¿Qué familia de estrategia está funcionando mejor?"**\n\nO usa el botón **⚡ Análisis General** para un diagnóstico completo.`);
+    addAIMsgTradier('bot', `¡Hola! 👋 Soy tu coach de trading con IA para la Bitácora Opciones.\n\nLeo los tres libros del demo de TastyTrade: Señales Sigma, Robot SPX e Iron Balls. Puedes preguntarme cualquier cosa:\n\n• **"¿Qué profe de Sigma me está dando mejores resultados?"**\n• **"¿Qué estrategia del robot está funcionando mejor?"**\n• **"¿Cuál de los tres libros tiene mejor relación ganancia/riesgo?"**\n\nO usa el botón **⚡ Análisis General** para un diagnóstico completo.`);
   }
 }
 

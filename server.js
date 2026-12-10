@@ -18111,70 +18111,38 @@ app.post('/api/ai-chat-tradier', async (req, res) => {
 
     const { question, history = [] } = req.body;
 
-    const { buildMetricsTradier } = require('./src/metrics_tradier');
-    const { parseOccSymbol } = require('./src/bp_tradier_adapter');
-    const { reconcileClosedPnl, trackedLegKeys } = require('./src/tradier_closed_pnl_adapter');
-    const spxExecutions   = loadTradierExecutions();
-    const wheelExecutions = loadWheelTradingExecutions();
-    const [positions, bal, closedPnl] = await Promise.all([tradier.getPositions(), tradier.getBalances(), tradier.getClosedPnl('2026-01-01')]);
-    const brokerOnlyStrategies = reconcileClosedPnl(closedPnl, trackedLegKeys(spxExecutions, wheelExecutions));
-    const m = buildMetricsTradier(spxExecutions, wheelExecutions, brokerOnlyStrategies);
-    const nlv = parseFloat(bal?.total_equity || 0);
-    const nlvHistory = loadNlvHistoryTradier();
-    const nlvByMonth = computeMonthlyNlv(nlvHistory, nlv);
+    // 10-dic-2026 (depuración de la Bitácora Opciones; Guillermo: "alimentarla con el demo"): ya no lee la cuenta de
+    // Tradier (401 desde el 1-dic). El contexto son los tres libros vivos del demo: Señales Sigma, Robot SPX e Iron Balls,
+    // las mismas filas que pintan Calendario, Historial y Reportes (/api/libros/filas). Solo lee.
+    const dl = await (await fetch(`http://localhost:${process.env.PORT || 3000}/api/libros/filas`)).json();
+    const VIVOS = { senales: 'Señales Sigma', robot: 'Robot SPX', ironballs: 'Iron Balls' };
+    const bloques = [];
+    for (const l of (dl.libros || []).filter((x) => VIVOS[x.clave])) {
+      const filas = l.filas || [];
+      const cerr = filas.filter((f) => f.estado === 'cerrado' && typeof f.neto === 'number')
+        .sort((a, b) => String(a.cerradaAt).localeCompare(String(b.cerradaAt)));
+      const abiertas = filas.filter((f) => f.estado === 'abierto');
+      const neto = cerr.reduce((a, f) => a + f.neto, 0), gan = cerr.filter((f) => f.neto > 0).length;
+      const porGrupo = {};
+      for (const f of cerr) { const g = porGrupo[f.grupo] = porGrupo[f.grupo] || { n: 0, g: 0, neto: 0 }; g.n++; if (f.neto > 0) g.g++; g.neto += f.neto; }
+      const r2 = (v) => (typeof v === 'number' ? v.toFixed(2) : '—');
+      bloques.push(`=== LIBRO ${VIVOS[l.clave]} (capital $10.000, nunca se suma con los otros) ===
+- Cerradas: ${cerr.length} · ganadas ${gan} (${cerr.length ? Math.round(100 * gan / cerr.length) : 0}%) · neto $${neto.toFixed(2)} · abiertas ${abiertas.length}
+POR GRUPO (estrategia o profe):
+${Object.entries(porGrupo).map(([g, d]) => `- ${g}: ${d.n} cerradas, ${d.g} ganadas, neto $${d.neto.toFixed(2)}`).join('\n') || '- (sin cierres)'}
+ABIERTAS AHORA:
+${abiertas.map((f) => `- ${f.grupo} | ${f.descripcion} | abierta ${String(f.abiertaAt || '').slice(0, 16)} | entrada ${r2(f.entrada)} | latente $${r2(f.latente)}`).join('\n') || '- (ninguna)'}
+OPERACIONES CERRADAS (por fecha de cierre, hora UTC):
+${cerr.map((f) => `- ${String(f.cerradaAt).slice(0, 16)} | ${f.grupo} | ${f.descripcion} | entrada ${r2(f.entrada)} salida ${r2(f.salida)} | neto $${r2(f.neto)} | ${f.motivo || ''}`).join('\n')}`);
+    }
 
-    const symbols = positions.map(p => p.symbol).filter(Boolean);
-    const quotes = symbols.length ? await tradier.getQuotes(symbols) : [];
-    const quotesMap = {};
-    quotes.forEach(q => { quotesMap[q.symbol] = q; });
+    const context = `Eres un coach experto en trading de opciones. Analizas la Bitácora Opciones: la demo de TastyTrade de Guillermo (sin dinero real; llenado cruzando el spread en la cadena real de TastyTrade y comisiones reales del dry-run, nunca se manda una orden). Tiene tres libros independientes de $10.000:
+- Señales Sigma: copia las señales que publican los profes de Opción Sigma (grupo = profe).
+- Robot SPX: las estrategias automáticas sobre el SPX 0DTE/1DTE (Direccional, Reversión, Iron Condor, Mediodía; "(espejo)" = copiadas de Tradier hasta el 1-dic).
+- Iron Balls: las alertas de Pipe y Alejandro.
+Los resultados son netos de comisiones. Hoy (Nueva York): ${dl.hoy}.
 
-    const openPositions = positions.map(p => {
-      const parsed = parseOccSymbol(p.symbol || '');
-      const qty = parseFloat(p.quantity || 0);
-      const mul = parsed ? 100 : 1;
-      const avgPrice = Math.abs(qty) > 0 ? Math.abs(parseFloat(p.cost_basis || 0)) / (Math.abs(qty) * mul) : 0;
-      const mark = quotesMap[p.symbol]?.mark ?? 0;
-      const dir = qty < 0 ? -1 : 1;
-      const pnl = dir * (mark - avgPrice) * Math.abs(qty) * mul;
-      return {
-        sym:    parsed ? parsed.root : p.symbol,
-        tipo:   parsed ? (parsed.optType === 'P' ? 'Put' : 'Call') : 'Stock',
-        dir:    qty < 0 ? 'Short' : 'Long',
-        strike: parsed ? parsed.strike : null,
-        expiry: parsed ? parsed.expiry : null,
-        qty,
-        openPrice: +avgPrice.toFixed(4),
-        currentPrice: mark,
-        pnlNoReal: +pnl.toFixed(2),
-      };
-    });
-
-    const context = `Eres un coach experto en trading de opciones. Tienes acceso a los datos reales de la cuenta sandbox de Tradier (Bitácora Tradier — SPX 0DTE/1DTE y La Rueda automatizada).
-
-DATOS DE LA CUENTA:
-- Net Equity actual: $${nlv.toFixed(2)}
-- Capital inicial: $${TRADIER_STARTING_BALANCE.toLocaleString()}
-- Retorno total: ${(((nlv-TRADIER_STARTING_BALANCE)/TRADIER_STARTING_BALANCE)*100).toFixed(2)}%
-- Total trades: ${m.totalStrategies}
-- Win Rate: ${m.winRate}%
-- Profit Factor: ${m.profitFactor}x
-- P&L Realizado: $${m.totalPnL}
-(Nota: comisiones no trackeadas todavía en Tradier sandbox — no incluidas)
-
-P&L MENSUAL (Net Equity):
-${Object.entries(nlvByMonth).sort().map(([mo,v])=>`- ${mo}: $${v.toFixed(2)}`).join('\n')}
-
-POSICIONES ABIERTAS AHORA:
-${openPositions.map(p=>`- ${p.sym} ${p.tipo} ${p.dir} Strike:${p.strike??'—'} Exp:${p.expiry??'—'} Qty:${p.qty} P&L No Real: $${p.pnlNoReal}`).join('\n')}
-
-POR ESTRATEGIA:
-${Object.entries(m.byStrategy||{}).slice(0,6).map(([t,d])=>`- ${t}: ${d.trades} trades, Win ${d.winRate}%, P&L $${d.pnl.toFixed(2)}`).join('\n')}
-
-POR SUBYACENTE:
-${Object.entries(m.byUnderlying||{}).sort((a,b)=>Math.abs(b[1].pnl)-Math.abs(a[1].pnl)).slice(0,6).map(([s,d])=>`- ${s}: ${d.trades} trades, P&L $${d.pnl.toFixed(2)}`).join('\n')}
-
-TRADES INDIVIDUALES CERRADOS (todos, ordenados por fecha de cierre):
-${(m.strategies||[]).sort((a,b)=>a.closeDate?.localeCompare(b.closeDate)).map(s=>`- ${s.closeDate} | ${s.underlying} | ${s.stratType} | ${s.durationCat} | P&L: $${(s.pnl||0).toFixed(2)} | ${s.win?'WIN':'LOSS'}`).join('\n')}
+${bloques.join('\n\n')}
 
 Responde en español, de forma concisa y directa. Usa bullet points cuando sea útil. Sé específico con números de los datos reales. Máximo 500 palabras.`;
 
