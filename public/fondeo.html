@@ -52,6 +52,9 @@
   #verFoto { position:fixed; inset:0; background:#000d; z-index:60; display:none; align-items:center; justify-content:center; cursor:zoom-out; }
   #verFoto img { max-width:96vw; max-height:94vh; border-radius:6px; }
   .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  /* 10-dic (Guillermo: "la primera columna y la segunda están muy alejadas... se ve raro"): las columnas de días se ajustan a su
+     contenido y el espacio que sobra queda en la última (P&L), en vez de repartirse entre Día y Fase */
+  .tabDias th:not(:last-child), .tabDias tr.dia td:not(:last-child) { width:1%; white-space:nowrap; padding-right:18px; }
   details.reglasBox > summary { cursor:pointer; font-weight:700; list-style:none; } details.reglasBox > summary::before { content:'▸ '; color:var(--dim); } details.reglasBox[open] > summary::before { content:'▾ '; }
   /* 2-dic (Guillermo: "ayúdame a mejorar la visual" en el celular): una columna, letra y márgenes más chicos, tablas que se
      deslizan de lado en vez de desbordar la pantalla, y la explicación de cada criterio del tablero se esconde */
@@ -181,8 +184,8 @@ function tarjeta(c, cfg) {
     if (!(h.abiertas || []).length && !h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
     html += '</div>';
   }
-  html += `<div class="scroll"><table><thead><tr><th>Día</th><th>Fase</th><th>Tend.</th><th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
-  if (c.hoy) html += `<tr class="dia"><td>${c.hoy.fecha} <span class="dim">(en curso desde las 6 pm de la víspera; se asienta a las 4:10 pm)</span></td><td>${c.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${c.hoy.tt ? c.hoy.tt + 'm' : '—'}</td><td>${opsDe(c.hoy).length}</td><td>${sg(c.hoy.pnl)}</td></tr>`;
+  html += `<div class="scroll"><table class="tabDias"><thead><tr><th>Día</th><th>Fase</th><th>Tend.</th><th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
+  if (c.hoy) html += `<tr class="dia"><td title="En curso desde las 6 pm de la víspera; se asienta a las 4:10 pm">${c.hoy.fecha} <span class="dim">(en curso)</span></td><td>${c.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${c.hoy.tt ? c.hoy.tt + 'm' : '—'}</td><td>${opsDe(c.hoy).length}</td><td>${sg(c.hoy.pnl)}</td></tr>`;
   for (const d of [...c.dias].reverse()) {
     const k = c.id + d.fecha;
     const conNota = modo === 'vivo' && d.trades.some((t) => notas[claveOp(c, d.fecha, t)]);
