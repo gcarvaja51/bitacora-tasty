@@ -1443,6 +1443,16 @@ seccion('Ejecutor del direccional en TastyTrade (src/ejecutor_tasty.js)');
     chequear('ejecutor demo: el condor de débito abre pagando (Debit) con las internas vendidas',
       dc['price-effect'] === 'Debit' && dc.legs.filter((l) => l.action === 'Sell to Open').map((l) => l.symbol.replace(/ /g, '')).join() === [sy('P', 7000), sy('P', 6990)].join());
   }
+  {
+    // estimado del vertical del clic maestro en la línea de TP / stop (10-dic): anclado a lo de ahora y topado al ancho
+    const ev = require('../src/estimar_vertical'), ahora = new Date('2026-12-11T17:00:00Z');
+    const t = { estructura: 'Bear Put Spread', strikes: '7060/7070', primaPts: 7.5, credito: false, contratos: 1, pnl: 3.12, spxAhora: 7065, ivAhora: 0.16, vence: '2026-12-11', estado: 'filled' };
+    chequear('estimado del vertical: en el precio de ahora da el P&L de ahora', ev.pnlEnNivel(t, 7065, ahora) === 3.12);
+    const lejos = ev.pnlEnNivel(t, 6900, ahora), contra = ev.pnlEnNivel(t, 7200, ahora);
+    chequear('estimado del vertical: un Bear Put gana si baja y nunca pasa del ancho', lejos > 0 && lejos <= 250 - 6.88 + 0.01 && contra < 0 && contra >= -750 - 6.88 - 0.01,
+      `dio ${lejos} / ${contra}`);
+    chequear('estimado del vertical: un iron butterfly no se estima', ev.pnlEnNivel({ ...t, estructura: 'Iron Butterfly' }, 7065, ahora) === null);
+  }
   const cierraCred = ejT.cuerpoOrden({ legs: legsBP, contratos: 1, credito: true }, 2.30, false);
   chequear('cerrar un credito paga (Debit)', cierraCred['price-effect'] === 'Debit');
   chequear('cerrar: recompra la corta y vende la larga',

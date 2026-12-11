@@ -14,6 +14,11 @@ conectado (hoy Paper Trading; después la cuenta de MFFU) y:
                       sigue al precio), los actualiza en TV.
   · queda plano     → {cerrar}: cierra C si seguía abierta y cancela la orden de la mitad que haya quedado.
   · pedidos         → aprobaciones hechas en Discord data o en ntfy: pone la orden de MES a mercado en TV (y desde ahí, lo anterior).
+  · opciones        → (10-dic, noche) un solo TP y un solo stop para las dos posiciones: los del MES en TV. Junto a cada uno, una
+                      etiqueta con lo que valdría el vertical en ese precio («OPC TP ≈ +$62 (+41 %)»); al quedar plano el MES, en
+                      su lugar quedan dos líneas de opciones en el mismo precio, que se pueden arrastrar. La Bitácora cierra el
+                      vertical cuando el MES toca cualquiera de las dos. Tablero de las opciones (estructura, P&L, estimados) con
+                      el botón CERRAR OPCIONES. Solo verticales.
 
 Correr:  python scripts/clic_maestro.py            (lee TRADIER_CLIC_URL / TRADIER_CLIC_TOKEN del .env del bot de Polymarket o
                                                     del entorno; la clave es la misma CLIC_TOKEN de Railway)
@@ -77,6 +82,98 @@ JS_LEER = r"""(async () => { try { %s
   let cuenta = null; try { cuenta = br.metainfo ? br.metainfo().title : null; } catch (e) {}
   return {pos, ord, cuenta};
 } catch (e) { return {error: String(e && e.message || e)}; } })()"""
+
+
+# Líneas de opciones en todos los gráficos de MES: horizontales cuyo texto empieza con «OPC TP» / «OPC SL». modo 'etiqueta' (el
+# MES abierto: fina, punteada y bloqueada, encima del bracket de TV, solo para leer el estimado) o 'linea' (el MES ya cerrado:
+# gruesa y arrastrable; si Guillermo la mueve, devuelve el precio nuevo). Q = {tp: {precio, texto, color} | null, sl: …}.
+JS_LINEAS = r"""(async () => { try {
+  const a = window.TradingViewApi, PRE = '%(pre)s', modo = '%(modo)s', Q = %(q)s, ahora = Math.floor(Date.now() / 1000);
+  const W = window.__mo = window.__mo || {ult: {}}, out = {};
+  for (const k of ['tp', 'sl']) {
+    const q = Q[k], tag = k === 'tp' ? 'OPC TP' : 'OPC SL', shapes = []; let movido = null;
+    for (let i = 0; i < a.chartsCount(); i++) { const c = a.chart(i); if (!String(c.symbol()).startsWith(PRE)) continue;
+      let hay = null;
+      for (const s of c.getAllShapes()) { if (s.name !== 'horizontal_line') continue;
+        try { const sh = c.getShapeById(s.id); if (String(sh.getProperties().text || '').startsWith(tag)) {
+                if (!q || hay) c.removeEntity(s.id); else hay = sh; } } catch (e) {} }
+      if (!q) continue;
+      if (hay) { shapes.push(hay);
+        const pz = hay.getPoints()[0].price; if (modo === 'linea' && W.ult[k] != null && Math.abs(pz - W.ult[k]) > 0.01) movido = pz; }
+      else { let id = c.createShape({time: ahora, price: q.precio}, {shape: 'horizontal_line', text: q.texto,
+               lock: modo === 'etiqueta', disableSelection: modo === 'etiqueta', disableSave: true,
+               overrides: {linecolor: q.color, linestyle: modo === 'etiqueta' ? 2 : 0, linewidth: modo === 'etiqueta' ? 1 : 2,
+                           showLabel: true, textcolor: q.color, fontsize: 12, bold: true, horzLabelsAlign: 'right', vertLabelsAlign: 'bottom'}});
+             if (id && id.then) id = await id; try { shapes.push(c.getShapeById(id)); } catch (e) {} }
+    }
+    if (!q) { delete W.ult[k]; continue; }
+    const precio = movido != null ? Math.round(movido * 4) / 4 : q.precio;
+    for (const sh of shapes) { try {
+      if (Math.abs(sh.getPoints()[0].price - precio) > 0.01) sh.setPoints([{time: ahora, price: precio}]);
+      if (sh.getProperties().text !== q.texto) sh.setProperties({text: q.texto}); } catch (e) {} }
+    W.ult[k] = precio; out[k] = precio;
+  }
+  return out;
+} catch (e) { return {error: String(e && e.message || e)}; } })()"""
+
+# Tablero de las opciones (como el de octubre): HTML encima de TradingView, se arrastra por la cabecera (posición guardada en la
+# página). El botón deja una marca que el vigilante recoge y manda a la Bitácora.
+JS_TABLERO = r"""(() => { try {
+  const filas = %(filas)s, boton = %(boton)s;
+  let el = document.getElementById('maestroOpc');
+  if (!filas) { if (el) el.remove(); return 'oculto'; }
+  if (!el) { el = document.createElement('div'); el.id = 'maestroOpc';
+    const pos = JSON.parse(localStorage.getItem('maestroOpcPos') || '{"x":70,"y":120}');
+    el.style.cssText = 'position:fixed;z-index:99999;left:' + pos.x + 'px;top:' + pos.y + 'px;background:rgba(19,23,34,.94);' +
+      'border:1px solid #2a2e39;border-radius:8px;padding:8px 10px;font:12px -apple-system,Segoe UI,Arial;color:#d1d4dc;min-width:250px;box-shadow:0 4px 14px rgba(0,0,0,.4)';
+    document.body.appendChild(el);
+    el.addEventListener('mousedown', (ev) => { if (!ev.target.closest('.mo-cab')) return; const x0 = ev.clientX - el.offsetLeft, y0 = ev.clientY - el.offsetTop;
+      const mv = (e) => { el.style.left = (e.clientX - x0) + 'px'; el.style.top = (e.clientY - y0) + 'px'; };
+      const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+        localStorage.setItem('maestroOpcPos', JSON.stringify({x: el.offsetLeft, y: el.offsetTop})); };
+      document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
+    el.addEventListener('click', (ev) => { const b = ev.target.closest('.mo-cerrar'); if (!b || b.dataset.ya) return;
+      b.dataset.ya = '1'; b.textContent = 'CERRANDO…'; window.__mCerrarOpc = Date.now(); });
+  }
+  const html = filas.map((f, i) => i === 0
+      ? '<div class="mo-cab" style="cursor:move;font-weight:700;color:#fff;margin-bottom:4px">' + f[0] + '</div>'
+      : '<div style="display:flex;justify-content:space-between;gap:14px;line-height:1.6"><span style="color:#8a94a6">' + f[0] +
+        '</span><b style="color:' + (f[2] || '#d1d4dc') + '">' + f[1] + '</b></div>').join('') +
+    (boton ? '<div class="mo-cerrar" style="margin-top:7px;text-align:center;background:#c62828;color:#fff;font-weight:700;border-radius:5px;padding:6px;cursor:pointer;letter-spacing:.5px">' + boton + '</div>' : '');
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  return 'ok';
+} catch (e) { return 'err ' + e; } })()"""
+
+
+# Vela de entrada en fucsia (10-dic, noche; Guillermo: "en MES, marca también en fucsia la vela en la que entramos... para tenerla
+# como referencia"): un rectángulo fucsia del máximo al mínimo de la vela de cada entrada de hoy, en cada gráfico de MES y en su
+# temporalidad (si se cambia de temporalidad, se vuelve a dibujar en la vela que corresponde). Mientras la vela se forma, crece con
+# ella. No se guarda en el layout (disableSave).
+JS_VELA = r"""(async () => { try {
+  const a = window.TradingViewApi, PRE = '%(pre)s', E = %(entradas)s, W = window.__entV = window.__entV || {}, vivos = {};
+  for (let i = 0; i < a.chartsCount(); i++) { const c = a.chart(i); if (!String(c.symbol()).startsWith(PRE)) continue;
+    const res = c.resolution(), seg = /^\d+$/.test(res) ? +res * 60 : res === 'D' || res === '1D' ? 86400 : null;
+    if (!seg) continue;
+    let b; try { b = c._chartWidget.model().mainSeries().bars(); } catch (e) { continue; }
+    const li = b.lastIndex(), fi = b.firstIndex();
+    for (const e of E) {
+      let v = null;
+      for (let k = li; k >= fi && k > li - 3000; k--) { const x = b.valueAt(k); if (x && x[0] <= e.t) { if (e.t < x[0] + seg) v = x; break; } }
+      if (!v) continue;
+      const clave = i + '|' + e.t + '|' + res, hi = v[2], lo = v[3], viejo = W[clave];
+      vivos[clave] = 1;
+      if (viejo && viejo.hi === hi && viejo.lo === lo) continue;
+      if (viejo) { try { c.removeEntity(viejo.id); } catch (er) {} }
+      let id = c.createMultipointShape([{time: v[0], price: hi}, {time: v[0] + seg, price: lo}],
+        {shape: 'rectangle', lock: true, disableSelection: true, disableSave: true, disableUndo: true,
+         overrides: {color: '#ff00ff', backgroundColor: 'rgba(255,0,255,0.45)', fillBackground: true, linewidth: 1, transparency: 55}});
+      if (id && id.then) id = await id;
+      W[clave] = {id, hi, lo, i};
+    }
+  }
+  for (const k of Object.keys(W)) if (!vivos[k]) { try { a.chart(W[k].i).removeEntity(W[k].id); } catch (er) {} delete W[k]; }
+  return Object.keys(W).length;
+} catch (e) { return 'err ' + e; } })()"""
 
 
 class TV:
@@ -182,6 +279,18 @@ class TV:
     def cancelar(self, oid):
         return self.accion(f"return await br.cancelOrder('{oid}') ?? 'ok';")
 
+    def lineas(self, modo, q):
+        return self._eval(JS_LINEAS % {"pre": PREFIJO, "modo": modo, "q": json.dumps(q, ensure_ascii=False)})
+
+    def tablero(self, filas, boton=None):
+        return self._eval(JS_TABLERO % {"filas": json.dumps(filas, ensure_ascii=False), "boton": json.dumps(boton)})
+
+    def velas_entrada(self, entradas):
+        return self._eval(JS_VELA % {"pre": PREFIJO, "entradas": json.dumps(entradas)})
+
+    def boton_cerrar(self):
+        return self._eval("(() => { const f = window.__mCerrarOpc || 0; window.__mCerrarOpc = 0; return f; })()")
+
 
 # ── Bitácora ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 def bitacora(cuerpo, timeout=10):
@@ -190,6 +299,25 @@ def bitacora(cuerpo, timeout=10):
         return r.json()
     except Exception:
         return {"ok": False, "error": f"HTTP {r.status_code}"}
+
+
+MOTIVOS = {"TP_LINEA_TV": "tocó el TP", "SL_LINEA_TV": "tocó el stop", "CIERRE_MANUAL_TV": "botón CERRAR OPCIONES",
+           "CIERRE_MAESTRO_SEGURO": "seguro de las 3:30 pm"}
+
+
+def opciones_bitacora(tp, sl):
+    q = "&".join(f"{k}={v}" for k, v in (("tp", tp), ("sl", sl)) if v is not None)
+    return requests.get(f"{URL}/api/maestro/opciones?{q}", timeout=8).json()
+
+
+def pct_txt(x):
+    return "" if x is None else f" ({x:+d} %)"
+
+
+def usd(v, signo=True):
+    if v is None:
+        return "—"
+    return f"{'+' if signo and v > 0 else '-' if v < 0 else ''}${abs(v):,.0f}"
 
 
 def toast(titulo, texto):
@@ -207,6 +335,13 @@ class Maestro:
         self.ult_sync = 0
         self.planos = 0
         self.err_tv = None
+        self.ult_opc = 0
+        self.ult_niv = None        # {tp, sl, lado}: el último TP / stop conocido (del bracket del MES o de las líneas de opciones)
+        self.niv_env = None        # lo último que se le mandó a la Bitácora
+        self.opc_modo = None       # 'etiqueta' | 'linea' | None (sin líneas)
+        self.cerrada_vista = None  # (id, hasta): tablero del vertical recién cerrado, 15 min
+        self.entradas = {}         # hora unix de cada entrada de hoy → lado (para la vela fucsia)
+        self.ult_reg = 0
 
     # niveles que TradingView tiene ahora en las órdenes de la posición
     def niveles_tv(self, ords, lado):
@@ -220,6 +355,7 @@ class Maestro:
         lado = "C" if p["side"] > 0 else "V"
         t0 = time.time()
         self.t_abrir = t0 * 1000 - 15000
+        self.entradas[int(t0)] = lado               # vela fucsia en el acto
         senal = None
         if self.pedido and self.pedido["lado"] == lado and time.time() - self.pedido["puesto"] < 30:
             senal = self.pedido.get("senal")
@@ -285,6 +421,113 @@ class Maestro:
             log.info("   cancelar mitad → %s", self.tv.cancelar(self.sis["mitad_id"]))
         self.sis = {}
 
+    # ── Opciones: un solo TP y un solo stop para el MES y el vertical (10-dic, noche) ──────────────────────────────────────
+    def opciones(self, d):
+        p = d["pos"][0] if d["pos"] else None
+        if p:
+            lado = "C" if p["side"] > 0 else "V"
+            tp, sl, _ = self.niveles_tv(d["ord"], lado)
+            if tp is not None or sl is not None:
+                self.ult_niv = {"tp": tp, "sl": sl, "lado": lado}
+            modo = "etiqueta"
+        else:
+            modo = "linea"
+        n = self.ult_niv or {}
+        try:
+            r = opciones_bitacora(n.get("tp"), n.get("sl"))
+        except Exception as e:
+            log.debug("opciones: %s", e)
+            return
+        t = r.get("trade")
+        if not self.ult_niv and r.get("niveles"):          # el vigilante arrancó con el vertical ya abierto
+            self.ult_niv = {k: r["niveles"].get(k) for k in ("tp", "sl", "lado")}
+            n = self.ult_niv
+        abierta = bool(t and r.get("abierta"))
+        if not abierta and not p:
+            if self.opc_modo:
+                self.tv.lineas("borrar", {"tp": None, "sl": None})
+                self.opc_modo = None
+                self.ult_niv = None
+            if t and t.get("cerradaEn"):
+                if not self.cerrada_vista or self.cerrada_vista[0] != t["id"]:
+                    self.cerrada_vista = (t["id"], time.time() + 15 * 60)
+                    log.info("📕 Opciones cerradas: %s %s → %s (%s)", t["estructura"], t["strikes"], usd(t.get("pnl")), t.get("motivo"))
+                if time.time() < self.cerrada_vista[1]:
+                    self.tv.tablero([[f"OPCIONES · {t['estructura']} {t['strikes']}"],
+                                     ["Cerrada", f"{usd(t.get('pnl'))}{pct_txt(t.get('pct'))}", "#26a69a" if (t.get("pnl") or 0) >= 0 else "#ef5350"],
+                                     ["Motivo", MOTIVOS.get(t.get("motivo"), t.get("motivo") or "—")]])
+                    return
+            self.tv.tablero(None)
+            return
+        # el TP / stop vigentes también son los del vertical: a la Bitácora cada vez que cambian
+        if n.get("lado") and (n.get("tp") is not None or n.get("sl") is not None):
+            clave = (n.get("tp"), n.get("sl"), n.get("lado"))
+            if clave != self.niv_env:
+                rr = bitacora({"tipo": "niveles", "lado": n["lado"], "tp": n.get("tp"), "sl": n.get("sl")}, timeout=5)
+                if rr.get("ok"):
+                    self.niv_env = clave
+                    log.info("   niveles de las opciones: TP %s / SL %s%s", n.get("tp"), n.get("sl"), " (pendiente: el vertical aún no abre)" if rr.get("pendiente") else "")
+        if not abierta:                          # MES abierto sin vertical (todavía no abre, o ya se cerró con el botón)
+            if self.opc_modo:
+                self.tv.lineas("borrar", {"tp": None, "sl": None})
+                self.opc_modo = None
+            self.tv.tablero(None)
+            return
+        # líneas / etiquetas con el estimado de las opciones en cada nivel
+        if modo != self.opc_modo:
+            self.tv.lineas("borrar", {"tp": None, "sl": None})
+            self.opc_modo = modo
+        def txt(k, e):
+            nom = "OPC TP" if k == "tp" else "OPC SL"
+            return f"{nom} ≈ {usd(e['pnl'])}{pct_txt(e.get('pct'))}" if e else nom
+        q = {}
+        for k, color in (("tp", "#26a69a"), ("sl", "#ef5350")):
+            if n.get(k) is not None:
+                q[k] = {"precio": n[k], "texto": txt(k, r.get(k)), "color": color}
+            else:
+                q[k] = None
+        res = self.tv.lineas(modo, q)
+        if modo == "linea" and isinstance(res, dict) and not res.get("error"):
+            mov = {k: res.get(k) for k in ("tp", "sl") if res.get(k) is not None and n.get(k) is not None and abs(res[k] - n[k]) >= TICK / 2}
+            if mov:
+                self.ult_niv = {**n, **mov}
+                log.info("   línea de opciones movida en TV: %s", mov)
+        # tablero
+        cred = "crédito" if t["credito"] else "débito"
+        filas = [[f"OPCIONES · {t['estructura']} {t['strikes']}"],
+                 ["Entrada", f"{cred} {t['prima']:.2f} × {t['contratos']}"],
+                 ["P&L ahora", f"{usd(t.get('pnl'))}{pct_txt(t.get('pct'))}", "#26a69a" if (t.get("pnl") or 0) >= 0 else "#ef5350"],
+                 ["Si cierras ya", usd(t.get("pnlNatural"))]]
+        for k, nom in (("tp", "En el TP"), ("sl", "En el stop")):
+            e = r.get(k)
+            if e:
+                filas.append([f"{nom} {e['mes']:.2f}", f"≈ {usd(e['pnl'])}", "#26a69a" if e["pnl"] >= 0 else "#ef5350"])
+        filas.append(["Delta · abierta", f"{t['delta'] if t.get('delta') is not None else '—'} · {r.get('minutos', 0)} min"])
+        filas.append(["MES abierto" if p else "MES", "sí" if p else "cerrado: rigen las líneas de opciones"])
+        self.tv.tablero(filas, None if t.get("cierrePedido") else "CERRAR OPCIONES")
+        if self.tv.boton_cerrar():
+            rr = requests.post(f"{URL}/api/maestro/cerrar-opciones", json={}, headers={"x-clic-token": TOKEN}, timeout=20)
+            try:
+                rr = rr.json()
+            except Exception:
+                rr = {"ok": False, "error": f"HTTP {rr.status_code}"}
+            log.info("🖱  CERRAR OPCIONES → %s", "ok" if rr.get("ok") else rr.get("error"))
+
+    def velas(self, ahora):
+        # las entradas de las últimas 20 h salen del registro 3 en 1 (así sobreviven a un reinicio del vigilante)
+        if ahora - self.ult_reg >= 30:
+            self.ult_reg = ahora
+            try:
+                from datetime import datetime
+                for f in requests.get(f"{URL}/api/maestro/registro", timeout=8).json().get("filas", []):
+                    if f.get("abierto"):
+                        t = int(datetime.fromisoformat(f["abierto"].replace("Z", "+00:00")).timestamp())
+                        self.entradas[t] = f.get("lado")
+            except Exception as e:
+                log.debug("registro: %s", e)
+        self.entradas = {t: l for t, l in self.entradas.items() if ahora - t < 20 * 3600}
+        self.tv.velas_entrada([{"t": t, "lado": l} for t, l in sorted(self.entradas.items())])
+
     def vuelta(self):
         ahora = time.time()
         d = self.tv.leer()
@@ -330,6 +573,16 @@ class Maestro:
             if self.planos >= 2:                  # dos lecturas planas seguidas (no un parpadeo de TV)
                 self.cerrar()
                 self.pos = None
+        if ahora - self.ult_opc >= 2:
+            self.ult_opc = ahora
+            try:
+                self.velas(ahora)
+            except Exception as e:
+                log.debug("vela de entrada: %s", e)
+            try:
+                self.opciones(d)
+            except Exception as e:
+                log.warning("opciones: %s", e)
 
     def correr(self):
         if not TOKEN:

@@ -9332,7 +9332,8 @@ const clicReal = crearClicReal({
   }).catch(() => {}),
 });
 clicReal.vigilar();
-clicReal.vigilarMaestro();   // 10-dic: TP $55 / SL 75 % del vertical del clic maestro
+// 10-dic (noche): el vertical del clic maestro sale cuando el MES toca el TP o el stop de TradingView (ver clicReal.nivelesMaestro)
+clicReal.vigilarMaestro(() => { const u = mes.ultima(); return u && Date.now() - u.t < 3 * 60000 ? u.c : null; });
 // Contexto siempre listo para el clic (2026-10-19, Guillermo: "OK, procedamos"). Armarlo cuesta ~45 s; si al hacer
 // clic el ultimo tenia mas de 90 s, la ventana de validacion tardaba ~40 s en vez de ~15. En horario de mercado se
 // rearma solo cada 45 s (nunca dos a la vez).
@@ -17728,7 +17729,7 @@ app.post('/api/maestro/evento', async (req, res) => {
       const vertical = clicReal.abrirMaestro(lado === 'C' ? 'BULLISH' : 'BEARISH', { lado, precio, contratos })
         .then((r) => {
           maestroReg.cambiar(reg.id, (x) => { x.vertical = r.ok ? { id: r.registro.id, seg: r.seg } : { error: r.error || 'error', omitido: !!r.omitido }; }); maestro.anotar({ tipo: 'vertical', lado, ok: !!r.ok, error: r.error || null, omitido: !!r.omitido, seg: r.seg ?? null, estructura: r.registro ? `${r.registro.nombre} ${r.registro.corto}/${r.registro.largo} @ ${r.registro.precioEntrada}` : null });
-          if (r.ok) ntfyFondeo({ title: `Vertical del clic maestro: ${r.registro.nombre}`, message: `${r.registro.corto}/${r.registro.largo} a $${r.registro.precioEntrada} (demo) en ${r.seg} s · TP $55 / SL 75 %`, priority: 3, tags: ['chart_with_upwards_trend'] });
+          if (r.ok) ntfyFondeo({ title: `Vertical del clic maestro: ${r.registro.nombre}`, message: `${r.registro.corto}/${r.registro.largo} a $${r.registro.precioEntrada} (demo) en ${r.seg} s · sale con el TP / stop de TV`, priority: 3, tags: ['chart_with_upwards_trend'] });
           else if (!r.omitido) ntfyFondeo({ title: 'Vertical del clic maestro: no abrió', message: String(r.error || 'error'), priority: 3, tags: ['warning'] });
           return r; })
         .catch((e) => maestro.anotar({ tipo: 'vertical', lado, ok: false, error: e.message }));
@@ -17740,6 +17741,9 @@ app.post('/api/maestro/evento', async (req, res) => {
       if (b.esperarVertical) await Promise.race([vertical, new Promise((ok) => setTimeout(ok, 15000))]);
       return res.json({ ok: true, cuentaC: dec, niveles, ms: Date.now() - t0 });
     }
+    // 10-dic (noche): el TP y el stop de TradingView (bracket del MES o, ya cerrado el MES, las líneas de opciones) son también los
+    // del vertical: el vigilante los manda cada vez que cambian
+    if (b.tipo === 'niveles') return res.json(clicReal.nivelesMaestro({ tp: b.tp, sl: b.sl, lado }));
     const ab = fondeoDemo.abiertasTv().find((a) => a.lado === lado) || null;
     if (b.tipo === 'ajustar') {
       if (!ab) return res.json({ ok: false, error: 'no hay entrada de TV abierta en C de ese lado' });
@@ -17780,7 +17784,7 @@ app.get('/api/maestro/registro', (req, res) => {
       const horaC = r.cuentaC && r.cuentaC.at != null ? `${String(Math.floor(r.cuentaC.at / 60)).padStart(2, '0')}:${String(r.cuentaC.at % 60).padStart(2, '0')}` : null;
       const oc = horaC ? opsC.find((o) => o.dia === r.fecha && o.hora === horaC && o.lado === r.lado) : null;
       const v = r.vertical && r.vertical.id ? verts.find((x) => x.id === r.vertical.id) : null;
-      return { id: r.id, fecha: r.fecha, hora: hmET(r.abierto), lado: r.lado, contratos: r.contratos, precio: r.precio,
+      return { id: r.id, fecha: r.fecha, hora: hmET(r.abierto), abierto: r.abierto, lado: r.lado, contratos: r.contratos, precio: r.precio,
         mes: { salida: r.mes.salida ?? null, pnl: r.mes.pnl ?? null, abierta: !r.mes.cerrado, fills: r.mes.fills.length },
         cuentaC: oc ? { pnl: oc.usd ?? null, motivo: oc.motivo || null, abierta: !!oc.abierta, salida: oc.salida ?? null } : { error: r.cuentaC && r.cuentaC.error || null, pnl: null },
         vertical: v ? { estructura: `${v.nombre} ${v.corto}/${v.largo}`, credito: v.credito, prima: v.precioEntrada, pnl: v.estado === 'cerrada' ? (v.pnlUsd ?? null) : null, abierta: v.estado !== 'cerrada', motivo: v.motivoCierre || null, seg: r.vertical.seg ?? null }
@@ -17800,6 +17804,47 @@ setTimeout(() => { try {
   const l = maestroReg.leer(), q = l.filter((x) => x.fecha !== '2026-12-10'); if (q.length !== l.length) maestroReg.guardar(q);
   console.log('[MAESTRO] pruebas borradas: registro', l.length - q.length, '· verticales', clicReal.borrarPruebasMaestro('2026-12-10'));
 } catch (e) { console.error('[MAESTRO] borrar pruebas:', e.message); } }, 20000);
+// Tablero de las opciones en TradingView (10-dic, noche; Guillermo: "teníamos antes un tablero en TV que me daba el resumen de la
+// opción... hagámoslo igual. Ahí también teníamos una posibilidad de cierre... solo verticales en spread"). El vigilante del PC lo
+// pide cada 2 s con el TP y el stop que ve en TV (precio del MES) y recibe el vertical del clic maestro (abierto o el último cerrado
+// hoy) con su P&L en vivo y el estimado en cada línea (el MES se traduce al SPX con la base MES − SPX de ese momento). Solo lee.
+app.get('/api/maestro/opciones', async (req, res) => {
+  try {
+    const ev = require('./src/estimar_vertical');
+    const hoy = calendario.fechaET(new Date());
+    const regs = clicReal.registros().filter((x) => x.maestro && x.fecha === hoy);
+    const rec = regs.find((x) => x.estado === 'abierta' || x.estado === 'cerrando') || regs[regs.length - 1];
+    if (!rec) return res.json({ ok: true, trade: null });
+    let t = null; try { const e = await clicReal.estado(); t = e && e.trade && e.trade.id === rec.id ? e.trade : null; } catch (e) { /* sin estado */ }
+    const abierta = rec.estado !== 'cerrada';
+    const u = mes.ultima(), mesPx = u && Date.now() - u.t < 3 * 60000 ? u.c : null;
+    const base = t && t.spxAhora > 0 && mesPx ? +(mesPx - t.spxAhora).toFixed(2) : null;
+    const est = (q) => {
+      const nivel = Number(req.query[q]);
+      if (!(nivel > 0) || !t || !abierta || base == null) return null;
+      const spx = +(nivel - base).toFixed(2), pnl = ev.pnlEnNivel(t, spx);
+      return pnl == null ? null : { mes: nivel, spx, pnl, pct: ev.pctSobre(t, pnl) };
+    };
+    const minutos = Math.round(((rec.cerradaEn ? Date.parse(rec.cerradaEn) : Date.now()) - Date.parse(rec.abiertaEn)) / 60000);
+    res.json({ ok: true, abierta, base, mes: mesPx, minutos, niveles: rec.maestro.niveles || null, toque: rec.maestro.toque || null,
+      trade: { id: rec.id, estructura: rec.nombre, strikes: `${rec.corto}/${rec.largo}`, credito: !!rec.credito, contratos: rec.contratos, prima: rec.precioEntrada,
+               pnl: abierta ? (t ? t.pnl : null) : (rec.pnlUsd ?? null), pnlNatural: abierta && t ? t.pnlNatural : null,
+               pct: ev.pctSobre({ estructura: rec.nombre, strikes: `${rec.corto}/${rec.largo}`, primaPts: rec.precioEntrada, credito: rec.credito, contratos: rec.contratos },
+                                abierta ? (t ? t.pnl : null) : (rec.pnlUsd ?? null)),
+               delta: t ? t.deltaAhora : rec.deltaEntrada, spx: t ? t.spxAhora : null, motivo: rec.motivoCierre || null, cerradaEn: rec.cerradaEn || null,
+               cierrePedido: rec.estado === 'cerrando' },
+      tp: est('tp'), sl: est('sl') });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+// botón CERRAR OPCIONES del tablero de TradingView: cierra el vertical del clic maestro (demo) al precio de ese momento
+app.post('/api/maestro/cerrar-opciones', async (req, res) => {
+  if (!claveClicOk(req)) return res.status(401).json({ ok: false, error: 'clave inválida' });
+  try {
+    const r = await clicReal.cerrarMaestro('CIERRE_MANUAL_TV');
+    maestro.anotar({ tipo: 'cerrar-opciones', ok: !!(r && r.ok), error: r && r.error || null });
+    res.json(r);
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.post('/api/maestro/prueba', (req, res) => {
   if (!claveClicOk(req)) return res.status(401).json({ ok: false, error: 'clave inválida' });
   clicReal.MAESTRO.prueba = !!(req.body || {}).activo;

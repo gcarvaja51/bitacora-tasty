@@ -1018,7 +1018,12 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
   // seguro a las 15:30. Solo de 9:31 a 15:15 ET. Si el precio se movió desde la cotización, se reintenta una vez con el nuevo.
   // prueba (10-dic, apagada el mismo día: "dejemos todo como estaba antes de las pruebas"): sin la ventana 9:31-15:15; rigen las del clic demo (hasta 15:55 y la
   // práctica nocturna 20:15-23:30 con SPX sintético) y el seguro pasa a 15:58. Se prende con POST /api/maestro/prueba {activo:true} o MAESTRO_PRUEBA=1.
-  const MAESTRO = { modo: 'dryrun', tpUsd: 55, slPct: 75, desde: 9 * 60 + 31, hasta: 15 * 60 + 15, seguro: 15 * 60 + 30, prueba: process.env.MAESTRO_PRUEBA === '1' };
+  // 10-dic (noche; Guillermo: "no vamos a tener 2 tp y 2 sl, solo 1 y 1 y con esas administraremos ambas entradas... si el precio toca
+  // la línea de TP o SL de opciones se cierra, de una... si cierro MES, puede seguirse gestionando OPCIONES y viceversa"): se quitan el
+  // TP de $55 y el stop del 75 %. El vertical sale cuando el MES TOCA el TP o el stop que Guillermo tiene en TradingView (el
+  // vigilante del PC los manda: los del bracket mientras el MES está abierto y, después, las dos líneas de opciones que deja en el
+  // mismo precio), con el botón CERRAR OPCIONES del tablero de TV, o con el seguro de las 15:30.
+  const MAESTRO = { modo: 'dryrun', tpUsd: null, slPct: null, desde: 9 * 60 + 31, hasta: 15 * 60 + 15, seguro: 15 * 60 + 30, prueba: process.env.MAESTRO_PRUEBA === '1' };
   async function abrirMaestro(direccion, origen = {}) {
     const t0 = Date.now(), m = horaETmin();
     if (!MAESTRO.prueba && (!isMarketHours() || m < MAESTRO.desde || m > MAESTRO.hasta)) return { ok: false, omitido: true, error: 'fuera del horario del vertical (9:31–15:15 ET)' };
@@ -1033,14 +1038,31 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
     if (!r.ok) return r;
     const lista = cargar(), rec = lista.find((x) => x.id === r.registro.id);
     if (rec) {
-      rec.maestro = { tpUsd: MAESTRO.tpUsd, slPct: MAESTRO.slPct, slUsd: Math.round(MAESTRO.slPct / 100 * rec.precioEntrada * 100 * rec.contratos), origen, segDesdeClic: +((Date.now() - t0) / 1000).toFixed(1) };
+      rec.maestro = { niveles: pendienteNiveles && Date.now() - pendienteNiveles.en < 120000 ? pendienteNiveles : null, origen, segDesdeClic: +((Date.now() - t0) / 1000).toFixed(1) };
       guardar(lista);
     }
     return { ok: true, registro: rec || r.registro, seg: +((Date.now() - t0) / 1000).toFixed(1) };
   }
-  // TP / SL del vertical del clic maestro: cada 3 s con el P&L estable de estado() (neto de comisiones de ida y vuelta)
+  // Niveles (precio del MES) que manda el vigilante del PC: { tp, sl, lado 'C'|'V' }. Si el vertical todavía no abrió (tarda
+  // ~30 s), quedan pendientes y se le ponen al abrir.
+  let pendienteNiveles = null;
+  function nivelesMaestro({ tp = null, sl = null, lado } = {}) {
+    const n = { tp: Number(tp) > 0 ? +tp : null, sl: Number(sl) > 0 ? +sl : null, lado: lado === 'V' ? 'V' : 'C', en: Date.now() };
+    const lista = cargar(), rec = lista.find((x) => x.maestro && enCurso(x) && (x.ranura || 'principal') === 'principal');
+    if (!rec) { pendienteNiveles = n; return { ok: true, pendiente: true }; }
+    const v = rec.maestro.niveles || {};
+    if (v.tp !== n.tp || v.sl !== n.sl || v.lado !== n.lado) { rec.maestro.niveles = n; guardar(lista); }
+    return { ok: true, id: rec.id, niveles: n };
+  }
+  async function cerrarMaestro(motivo = 'CIERRE_MANUAL_TV') {
+    const rec = abierta('principal');
+    if (!rec || !rec.maestro) return { ok: false, error: 'no hay vertical del clic maestro abierto' };
+    return cerrar(motivo);
+  }
+  // Cada 2 s: el seguro de las 15:30 y el toque de las líneas (precio del MES contra el TP / stop de TradingView). Compra (C) =
+  // vertical alcista: TP arriba, stop abajo; venta (V) al revés.
   let vigilandoMaestro = false;
-  function vigilarMaestro() {
+  function vigilarMaestro(precioMes = () => null) {
     setInterval(async () => {
       if (vigilandoMaestro || ocupado) return;
       const rec = abierta('principal');
@@ -1048,17 +1070,23 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
       vigilandoMaestro = true;
       try {
         if ((rec.sesion || 'regular') === 'regular' && horaETmin() >= (MAESTRO.prueba ? 15 * 60 + 58 : MAESTRO.seguro)) { await cerrar('CIERRE_MAESTRO_SEGURO'); return; }
-        const e = await estado(), pnl = e && e.trade && e.trade.id === rec.id ? e.trade.pnl : null;
-        if (pnl == null) return;
-        if (pnl >= rec.maestro.tpUsd) await cerrar('TP_MAESTRO_' + rec.maestro.tpUsd);
-        else if (pnl <= -rec.maestro.slUsd) await cerrar('SL_MAESTRO_' + rec.maestro.slPct + 'PCT');
+        const n = rec.maestro.niveles, px = Number(precioMes());
+        if (!n || !(px > 0)) return;
+        const arriba = (lvl) => lvl != null && px >= lvl, abajo = (lvl) => lvl != null && px <= lvl;
+        const tocaTp = n.lado === 'C' ? arriba(n.tp) : abajo(n.tp), tocaSl = n.lado === 'C' ? abajo(n.sl) : arriba(n.sl);
+        if (tocaTp || tocaSl) {
+          const r = await cerrar(tocaTp ? 'TP_LINEA_TV' : 'SL_LINEA_TV');
+          const l = cargar(), x = l.find((y) => y.id === rec.id);
+          if (x) { x.maestro.toque = { nivel: tocaTp ? n.tp : n.sl, mes: px, en: new Date().toISOString() }; guardar(l); }
+          console.log(`[CLIC_MAESTRO] vertical cerrado: el MES ${px} tocó el ${tocaTp ? 'TP' : 'stop'} ${tocaTp ? n.tp : n.sl} (${r && r.ok ? 'ok' : r && r.error})`);
+        }
       } catch (err) { console.error('[CLIC_MAESTRO] vigilancia:', err.message); }
       finally { vigilandoMaestro = false; }
-    }, 3000);
+    }, 2000);
   }
 
   return { preview, previewIB, ejecutar, cerrar, cotizarAgregar, agregar, maxContratos, estado, vigilar, modo, resumen, demo, _cuerpoOrden: cuerpoOrden, _r05: r05,
-           abrirMaestro, vigilarMaestro, MAESTRO, registros: () => cargar(),
+           abrirMaestro, vigilarMaestro, nivelesMaestro, cerrarMaestro, MAESTRO, registros: () => cargar(),
            // borra los verticales de prueba del clic maestro de un día (10-dic, Guillermo: "era solo de prueba, bórralas")
            borrarPruebasMaestro: (fecha) => { const l = cargar(), q = l.filter((x) => !(x.maestro && x.fecha === fecha && !enCurso(x))); guardar(q); return l.length - q.length; },
            _teoricoSincronizado: teoricoSincronizado, _medioDemo: medioDemo, _cotizar: cotizar, _ultimoAjusteDemo: () => ultimoAjusteDemo };
