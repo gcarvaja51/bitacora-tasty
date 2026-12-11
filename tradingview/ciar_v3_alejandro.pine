@@ -103,3 +103,24 @@ changeCond_CE = dir_CE != dir_CE[1]
 alertcondition(changeCond_CE, title="Alert: CE Direction Change", message="Chandelier Exit has changed direction!")
 alertcondition(buySignal_CE, title="Alert: CE Buy", message="Chandelier Exit Buy!")
 alertcondition(sellSignal_CE, title="Alert: CE Sell", message="Chandelier Exit Sell!")
+
+// ── Entrada TV (10-dic-2026, Guillermo: "en MES, marca también en fucsia la vela en la que entramos... ponerla dentro de la vela,
+// no afuera... inclúyelo en CIAR"). Agregado a la copia original de Alejandro; nada de lo de arriba cambia. El vigilante del clic
+// maestro (bitacora-tasty/scripts/clic_maestro.py) llena este campo con "hora_ms:precio:lado" de cada entrada de las últimas horas,
+// separadas por comas. En la vela de cada entrada se pinta en fucsia el tramo entre el extremo (mínimo si es compra, máximo si es
+// venta) y el precio de entrada, como en Discord data. Vacío = no dibuja nada (las demás pestañas no cambian).
+entradasTv_GC = input.string("", title="Entradas TV (lo llena el clic maestro)")
+var array<string> eTv_GC = str.split(entradasTv_GC, ",")
+float oTv_GC = na
+float cTv_GC = na
+if str.length(entradasTv_GC) > 0
+    for s_GC in eTv_GC
+        p_GC = str.split(s_GC, ":")
+        if array.size(p_GC) == 3 and na(oTv_GC)
+            t_GC = str.tonumber(array.get(p_GC, 0))
+            if not na(t_GC) and time <= t_GC and t_GC < time_close
+                pe_GC = str.tonumber(array.get(p_GC, 1))
+                oTv_GC := array.get(p_GC, 2) == "C" ? low : high
+                cTv_GC := na(pe_GC) ? close : math.min(high, math.max(low, pe_GC))
+plotcandle(oTv_GC, math.max(oTv_GC, cTv_GC), math.min(oTv_GC, cTv_GC), cTv_GC, title="Vela de entrada TV", color=#ff00ff, wickcolor=color.new(#ff00ff, 100), bordercolor=#ff00ff, editable=false)
+

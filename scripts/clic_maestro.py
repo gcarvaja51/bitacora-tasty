@@ -145,35 +145,23 @@ JS_TABLERO = r"""(() => { try {
 } catch (e) { return 'err ' + e; } })()"""
 
 
-# Vela de entrada en fucsia (10-dic, noche; Guillermo: "en MES, marca también en fucsia la vela en la que entramos... para tenerla
-# como referencia"): un rectángulo fucsia del máximo al mínimo de la vela de cada entrada de hoy, en cada gráfico de MES y en su
-# temporalidad (si se cambia de temporalidad, se vuelve a dibujar en la vela que corresponde). Mientras la vela se forma, crece con
-# ella. No se guarda en el layout (disableSave).
-JS_VELA = r"""(async () => { try {
-  const a = window.TradingViewApi, PRE = '%(pre)s', E = %(entradas)s, W = window.__entV = window.__entV || {}, vivos = {};
+# Vela de entrada en fucsia (10-dic, noche; Guillermo: "en MES, marca también en fucsia la vela en la que entramos... ponerla dentro de
+# la vela, no afuera... inclúyelo en CIAR"). La pinta el propio CIAR v3 (versión 2 del script, al final: «Entradas TV», plotcandle
+# fucsia del extremo al precio de entrada, como Discord data). El vigilante solo le escribe en ese campo "hora_ms:precio:lado" de
+# cada entrada, separadas por comas, en cada gráfico de MES. De paso borra las cajas de la primera versión (si quedó alguna).
+JS_VELA = r"""(() => { try {
+  const a = window.TradingViewApi, PRE = '%(pre)s', TXT = %(txt)s; let n = 0, sinCampo = 0;
+  const W = window.__entV || {}; for (const k of Object.keys(W)) { try { a.chart(W[k].i).removeEntity(W[k].id); } catch (e) {} delete W[k]; }
   for (let i = 0; i < a.chartsCount(); i++) { const c = a.chart(i); if (!String(c.symbol()).startsWith(PRE)) continue;
-    const res = c.resolution(), seg = /^\d+$/.test(res) ? +res * 60 : res === 'D' || res === '1D' ? 86400 : null;
-    if (!seg) continue;
-    let b; try { b = c._chartWidget.model().mainSeries().bars(); } catch (e) { continue; }
-    const li = b.lastIndex(), fi = b.firstIndex();
-    for (const e of E) {
-      let v = null;
-      for (let k = li; k >= fi && k > li - 3000; k--) { const x = b.valueAt(k); if (x && x[0] <= e.t) { if (e.t < x[0] + seg) v = x; break; } }
-      if (!v) continue;
-      const clave = i + '|' + e.t + '|' + res, hi = v[2], lo = v[3], viejo = W[clave];
-      vivos[clave] = 1;
-      if (viejo && viejo.hi === hi && viejo.lo === lo) continue;
-      if (viejo) { try { c.removeEntity(viejo.id); } catch (er) {} }
-      let id = c.createMultipointShape([{time: v[0], price: hi}, {time: v[0] + seg, price: lo}],
-        {shape: 'rectangle', lock: true, disableSelection: true, disableSave: true, disableUndo: true,
-         overrides: {color: '#ff00ff', backgroundColor: 'rgba(255,0,255,0.45)', fillBackground: true, linewidth: 1, transparency: 55}});
-      if (id && id.then) id = await id;
-      W[clave] = {id, hi, lo, i};
-    }
-  }
-  for (const k of Object.keys(W)) if (!vivos[k]) { try { a.chart(W[k].i).removeEntity(W[k].id); } catch (er) {} delete W[k]; }
-  return Object.keys(W).length;
-} catch (e) { return 'err ' + e; } })()"""
+    for (const s of c.getAllStudies()) { if (!/MACD Slope/.test(s.name)) continue;
+      const st = c.getStudyById(s.id), info = st.getInputsInfo(), vals = st.getInputValues();
+      const inf = info.find(x => String(x.name || '').startsWith('Entradas TV'));
+      if (!inf) { sinCampo++; continue; }
+      const v = vals.find(x => x.id === inf.id);
+      if (v && v.value !== TXT) { v.value = TXT; st.setInputValues(vals); }
+      n++; } }
+  return {n, sinCampo};
+} catch (e) { return {error: String(e)}; } })()"""
 
 
 class TV:
@@ -286,7 +274,8 @@ class TV:
         return self._eval(JS_TABLERO % {"filas": json.dumps(filas, ensure_ascii=False), "boton": json.dumps(boton)})
 
     def velas_entrada(self, entradas):
-        return self._eval(JS_VELA % {"pre": PREFIJO, "entradas": json.dumps(entradas)})
+        txt = ",".join(f"{int(e['t'] * 1000)}:{e['precio']}:{e['lado']}" for e in entradas if e.get("precio"))
+        return self._eval(JS_VELA % {"pre": PREFIJO, "txt": json.dumps(txt)})
 
     def boton_cerrar(self):
         return self._eval("(() => { const f = window.__mCerrarOpc || 0; window.__mCerrarOpc = 0; return f; })()")
@@ -340,7 +329,7 @@ class Maestro:
         self.niv_env = None        # lo último que se le mandó a la Bitácora
         self.opc_modo = None       # 'etiqueta' | 'linea' | None (sin líneas)
         self.cerrada_vista = None  # (id, hasta): tablero del vertical recién cerrado, 15 min
-        self.entradas = {}         # hora unix de cada entrada de hoy → lado (para la vela fucsia)
+        self.entradas = {}         # hora unix de cada entrada → (lado, precio) (para la vela fucsia del CIAR)
         self.ult_reg = 0
 
     # niveles que TradingView tiene ahora en las órdenes de la posición
@@ -355,7 +344,7 @@ class Maestro:
         lado = "C" if p["side"] > 0 else "V"
         t0 = time.time()
         self.t_abrir = t0 * 1000 - 15000
-        self.entradas[int(t0)] = lado               # vela fucsia en el acto
+        self.entradas[int(t0)] = (lado, p["avg"])   # vela fucsia en el acto
         senal = None
         if self.pedido and self.pedido["lado"] == lado and time.time() - self.pedido["puesto"] < 30:
             senal = self.pedido.get("senal")
@@ -522,11 +511,14 @@ class Maestro:
                 for f in requests.get(f"{URL}/api/maestro/registro", timeout=8).json().get("filas", []):
                     if f.get("abierto"):
                         t = int(datetime.fromisoformat(f["abierto"].replace("Z", "+00:00")).timestamp())
-                        self.entradas[t] = f.get("lado")
+                        self.entradas[t] = (f.get("lado"), f.get("precio"))
             except Exception as e:
                 log.debug("registro: %s", e)
-        self.entradas = {t: l for t, l in self.entradas.items() if ahora - t < 20 * 3600}
-        self.tv.velas_entrada([{"t": t, "lado": l} for t, l in sorted(self.entradas.items())])
+        # las del registro reemplazan a la anotada en el acto (misma entrada, ~1 s después): se descarta la local si hay una a < 30 s
+        ts = sorted(self.entradas)
+        self.entradas = {t: v for k, (t, v) in enumerate(sorted(self.entradas.items()))
+                         if ahora - t < 20 * 3600 and not (k + 1 < len(ts) and ts[k + 1] - t < 30)}
+        self.tv.velas_entrada([{"t": t, "lado": v[0], "precio": v[1]} for t, v in sorted(self.entradas.items())])
 
     def vuelta(self):
         ahora = time.time()
