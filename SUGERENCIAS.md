@@ -1015,6 +1015,54 @@ las aperturas, comisión incluida). Script: `node scripts/estudio_filtro_noche.j
 - Propuesta en espera: quitarle a B la exclusión 20:00–02:00 (mantener ATR ≥ 6 y 08:00–09:30). Guillermo: **"esperemos"**:
   repetir el estudio el viernes 11-dic con una semana más de noches.
 
+### 2026-12-10 (bis) · revisión SEMANAL del jueves, 4 a 10-dic — SIN PROPUESTA
+
+3.922 evaluaciones contra 1.075 en la previa. ⚠️ **La previa está muy recortada** (el log arranca el
+2-dic 11:54 ET y la ventana pedía desde el 27-nov: faltan ~21,9 h de sesión), así que los «antes» no
+sirven para comparar semana contra semana: la comparación se hizo día a día con los partes diarios.
+
+**Propuestas por familia: ninguna.** Ninguna familia tiene un número que aguante una propuesta.
+
+| Familia | Propuesta | Por qué |
+|---|---|---|
+| TENDENCIA | **Ninguna** | Huella `ebdab732`: **n=23 de 30** comparables (10 ganan, −$340), norma 3. Semana: 5 trades (3 TP, 2 SL; el resultado es del Contador) |
+| REVERSION | **Ninguna** | Apertura: 5 días aptos y **0 entradas**: 12 órdenes murieron por el 401 de Tradier y 3 se descartaron por precio vivo. Sigue en n=10 desde el 2-oct. Media mañana sigue en sombra |
+| NEUTRAL | **Ninguna** | 0 trades: 174 `ERROR` por el 401 y 8 `GATE_FAIL` por gamma negativo |
+| MEDIODIA | **Ninguna nueva** | 0 trades: 79 de 79 `MEDIODIA_SIN_MVS` (Sigma caído desde el 30-nov). MED-1 sigue sin `juzgar_MED_1` |
+
+**Lo que se miró y no alcanzó para proponer:**
+
+- **DIR-5 vetando con el muro ya atravesado (aire negativo).** De 151 vetos de DIR-5 en la semana, **77 tenían aire
+  negativo** (4-dic 12, 7-dic 46, 10-dic 19): el precio ya estaba debajo del Put Wall interno y el veto lo trató igual
+  como obstáculo. Parecía la mitad bajista del hallazgo alcista (Call Wall ya pasado: 4 de 4 ganaron). **El histórico no lo
+  sostiene**: TENDENCIA bajista comparables con `entrySpx < entryPutWall` son **n=3, 1 gana, −$91,8 por trade**
+  (23-sep −$194, 30-oct +$136, 10-nov −$217), las tres con `vetoMuroSombra.vetaria`. La alcista equivalente sí da bien
+  (n=15, 9 ganan, +$11,2), pero es otra mitad. No hay número para quitarle el veto a la bajista con aire negativo.
+  Por aire, bajista: [0,10) n=30 −$50,5 · [10,25) n=44 −$19,4 · 25+ n=26 +$26,8. El veto apunta donde está la pérdida.
+  Ojo: el 10-dic cayó 150 pts y DIR-5 vetó 49 bajistas; el resultado que habrían tenido **no está medido** (no hay sombra
+  que valore las señales vetadas). Es la misma limitación de siempre del v2: lo único que separa a DIR-5 es `vetoMuroSombra`.
+- **Freno del premercado con favorito por un punto (35/34, 4-dic, 103 bloqueos)** y con favorito claro (40/31, 9-dic, 21
+  bloqueos, el día le dio la razón). Sin la valoración de las señales bloqueadas no hay número. Dos días, dos lecturas.
+- **Reversión de apertura en día de tendencia (10-dic, gap −0,71 %).** Primer día apto con orden real en semanas y las 4
+  murieron por el 401. Desde mañana la familia ejecuta en el demo de TastyTrade (`EJECUTOR_CAMBIADO` 10-dic 17:46 ET):
+  la muestra vuelve a crecer.
+
+**Calidad del dato:**
+
+- Frescura del spot bien: mediana 3 s, p90 10 s, máx 27 s, 0 de 1.847 sobre 120 s. Fuentes: Yahoo 1.845, TastyTrade 2,
+  **Sigma 0** (caído desde el 30-nov 9:59 ET, nueve sesiones): gamma, muros y flip de todas las decisiones de la semana
+  salieron del cálculo interno, y los muros internos se movieron con el precio (Put Wall 7200 → 7100 → 7050 el 10-dic).
+- Sellos: 128 de 524 sin sello, los mismos de siempre (0 nuevos). Sin libro después del 16-ago: los mismos 5.
+- `CIERRE_PRE_CLOSE_30MIN` sin fuente ni edad de cotización: 18 de 21, sin cambio.
+- **POSIBLE BUG, sigue abierto (escalado el 3-dic): impulsos sin velas de 15m.** Seis sesiones seguidas con 100 % de las
+  lecturas en «sin velas de 15m de la sesión en curso». El listón de 90 para alcistas en impulso 3+ no se aplica.
+- Instrumento: `senalesQueLleganAOrden` vacío en la semana actual y `embudoPrevio` recortado. Hay que arreglar
+  `calidad_datos.py` o el tope de 5.000 filas del log antes de la próxima semanal (el archivo permanente ya tiene todo).
+
+**Para la Torre de Control (no es mío):** 12 órdenes de Reversión rechazadas por Tradier 401 en `/orders`; 174
+excepciones del IC por el mismo 401 en `/positions` (16 con el texto nuevo «Access Token no…»); Daemon Muros y Gamma sin
+dato de Sigma desde el 30-nov.
+
 ### 2026-12-03 (bis) · revisión SEMANAL del jueves, 27-nov a 3-dic — SIN PROPUESTA
 
 2.751 evaluaciones contra 2.233 en la previa. ⚠️ **La previa está recortada** (el log arranca el

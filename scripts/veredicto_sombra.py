@@ -362,8 +362,15 @@ PROPUESTAS = [
         # juzga si conviene: se vigila. OJO: se aplico junto con otras dos piezas,
         # asi que el efecto de DIR-5 solo no se puede aislar en vivo; su sombra
         # (vetoMuroSombra) sigue grabandose y es lo unico que lo separa.
+        #
+        # ACTUALIZADA 2026-12-10 (revision semanal 4-10 dic), sin propuesta nueva:
+        # 77 de 151 vetos de la semana con aire NEGATIVO (precio ya bajo el Put
+        # Wall interno). Historico BEARISH comparables con aire < 0: n=3, 1 gana,
+        # -$91.8/trade (las 3 vetaria). No hay numero para excluir el aire < 0
+        # del veto. Bajista por aire: [0,10) n=30 -$50.5 · [10,25) n=44 -$19.4 ·
+        # 25+ n=26 +$26.8. Las señales vetadas siguen sin valorarse (falta sombra).
         "declarada": "2026-10-01",
-        "actualizada": "2026-11-12",
+        "actualizada": "2026-12-10",
         "aplicada": "2026-11-11",
         "instrumento": "executions.vetoMuroSombra",
         "espera": "aplicada dentro del v2 (2026-11-11); falta juzgar_DIR_5 para vigilarla",
