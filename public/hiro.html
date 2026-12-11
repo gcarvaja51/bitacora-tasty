@@ -301,7 +301,7 @@ const CAPAS = [
   // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
   // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
   // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
-  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Mostrar también las entradas de 5m / 2m (etiqueta 5, violeta; en sombra desde el 30-nov)']] },
+  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Mostrar también las entradas de 5m / 2m (etiqueta 5, violeta; en sombra desde el 30-nov)'], ['bot', 'Entradas del bot (cuentas A, B, D1 y D2) en el gráfico']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -328,7 +328,7 @@ const CAPAS = [
 ];
 const DEFECTO = {
   precio: { on: true, sel: 'velas' },
-  senal: { on: true, fuertes: true, debiles: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: true },   // 30-nov tarde (Guillermo): "muestra las entradas en 15 min y en 5 min también"   // 30-nov (Guillermo): "dejemos solo entradas en 15 minutos, las de 5 en la sombra"
+  senal: { on: true, fuertes: true, debiles: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: true, bot: false },   // 11-dic: bot = entradas de A, B, D1 y D2 (apagadas)   // 30-nov tarde (Guillermo): "muestra las entradas en 15 min y en 5 min también"   // 30-nov (Guillermo): "dejemos solo entradas en 15 minutos, las de 5 en la sombra"
   // Medias móviles configurables, como "SMA by KGS" en TradingView: EMA 10/20/50/100/200 (colores de su TV) + 3 casillas libres
   kgs: { on: true, relleno: true, rellA: 0, rellB: 1, medias: [
     { on: true, tipo: 'EMA', p: 10, color: '#FFEB3B', w: 1 }, { on: true, tipo: 'EMA', p: 20, color: '#F23645', w: 3 },
@@ -347,7 +347,7 @@ const DEFECTO = {
   flow: { on: false, tabla: true, marcas: true, grandes: false },
   vol: { on: true, barras: true, vwap: true, poc: true, pocAyer: true },
   macd: { on: true, lineas: true, puntos: true, hist: false },
-  ver: 11,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
+  ver: 12,   // versión de los valores por defecto: si lo guardado es más viejo, se aplican los cambios de defecto (HIRO normal)
 };
 const copia = (o) => JSON.parse(JSON.stringify(o));
 function cargarEstado() {
@@ -358,7 +358,8 @@ function cargarEstado() {
   if ((g.ver || 0) < 4) { e.conf.ttd = true; e.conf.rec = false; }   // 24-nov: A/B pasa a sombra; la capa abre el TTD
   if ((g.ver || 0) < 7) e.gbc.on = false;
   if ((g.ver || 0) < 9) e.senal.sombra = false;
-  if ((g.ver || 0) < 11) e.senal.maduras = true;   // 1-dic (Guillermo: "muéstralas en gris")
+  if ((g.ver || 0) < 11) e.senal.maduras = true;
+  if ((g.ver || 0) < 12) e.senal.bot = false;   // 11-dic (Guillermo: "solo déjame marcado en fucsia las entradas manuales, las del bot que no se vean de primera mano")   // 1-dic (Guillermo: "muéstralas en gris")
   if ((g.ver || 0) < 10) e.senal.sombra = true;   // 30-nov tarde: vuelven a verse las de 5m junto a las de 15m   // 30-nov: las etiquetas de 5m pasan a la sombra (se calculan; se ven solo marcándolas en el menú)
   if ((g.ver || 0) < 8) e.hiro.sobre = true;   // 28-nov: sin franja abajo, el HIRO va sobre el gráfico   // 28-nov: GexBot Classic se ve dentro de la capa Gamma (una vez; luego se respeta)
   if ((g.ver || 0) < 5) e.conf.fases = true;   // 24-nov: TTD de fases (EMA 10/20) visible por defecto en la capa
@@ -1652,7 +1653,8 @@ function lienzoNiveles() {
   const barras = g.v.barras, sombras = new Map(g.v.sombras || []), puntos = puntosGB(g.v.puntos, g.v.barras);
   const ancho = W - gM.priceScale('right').width(), altoT = 28;
   const cero = Math.round(ancho * 0.45), maxIzq = cero - 12, maxDer = (ancho - cero) * 0.55;
-  const todos = [...barras.map((b) => b[1]), ...[...sombras.values()], ...puntos.flatMap((p) => p[1].map((q) => q[0]))];
+  const maxB = Math.max(1, ...barras.map((b) => Math.abs(b[1])));   // 11-dic: un punto mal leído no fija la escala
+  const todos = [...barras.map((b) => b[1]), ...[...sombras.values()], ...puntos.flatMap((p) => p[1].map((q) => q[0])).filter((v) => Math.abs(v) <= 1.3 * maxB)];
   const maxL = Math.max(1, ...todos.map((v) => Math.abs(v)));
   const pxL = Math.min(maxIzq, maxDer) / maxL;   // una sola escala a los dos lados del cero, como GexBot
   const escala = (v) => Math.abs(v) * pxL;
@@ -1985,7 +1987,7 @@ function lienzoEntradasC(ctx, W, H) {
 const COLOR_CTA = { A: '56,189,248', B: '245,158,11', D: '163,230,53', D2: '45,212,191' };   // celeste, ámbar, lima, turquesa (C es fucsia)
 const ETQ_CTA = { D: 'D1', D2: 'D2' };   // 10-dic: D pasa a llamarse D1 en pantalla; D2 = CIAR 2m solo NY
 function lienzoEjecucionesAB(ctx, W, H) {
-  if (!esMes() || esLargo() || !ejecucionesAB.length) return;
+  if (!esMes() || esLargo() || !ejecucionesAB.length || !(capaOn('senal') && est.senal.bot)) return;   // 11-dic: solo si se piden en la capa 15m / 2m
   // vela por (día de sesión de MFFU, minuto de sesión): el día de sesión = fecha de NY 7 h después de su arranque (6 pm → 1 am)
   const diaDeSes = (ses) => new Date(tNYh(ses + 7 * 3600000) * 1000).toISOString().slice(0, 10);
   const vm = velasMesTf([...(mesData.previas || []), ...mesData.velas]), porK = new Map(vm.map((x) => [diaDeSes(x.ses) + '|' + x.k, x])), b = baseVista();
@@ -2035,7 +2037,10 @@ function lienzoGammaPropia(ctx, W, H) {
   }
   const fila = (k) => { const yc = sBase.priceToCoordinate(k), y5 = sBase.priceToCoordinate(k + 5); return yc == null || y5 == null || yc < 0 || yc > H - altoT ? null : [yc, Math.max(4, yc - y5)]; };
   if (est.gp.hist) {
-    const extra = gb ? (g.puntosGB || []).flatMap((p) => p[1].map((q) => Math.abs(q[0]))) : Object.values(g.mc || {}).map((m) => Math.abs(m[1]));
+    // 11-dic (Guillermo: "un tema de proporcionalidad que está errado"): un punto de cambio leído mal (7135: 593 con la barra en 253)
+    // fijaba la escala y achicaba todas las barras ~24 %. Los puntos solo cuentan para la escala hasta 1,3 × la barra más larga.
+    const maxBar = Math.max(0.001, ...g.perfil.map((r) => Math.abs(r[1])));
+    const extra = (gb ? (g.puntosGB || []).flatMap((p) => p[1].map((q) => Math.abs(q[0]))) : Object.values(g.mc || {}).map((m) => Math.abs(m[1]))).filter((x) => !gb || x <= 1.3 * maxBar);
     // strikes fuera de la pantalla de GexBot: cálculo propio llevado a la escala de GexBot con los strikes que se ven en los
     // dos (mediana de barra GexBot / GEX propio por volumen, mismo signo)
     let compl = [];

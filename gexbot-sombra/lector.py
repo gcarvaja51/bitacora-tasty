@@ -323,12 +323,24 @@ def histograma(im, flip=None):
         # y CONTIGUA desde el cero (huecos ≤ 12 px: los puntos de cambio la interrumpen): la línea verde del historial que
         # baja vertical al final del gráfico (25-nov 15:44, x≈1286) pasaba como "gruesa" y estiraba 7200 de ~320 a 566
         def contigua(xs, paso):
-            fin = x0
-            for x in sorted(xs, reverse=paso < 0):
-                if abs(x - fin) > 12:
+            fin, orden = x0, sorted(xs, reverse=paso < 0)
+            for i, x in enumerate(orden):
+                if abs(x - fin) > 12 and not (abs(x - fin) <= 220 and tapado(fin, x) and len(orden) - i >= 20):
                     break
                 fin = x
             return abs(fin - x0)
+        # 11-dic (Guillermo: "la dimensión de las barras... un tema de proporcionalidad que está errado"): la barra del strike
+        # donde está el precio queda tapada por la curva de precio azul que GexBot dibuja encima (7110 leía 73 en vez de ~460:
+        # sus propios puntos de cambio marcaban 362-442). Un corte de hasta 220 px se salta si está CUBIERTO (≥ 70 % de las
+        # columnas con algo dibujado a esa altura, no fondo negro) y la barra sigue gruesa ≥ 20 px después. Un hueco de fondo
+        # negro (la línea verde vertical del historial, 25-nov) sigue cortando.
+        def tapado(xa, xb):
+            lo, hi = sorted((xa, xb))
+            cols = range(lo + 1, hi)
+            if not cols:
+                return True
+            llenas = sum(1 for xx in cols if any(max(px[xx, yy][:3]) > 70 for yy in range(max(0, y - 2), min(H - 1, y + 3))))
+            return llenas >= 0.7 * len(cols)
         rr = [x for x in rx if x0 - LIM <= x <= x0 + 2 and grueso(x, rojo)]
         largo_r = contigua(rr, -1) if len(rr) >= 4 else 0
         gg = [x for x in gx if x0 - 2 <= x <= x0 + LIM and grueso(x, verde)]
@@ -572,6 +584,50 @@ def _rel_panel(im, x0, y0, x1, y1):
     return im.crop((int(x0 * W / 1280), int(y0 * hb / 716 + dy), int(x1 * W / 1280), int(y1 * hb / 716 + dy)))
 
 
+def _etiqueta_eje_state(im, color):
+    """4-dic: número de la etiqueta de color pegada al eje de precios de State (cian = major long gamma, violeta = major
+    short gamma). Busca filas con mucho color en la franja de las etiquetas (entre la caja del spot y el gráfico), toma
+    el bloque más alto (>= ~8 px a 716 de alto: una línea punteada no alcanza) y lee solo dígitos. None si no hay."""
+    def es(p):
+        r, g, b = p
+        return (r < 90 and g > 190 and b > 190) if color == "cian" else (r > 110 and g < 110 and b > 130)
+    W, H = im.size
+    px = im.load()
+    x0, x1 = int(64 * W / 1280), int(150 * W / 1280)
+    filas = {}
+    for y in range(int(70 * H / 716), int(690 * H / 716)):
+        n = sum(1 for x in range(x0, x1) if es(px[x, y]))
+        if n >= 0.25 * (x1 - x0):
+            filas[y] = n
+    grupos, g = [], []
+    for y in sorted(filas):
+        if g and y - g[-1] > 1:
+            grupos.append(g)
+            g = []
+        g.append(y)
+    if g:
+        grupos.append(g)
+    grupos = [g for g in grupos if len(g) >= 7.2 * H / 716]
+    if not grupos:
+        return None
+    g = max(grupos, key=len)
+    cols = [x for x in range(x0, x1) if sum(es(px[x, y]) for y in g) >= 0.6 * len(g)]
+    if len(cols) < 20 * W / 1280:
+        return None
+    caja = im.crop((cols[0], g[0], cols[-1] + 1, g[-1] + 1)).convert("L")
+    caja = caja.resize((caja.size[0] * 4, caja.size[1] * 4), Image.LANCZOS)
+    for v in (caja, caja.point(lambda t: 0 if t < 110 else 255)):
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
+            v.save(f.name)
+            r = subprocess.run([TESS, f.name, "-", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789."],
+                               capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
+        Path(f.name).unlink(missing_ok=True)
+        m = re.search(r"\d{4}\.\d{2}", r.stdout)
+        if m:
+            return float(m.group(0))
+    return None
+
+
 def gexbot_state(ruta):
     im = Image.open(ruta).convert("RGB")
     _rel = _rel_panel   # en State todos los recortes de esta función son del panel derecho
@@ -633,25 +689,29 @@ def gexbot_state(ruta):
                 d.update(histograma_state(im, d.get("acelerador_gamma")))
     except Exception:
         pass
-    # 2-dic: la fila "major short gamma" quedó cortada por el borde de la transmisión; el acelerador se lee del recuadro
-    # violeta del eje de precios (cuando está dentro del gráfico)
-    if not d.get("acelerador_gamma"):
+    # 4-dic: desde el 3-dic el panel derecho de State ya no muestra "update"/"volume" (spot, major long/short gamma):
+    # quedó "options profile" en su lugar y la capa llegaba vacía a la bitácora (0 de 1.406 registros el 3-dic). Los
+    # dos niveles siguen en las etiquetas del eje del gráfico: cian = major long gamma (freno), violeta = major short
+    # gamma (acelerador). Se leen de ahí cuando el panel no los dio. Si el nivel cae fuera del rango del gráfico no hay
+    # etiqueta y queda en None (correcto: no se inventa). Probado sobre 26 capturas del 2, 3 y 4-dic: 35 de 52 niveles.
+    if not d.get("freno_gamma") or not d.get("acelerador_gamma"):
         try:
-            W, H = im.size
-            px = im.load()
-            ys = [y for y in range(int(70 * H / 716), int(690 * H / 716)) for x in range(int(68 * W / 1280), int(135 * W / 1280))
-                  if px[x, y][0] > 110 and px[x, y][1] < 100 and px[x, y][2] > 130]
-            if len(ys) >= 20:
-                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
-                    _prep(im.crop((int(60 * W / 1280), min(ys) - 2, int(140 * W / 1280), max(ys) + 2)), 4).save(f.name)
-                    r = subprocess.run([TESS, f.name, "-", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789."],
-                                       capture_output=True, timeout=75, text=True, encoding="utf-8", errors="replace")
-                Path(f.name).unlink(missing_ok=True)
-                m = re.search(r"\d{4}\.\d+", r.stdout)
-                v = _num(m.group(0)) if m else None
-                if v and d.get("spot") and abs(v - d["spot"]) < 600:
-                    d["acelerador_gamma"] = v
-                    d.update(histograma_state(im, v))
+            # el OCR a veces cambia el 7 inicial por un 1 (7327.73 -> 1327.73): un spot del SPX bajo 2000 no sirve
+            sp = d.get("spot")
+            if not sp or not 2000 < sp < 20000:
+                sp, _ = _spot_cian(im)
+                if sp and 2000 < sp < 20000:
+                    d["spot"] = sp
+                else:
+                    sp = None
+            for k_, color in (("freno_gamma", "cian"), ("acelerador_gamma", "violeta")):
+                if d.get(k_):
+                    continue
+                v = _etiqueta_eje_state(im, color)
+                if v and 1000 < v < 20000 and (not sp or abs(v - sp) < 600):
+                    d[k_] = v
+            if d.get("acelerador_gamma") and not d.get("barras"):
+                d.update(histograma_state(im, d["acelerador_gamma"]))
         except Exception:
             pass
     return d
@@ -1364,10 +1424,15 @@ def quantdata(ruta):
     def color(x, yc):
         p = px[x, yc]
         return "bullish" if p[1] > 180 and p[0] < 120 else "bearish" if p[0] > 180 and p[1] < 100 else None
-    for g in grupos:
+    # 11-dic (Guillermo: "revisa las plataformas de discord, hay unas retrasadas"): Option Flow tardaba ~3 min por foto
+    # (unas 250 llamadas a Tesseract en serie, fila por fila) y se leía solo 1 de cada 2. La tabla se desplaza: casi todas
+    # las filas son las de la foto anterior. Cada fila se guarda por la huella de sus píxeles (of_filas_cache.json) y solo se
+    # leen las NUEVAS, en paralelo (4 hilos: Tesseract es un proceso aparte). El resultado de cada fila es el mismo.
+    def leer_fila(g):
+        fila = None
         y1, y2 = g[0] - 4, g[-1] + 4
         if y2 - y1 < 8:
-            continue
+            return None
         yc = (g[0] + g[-1]) // 2
         hora = _ocr_celda(im, (sx(185), y1, sx(320), y2), "0123456789:APM ")
         strike = _ocr_celda(im, (sx(500), y1, sx(600), y2), "0123456789$,")
@@ -1408,7 +1473,40 @@ def quantdata(ruta):
             ok = [c_ for c_ in cands if c_ and abs(c_ * fila["precio"] * 100 - fila["prima"]) <= max(0.02 * fila["prima"], 60)]
             fila["cantidad"] = ok[0] if ok else round(fila["prima"] / (fila["precio"] * 100))
         if fila["strike"] and fila["hora"]:
-            d["filas"].append(fila)
+            return fila
+        return None
+    import hashlib, json as _json
+    from concurrent.futures import ThreadPoolExecutor
+    cache_f = Path(__file__).with_name("of_filas_cache.json")
+    try:
+        cache = _json.loads(cache_f.read_text(encoding="utf-8"))
+    except Exception:
+        cache = {}
+    def huella(g):
+        y1, y2 = g[0] - 4, g[-1] + 4
+        # 11-dic: solo el texto (gris > 100): las filas alternan el color de fondo y, al correrse la tabla, la misma fila
+        # cambia de fondo; además se recorta al alto real del texto, para que un px más o menos de margen no cambie la huella
+        c = np.asarray(im.crop((sx(30), y1, sx(1650), y2)).convert("L")) > 100
+        filas_t = np.nonzero(c.any(axis=1))[0]
+        if len(filas_t):
+            c = c[filas_t[0]:filas_t[-1] + 1]
+        return hashlib.md5(np.packbits(c).tobytes() + bytes(str(c.shape), "ascii")).hexdigest()
+    claves = [huella(g) for g in grupos]
+    faltan = [i for i, k in enumerate(claves) if k not in cache]
+    if faltan:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            for i, f_ in zip(faltan, ex.map(lambda i: leer_fila(grupos[i]), faltan)):
+                cache[claves[i]] = f_
+    for k in claves:
+        if cache.get(k):
+            d["filas"].append(dict(cache[k]))
+    d["cache"] = {"nuevas": len(faltan), "total": len(claves)}
+    try:
+        if len(cache) > 600:
+            cache = dict(list(cache.items())[-400:])
+        cache_f.write_text(_json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
     return d
 
 
