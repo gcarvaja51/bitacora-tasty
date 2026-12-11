@@ -113,14 +113,31 @@ entradasTv_GC = input.string("", title="Entradas TV (lo llena el clic maestro)")
 var array<string> eTv_GC = str.split(entradasTv_GC, ",")
 float oTv_GC = na
 float cTv_GC = na
+float hTv_GC = na
+float lTv_GC = na
 if str.length(entradasTv_GC) > 0
     for s_GC in eTv_GC
         p_GC = str.split(s_GC, ":")
         if array.size(p_GC) == 3 and na(oTv_GC)
             t_GC = str.tonumber(array.get(p_GC, 0))
             if not na(t_GC) and time <= t_GC and t_GC < time_close
-                pe_GC = str.tonumber(array.get(p_GC, 1))
-                oTv_GC := array.get(p_GC, 2) == "C" ? low : high
-                cTv_GC := na(pe_GC) ? close : math.min(high, math.max(low, pe_GC))
-plotcandle(oTv_GC, math.max(oTv_GC, cTv_GC), math.min(oTv_GC, cTv_GC), cTv_GC, title="Vela de entrada TV", color=#ff00ff, wickcolor=color.new(#ff00ff, 100), bordercolor=#ff00ff, editable=false)
-
+                pe0_GC = str.tonumber(array.get(p_GC, 1))
+                pe_GC = na(pe0_GC) ? close : math.min(high, math.max(low, pe0_GC))
+                bHi_GC = math.max(open, close)
+                bLo_GC = math.min(open, close)
+                // la parte fucsia copia la forma de la vela: cuerpo grueso solo donde la vela tiene cuerpo, mecha fina donde
+                // tiene mecha (10-dic: si se entraba en la mecha, el tramo fucsia salía como cuerpo y la vela parecía partida)
+                if array.get(p_GC, 2) == "C"
+                    hTv_GC := pe_GC
+                    lTv_GC := low
+                    oTv_GC := bLo_GC
+                    cTv_GC := math.min(pe_GC, bHi_GC)
+                else
+                    hTv_GC := high
+                    lTv_GC := pe_GC
+                    oTv_GC := bHi_GC
+                    cTv_GC := math.max(pe_GC, bLo_GC)
+                if (array.get(p_GC, 2) == "C" and pe_GC <= bLo_GC) or (array.get(p_GC, 2) != "C" and pe_GC >= bHi_GC)
+                    oTv_GC := pe_GC
+                    cTv_GC := pe_GC
+plotcandle(oTv_GC, hTv_GC, lTv_GC, cTv_GC, title="Vela de entrada TV", color=#ff00ff, wickcolor=#ff00ff, bordercolor=#ff00ff, editable=false)
