@@ -422,7 +422,7 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
       }
       const fin = Date.now() + esperaMs;
       while (Date.now() < fin) {
-        await dormir(1500);
+        await dormir(500);   // 11-dic: 1500 -> 500 ms (se ve el llenado ~1 s antes)
         const o = await leerOrden(orderId);
         if (o.status === 'Filled') return { lleno: true, precio: precioLleno(o, rec) ?? precios[i], orderId, fees };
         if (['Rejected', 'Cancelled', 'Expired'].includes(o.status)) {
@@ -473,7 +473,7 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
     return null;
   }
 
-  async function preview(direccion, contratos = 1) {
+  async function preview(direccion, contratos = 1, { soloATM = false } = {}) {
     if (!permitidos().length) return { ok: false, error: 'clic real apagado (CLIC_REAL_MODO)' };
     const nC = nContratos(contratos);
     const fuera = fueraDeVentana();
@@ -551,11 +551,13 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
     };
     // las dos en paralelo (2026-10-20, meta de 5 s del clic a la orden): cada una cotiza y hace su dry-run
     const _tv = Date.now();
-    const variantes = await Promise.all([armar('ATM', 'At the money', atm), armar('OTM5', `A ${dist} puntos del precio`, atm + otm)]);
+    // 11-dic: el pre-armado del clic maestro solo necesita la ATM (la mitad de llamadas a TastyTrade)
+    const variantes = soloATM ? [await armar('ATM', 'At the money', atm)]
+      : await Promise.all([armar('ATM', 'At the money', atm), armar('OTM5', `A ${dist} puntos del precio`, atm + otm)]);
     const tiempos = { ...(out.diag || {}), senalMs: typeof _senalMs === 'number' ? _senalMs : null, variantesMs: Date.now() - _tv };
     for (const [kk, v] of previews) if (Date.now() - v.creado > 6 * 3600 * 1000) previews.delete(kk);
     if (variantes.every((v) => v.noCumple)) {
-      return { ok: false, error: `ninguna opcion cumple las reglas del clic (ATM: ${variantes[0].noCumple}; a ${dist} pts: ${variantes[1].noCumple})` };
+      return { ok: false, error: `ninguna opcion cumple las reglas del clic (ATM: ${variantes[0].noCumple}; ${variantes[1] ? `; a ${dist} pts: ${variantes[1].noCumple}` : ''})` };
     }
     const p = variantes.find((v) => !v.noCumple);
     return { ok: true, modo: modo(), modosPermitidos: permitidos(), cuenta: cuenta(), preview: p, variantes, venceEnSeg: null, tiempos, metaDia: metaDia() };
@@ -1029,19 +1031,46 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
     if (!MAESTRO.prueba && (!isMarketHours() || m < MAESTRO.desde || m > MAESTRO.hasta)) return { ok: false, omitido: true, error: 'fuera del horario del vertical (9:31–15:15 ET)' };
     if (!permitidos().includes(MAESTRO.modo)) return { ok: false, error: `el modo ${MAESTRO.modo} no está permitido (CLIC_REAL_MODO=${modo()})` };
     if (abierta('principal')) return { ok: false, omitido: true, error: 'ya hay un vertical del clic abierto' };
-    const pv = await preview(direccion, 1);
-    if (!pv.ok) return pv;
-    let v = (pv.variantes || []).find((x) => x.ubicacion === 'ATM');
+    // 11-dic (Guillermo: "mejora los tiempos de ejecución al máximo posible"): el vertical de cada lado se deja ARMADO cada ~5 s
+    // (señal, strikes, cotización y comisiones) mientras el vigilante está vivo; al clic se ejecuta el armado si tiene < 12 s
+    // (ejecutar recotiza igual y, si el precio se movió, recotiza una vez). Ahorra ~4 s. Sin armado fresco, como antes.
+    let v = null, armado = false;
+    const L = listosMaestro[direccion];
+    if (L && Date.now() - L.t < 12000 && previews.has(L.id)) { v = previews.get(L.id); armado = true; }
+    delete listosMaestro[direccion];
+    if (!v) {
+      const pv = await preview(direccion, 1, { soloATM: true });
+      if (!pv.ok) return pv;
+      v = (pv.variantes || []).find((x) => x.ubicacion === 'ATM');
+    }
     if (!v || v.noCumple) return { ok: false, error: `el vertical ATM no cumple las reglas del clic${v && v.noCumple ? ' (' + v.noCumple + ')' : ''}` };
     let r = await ejecutar(v.id, MAESTRO.modo);
     if (!r.ok && r.recotizado && r.preview) r = await ejecutar(r.preview.id, MAESTRO.modo);
     if (!r.ok) return r;
     const lista = cargar(), rec = lista.find((x) => x.id === r.registro.id);
     if (rec) {
-      rec.maestro = { niveles: pendienteNiveles && Date.now() - pendienteNiveles.en < 120000 ? pendienteNiveles : null, origen, segDesdeClic: +((Date.now() - t0) / 1000).toFixed(1) };
+      rec.maestro = { niveles: pendienteNiveles && Date.now() - pendienteNiveles.en < 120000 ? pendienteNiveles : null, origen, segDesdeClic: +((Date.now() - t0) / 1000).toFixed(1), armado };
       guardar(lista);
     }
-    return { ok: true, registro: rec || r.registro, seg: +((Date.now() - t0) / 1000).toFixed(1) };
+    return { ok: true, registro: rec || r.registro, seg: +((Date.now() - t0) / 1000).toFixed(1), armado };
+  }
+  const listosMaestro = {};   // dirección → { id del preview ATM, t }
+  let prearmando = false;
+  async function prearmarMaestro() {
+    const m = horaETmin();
+    if (prearmando || ocupado || abierta('principal') || (!MAESTRO.prueba && (!isMarketHours() || m < MAESTRO.desde || m > MAESTRO.hasta))) return;
+    prearmando = true;
+    try {
+      for (const dir of ['BULLISH', 'BEARISH']) {
+        try {
+          const pv = await preview(dir, 1, { soloATM: true });
+          const v = pv.ok ? (pv.variantes || []).find((x) => x.ubicacion === 'ATM') : null;
+          const viejo = listosMaestro[dir];
+          if (v && !v.noCumple) listosMaestro[dir] = { id: v.id, t: Date.now() }; else delete listosMaestro[dir];
+          if (viejo && (!listosMaestro[dir] || viejo.id !== listosMaestro[dir].id)) previews.delete(viejo.id);
+        } catch (e) { delete listosMaestro[dir]; }
+      }
+    } finally { prearmando = false; }
   }
   // Niveles (precio del MES) que manda el vigilante del PC: { tp, sl, lado 'C'|'V' }. Si el vertical todavía no abrió (tarda
   // ~30 s), quedan pendientes y se le ponen al abrir.
@@ -1086,7 +1115,7 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
   }
 
   return { preview, previewIB, ejecutar, cerrar, cotizarAgregar, agregar, maxContratos, estado, vigilar, modo, resumen, demo, _cuerpoOrden: cuerpoOrden, _r05: r05,
-           abrirMaestro, vigilarMaestro, nivelesMaestro, cerrarMaestro, MAESTRO, registros: () => cargar(),
+           abrirMaestro, prearmarMaestro, vigilarMaestro, nivelesMaestro, cerrarMaestro, MAESTRO, registros: () => cargar(),
            // borra los verticales de prueba del clic maestro de un día (10-dic, Guillermo: "era solo de prueba, bórralas")
            borrarPruebasMaestro: (fecha) => { const l = cargar(), q = l.filter((x) => !(x.maestro && x.fecha === fecha && !enCurso(x))); guardar(q); return l.length - q.length; },
            _teoricoSincronizado: teoricoSincronizado, _medioDemo: medioDemo, _cotizar: cotizar, _ultimoAjusteDemo: () => ultimoAjusteDemo };

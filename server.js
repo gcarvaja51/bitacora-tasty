@@ -9334,6 +9334,9 @@ const clicReal = crearClicReal({
 clicReal.vigilar();
 // 10-dic (noche): el vertical del clic maestro sale cuando el MES toca el TP o el stop de TradingView (ver clicReal.nivelesMaestro)
 clicReal.vigilarMaestro(() => { const u = mes.ultima(); return u && Date.now() - u.t < 3 * 60000 ? u.c : null; });
+// 11-dic (Guillermo: "mejora los tiempos de ejecución al máximo posible"): con el vigilante del PC vivo, el vertical de cada lado
+// queda armado cada 5 s (señal, strikes, cotización, comisiones); al clic solo falta mandarlo (ver clicReal.prearmarMaestro)
+setInterval(() => { try { if (maestro.vivo()) clicReal.prearmarMaestro().catch((e) => console.error('[MAESTRO] pre-armado:', e.message)); } catch (e) { /* maestro aún no existe */ } }, 5000);
 // Contexto siempre listo para el clic (2026-10-19, Guillermo: "OK, procedamos"). Armarlo cuesta ~45 s; si al hacer
 // clic el ultimo tenia mas de 90 s, la ventana de validacion tardaba ~40 s en vez de ~15. En horario de mercado se
 // rearma solo cada 45 s (nunca dos a la vez).
