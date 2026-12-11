@@ -2100,7 +2100,9 @@ const caja = (titulo, color, cuerpo, pie) => `<b class="t" style="color:${color}
 // 8-dic (Guillermo: "cuando pase el mouse por encima del gamma que me diga la cantidad de dinero que hay en cada strike"):
 // dólares de gamma por strike del cálculo propio (cadena 0DTE de TastyTrade): GEX = gamma × contratos × 100 × S² × 1 %, o sea
 // cuánto tendrían que comprar o vender los dealers por cada 1 % que se mueva el SPX. GexBot no publica dólares (su barra es un largo).
-const usdM = (b) => { const m = (+b || 0) * 1000, a = Math.abs(m); return (m > 0 ? '+' : m < 0 ? '−' : '') + '$' + (a >= 1000 ? (a / 1000).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' mil millones' : a.toLocaleString('es-CO', { maximumFractionDigits: a < 10 ? 1 : 0 }) + ' millones'); };
+// 11-dic (Guillermo: "aparecen valores en miles de millones, ponle la letra B y le quitas todos esos números"): en B (miles de millones),
+// corto: 1 decimal desde 1B, 2 por debajo (0.35B)
+const usdM = (b) => { const v = +b || 0, a = Math.abs(v); return (v > 0 ? '+' : v < 0 ? '−' : '') + '$' + (a >= 1 ? a.toFixed(1) : a.toFixed(2)) + 'B'; };
 const perfilPropio = () => { const u = gp && gp.length ? gp[gp.length - 1] : null; return u && u.perfil ? u : null; };
 // 8-dic (v193, Guillermo: "si debemos poner uno de los dos valores en números más grandes, ¿cuál?"): el de VOLUMEN va grande y en su
 // color (verde frena, rojo acelera): es el flujo de hoy, el que mueve el precio intradía. OI y total chicos debajo; ⚠ si el OI va al revés.

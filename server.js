@@ -17656,11 +17656,22 @@ async function avisarSenalesFondeo() {
 if (!MODO_PRUEBAS) setInterval(avisarSenalesFondeo, 30000);
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")
 // 3-dic: la respuesta espera el recálculo de la cuenta (un cierre, una aprobación o un ajuste ya se ven al volver)
+// 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): STOP / REANUDAR por cuenta.
+// STOP cierra lo abierto de esa cuenta al precio del clic y no abre nada hasta reanudar. {cuenta: 'A'|'B'|'C'|'D'|'D2', accion: 'stop'|'reanudar'}
+app.post('/api/fondeo-demo/stop', async (req, res) => {
+  try { const b = req.body || {};
+    const r = fondeoDemo.stopCuenta({ cuenta: String(b.cuenta || ''), accion: String(b.accion || '') });
+    if (r.ok) { await Promise.race([fondeoDemo.tick(), new Promise((ok) => setTimeout(ok, 8000))]); console.log(`[fondeo-demo] ${r.accion === 'stop' ? 'STOP' : 'REANUDAR'} cuenta ${r.cuenta}`); }
+    res.json(r);
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.post('/api/fondeo-demo/decision', async (req, res) => {
   try { const b = req.body || {};
     // 10-dic (clic maestro; Guillermo: "dejemos la posibilidad de ejecutar desde discord o celular hacia TV"): con el vigilante del PC
     // vivo, aprobar una señal o entrar a mano NO registra C aquí: manda la orden de MES a TradingView, y es el fill de TradingView el
     // que registra C (al precio de TV), marca Discord data y abre el vertical. Sin vigilante, todo como antes.
+    // 11-dic: con la cuenta C en STOP no se aprueba ni se manda nada a TradingView
+    if ((b.decision === 'aprobar' || b.decision === 'manual') && fondeoDemo.enStop('C')) { const e = { ok: false, error: 'la cuenta C está en STOP (reanúdala en Prueba de fondeo)' }; if (b.nota === 'desde ntfy') ntfyFondeo({ title: '⛔ Cuenta C en STOP', message: e.error, priority: 3, tags: ['no_entry'] }); return res.json(e); }
     if ((b.decision === 'aprobar' || b.decision === 'manual') && b.aTV !== false && maestro.vivo()) {
       const pd = maestro.pedir({ lado: String(b.lado || ''), contratos: Math.round(+b.contratos) || 6, senal: b.decision === 'aprobar' ? { tt: +b.tt, fin: +b.fin, fecha: String(b.fecha || '') } : null, nota: b.nota || '' });
       if (b.nota === 'desde ntfy') ntfyFondeo({ title: pd.ok ? `➡️ Enviada a TradingView: ${b.lado === 'C' ? 'compra' : 'venta'} ${pd.pedido.contratos} MES` : '⚠️ No se pudo', message: pd.ok ? 'La orden sale en TradingView; desde ahí se registra la cuenta C y el vertical.' : String(pd.error), priority: 3, tags: [pd.ok ? 'arrow_right' : 'warning'] });

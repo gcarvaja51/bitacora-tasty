@@ -241,8 +241,13 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
 // calculan sobre el SPX (velasDia), pero la entrada, el stop, la meta y los cierres se miden sobre el MES (opts.mes, velas de 1 min
 // con su minuto de sesión ms), que es lo que se opera en MFFU. Todos los minutos internos son de SESIÓN (0 = 6 pm de la víspera).
 // Sin velas del MES (días viejos, pruebas) se ejecuta sobre el SPX, como antes.
-function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes, mesPrevias }) {
+function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes, mesPrevias, stops }) {
   const C = CONFIG;
+  // 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): tramos [desde, hasta,
+  // precio] en minutos de sesión en que la cuenta está en STOP. En el minuto del clic se cierra lo abierto al precio del clic y,
+  // mientras dure, no se abre nada (las señales salen como «no se tomó: STOP manual»).
+  const STOPS = stops || [];
+  const enStop = (m) => STOPS.find(([a, b]) => m >= a && m < b);
   const defCuenta = CUENTAS.find((c) => c.id === cuenta.id) || cuenta;
   // 10-dic: D2 tiene su propio tope diario ($900); las demás, el límite diario de MFFU
   const topesC = cuenta.id === 'C' && fecha >= C.topesC.desdeDia ? C.topesC : null;   // 10-dic: C con topes ±950 desde el 11-dic
@@ -324,6 +329,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       for (const p of vivas) if (p.manual && v.m >= p.manual.fin) cerrar(p, p.manual.precio, p.manual.m ?? p.manual.fin - 1, 'cierre manual');
       if (!pos.some((p) => v.m >= p.desde)) continue;
       const vivas2 = pos.filter((p) => v.m >= p.desde); vivas.length = 0; vivas.push(...vivas2);
+      { const sp = enStop(v.m); if (sp) { for (const p of vivas) cerrar(p, v.m === sp[0] && sp[2] != null ? sp[2] : v.o, v.m, 'STOP manual'); continue; } }
       if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre ' + hmS(flat)); continue; }
       if (enNoticia(v.m)) { for (const p of vivas) cerrar(p, v.o, v.m, 'noticia T1'); continue; }   // plano a T−2 min
       { const ap = enApertura(v.m); if (ap) { for (const p of vivas) cerrar(p, v.o, v.m, 'antes de la apertura de ' + ap[2]); continue; } }   // 3-dic: plano 5 min antes de Asia, Londres y NY
@@ -392,6 +398,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.quemada) break;
     // 1-dic (Guillermo: "la entrada se demoró mucho"): en C la hora es la del CLIC; la simulación vigila desde el minuto siguiente
     const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), ...(s.origen ? { origen: s.origen } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
+    if (enStop(s.fin)) { res.saltadas.push({ ...key, motivo: 'STOP manual' }); continue; }   // 11-dic: la cuenta está en STOP
     // 7-dic, cuenta D: la señal contraria cierra la abierta (al cierre de su vela de 5m); abre solo si va a favor de la tendencia de 15m
     if (s.ciar) {
       if (pos.length && pos[0].lado !== s.lado && s.fin < flat) for (const p of [...pos]) cerrar(p, r2(s.c), s.fin, 'señal contraria');
@@ -436,6 +443,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   avanzar(24 * 60);
   // 3-dic: un cierre manual ya pedido se asienta en el acto, aunque la vela de su minuto todavía no haya llegado
   for (const p of [...pos]) if (p.manual && p.manual.m != null && p.manual.fin === p.manual.m && !res.quemada && !res.pausa && !res.techo) cerrar(p, p.manual.precio, p.manual.m, 'cierre manual');
+  // 11-dic: un STOP pedido en un minuto cuya vela todavía no llegó se asienta en el acto, al precio del clic (como el cierre manual)
+  if (pos.length && !res.quemada && !res.pausa && !res.techo) { const sp = STOPS.find(([a, b, pr]) => pr != null && a > ultMin && a < b); if (sp) for (const p of [...pos]) if (p.desde <= sp[0]) cerrar(p, sp[2], sp[0], 'STOP manual'); }
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
   // 1-dic (Guillermo: "muevo el stop pero no se queda, vuelve a donde estaba"): en vivo, un ajuste que todavía no rige (rige desde
   // el minuto siguiente al cambio) ya se muestra en la posición abierta, marcado pendiente. Solo presentación: cada minuto la
@@ -616,6 +625,36 @@ class FondeoDemo {
       if ((cruza && ahora - (this._ultTick || 0) > 3000) || ahora - (this._ultTick || 0) > 15000) this.tick();
     } catch (e) { this.log('[fondeo-demo] vigilarNiveles: ' + e.message); }
   }
+  // 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): STOP por cuenta.
+  // estado.stops = [{cuenta, dia, m, precio, fuente, cuando, fin: null | {dia, m, cuando}}] (día y minuto de SESIÓN). Al poner el STOP
+  // se cierra lo abierto de esa cuenta al precio del clic y no abre nada hasta reanudar (aunque pasen días). No toca las demás.
+  stopsDe(id, fecha) {
+    const out = [];
+    for (const s of this.estado.stops || []) {
+      if (s.cuenta !== id || s.dia > fecha || (s.fin && s.fin.dia < fecha)) continue;
+      const a = s.dia === fecha ? s.m : -Infinity;
+      const b = !s.fin || s.fin.dia > fecha ? Infinity : Math.max(s.fin.m, s.dia === fecha ? s.m + 1 : -Infinity);
+      out.push([a, b, s.dia === fecha ? s.precio : null]);
+    }
+    return out;
+  }
+  enStop(id) { return (this.estado.stops || []).find((s) => s.cuenta === id && !s.fin) || null; }
+  stopsActivos() { return (this.estado.stops || []).filter((s) => !s.fin).map((s) => ({ cuenta: s.cuenta, dia: s.dia, hora: hmS(s.m), precio: s.precio, cuando: s.cuando })); }
+  stopCuenta({ cuenta, accion }) {
+    if (!this.estado.cuentas.some((c) => c.id === cuenta)) return { ok: false, error: 'cuenta inválida' };
+    const { dia, ms } = this.sesionAhora(), activo = this.enStop(cuenta);
+    this.estado.stops = this.estado.stops || [];
+    if (accion === 'stop') {
+      if (activo) return { ok: false, error: `ya estaba en STOP desde las ${hmS(activo.m)}` };
+      const { precio, fuente } = this.ultimoPrecio(dia);
+      this.estado.stops.push({ cuenta, dia, m: ms, precio, fuente, cuando: new Date().toISOString(), fin: null });
+    } else if (accion === 'reanudar') {
+      if (!activo) return { ok: false, error: 'no estaba en STOP' };
+      activo.fin = { dia, m: ms, cuando: new Date().toISOString() };
+    } else return { ok: false, error: 'accion: stop | reanudar' };
+    this.guardar();
+    return { ok: true, cuenta, accion, stops: this.stopsActivos() };
+  }
   tick() { if (this._ocupado) { this._otra = true; return this._promesa; } this._promesa = this._tick(); return this._promesa; }
   async _tick() {
     this._ocupado = true; this._otra = false; this._ultTick = Date.now();
@@ -632,7 +671,7 @@ class FondeoDemo {
           if (!terminado) break;
           const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
           if (!velas.length || !previas) break;   // sin datos todavía: se reintenta en el próximo tick
-          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones, mes: this.velasMes(f), mesPrevias: this.mesPrevias(f) }));
+          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones, mes: this.velasMes(f), mesPrevias: this.mesPrevias(f), stops: this.stopsDe(cta.id, f) }));
           cambio = true;
           if (cta.estado === 'QUEMADA') break;
         }
@@ -648,7 +687,7 @@ class FondeoDemo {
         const previas = velas.length ? await this.hiro.velasPrevias(hoy) : [];
         if ((velas.length && previas) || mes.length) for (const cta of this.estado.cuentas) {
           if (cta.estado === 'QUEMADA' || cta.dias.some((d) => d.fecha === hoy)) continue;
-          this.vivo[cta.id] = simularDia(cta, hoy, previas || [], velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones, mes, mesPrevias: this.mesPrevias(hoy) });
+          this.vivo[cta.id] = simularDia(cta, hoy, previas || [], velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones, mes, mesPrevias: this.mesPrevias(hoy), stops: this.stopsDe(cta.id, hoy) });
         }
       }
     } catch (e) { this.log('[fondeo-demo] ' + e.message); } finally { this._ocupado = false; }
@@ -679,7 +718,7 @@ class FondeoDemo {
     return null;
   }
   info() {
-    return { config: { ...CONFIG, venceMin: VENCE_MIN }, creado: this.estado.creado, sesion: this.sesionAhora(), base: this.baseConFuente().base, mes: this.mes ? this.mes.estado() : null, cuentas: this.estado.cuentas.map((c) => resumen(c, this.vivo[c.id])), decisiones: this.decisionesConResultado() };
+    return { config: { ...CONFIG, venceMin: VENCE_MIN }, creado: this.estado.creado, sesion: this.sesionAhora(), base: this.baseConFuente().base, mes: this.mes ? this.mes.estado() : null, cuentas: this.estado.cuentas.map((c) => resumen(c, this.vivo[c.id])), decisiones: this.decisionesConResultado(), stops: this.stopsActivos() };
   }
   // 30-nov: decisión de Guillermo sobre una señal (panel de la hoja Discord data). Se guarda el precio y el minuto del CLIC.
   // 1-dic (Guillermo: "dejemos esa opción libre para meter más contratos cuando yo lo vea viable"): contratos por entrada, 1 a 30 MES
@@ -688,6 +727,7 @@ class FondeoDemo {
     const hoy = this.sesionAhora().dia, ahora = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de la sesión en curso' };
     if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
+    if ((decision === 'aprobar' || decision === 'manual') && this.enStop('C')) return { ok: false, error: `la cuenta C está en STOP desde las ${hmS(this.enStop('C').m)} (reanúdala en Prueba de fondeo)` };
     if (decision === 'excluir') return this.excluir({ fecha, tt, lado, fin, nota });
     if (decision === 'manual') return this.entradaManual({ fecha, lado, contratos, nota, precioTv, origen });
     if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta, mitad: arguments[0].mitad });

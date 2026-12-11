@@ -14,6 +14,8 @@
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:14px; }
   .cuentaC { margin-bottom:14px; }
   .tabC { margin-top:4px; } .tabC th { white-space:nowrap; font-size:11.5px; } .tabC td { vertical-align:top; white-space:nowrap; } .tabC tr.dim td { color:var(--dim); white-space:normal; } tr.det td .tabC td { background:transparent; } .grid3 { grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); }
+  .bStop { margin-left:8px; padding:3px 10px; border-radius:6px; border:1px solid var(--neg); background:transparent; color:var(--neg); font-weight:700; cursor:pointer; font-size:12px; } .bStop:hover { background:var(--neg); color:#fff; }
+  .bStop.reanudar { border-color:var(--pos); color:var(--pos); } .bStop.reanudar:hover { background:var(--pos); color:#fff; } .card.detenida { outline:2px solid var(--neg); opacity:.85; }
   .card { background:var(--card); border:1px solid var(--borde); border-radius:12px; padding:14px; }
   .titulo { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
   .titulo b { font-size:15px; } .badge { font-size:11.5px; padding:2px 8px; border-radius:999px; border:1px solid; white-space:nowrap; }
@@ -104,6 +106,9 @@ const motivoTxt = (m) => m === 'cierre manual' ? '<b style="color:#f5a623">✋ c
 // operación (el servidor junta las piernas en `operaciones`); las salidas parciales van dentro de la misma fila
 const salidasTxt = (t) => (t.piernas && t.piernas.length > 1 ? t.piernas.map((q) => `${q.contratos} a ${p1(q.salida)} ${q.horaSalida} (${motivoTxt(q.motivo)}, ${q.pts > 0 ? '+' : ''}${p1(q.pts)})`).join(' + ') + (t.abierta ? ` + <b>${t.abiertos} abiertos</b>` : '') + ' · promedio' : `${t.horaSalida} en ${p1(t.salida)} · ${motivoTxt(t.motivo)}${t.abierta ? ` · <b>${t.abiertos} siguen abiertos</b>` : ''} ·`);
 const opsDe = (d) => d.operaciones || d.trades;   // compatibilidad con el servidor viejo
+// 11-dic (Guillermo: "en el orden de los trades de HOY en prueba de fondeo... poner arriba los últimos y abajo los más antiguos"):
+// el servidor los manda en orden de llegada; en pantalla van del más nuevo al más viejo
+const rev = (a) => [...(a || [])].reverse();
 const sg = (x) => `<span class="${x > 0 ? 'pos' : x < 0 ? 'neg' : 'dim'}">${x > 0 ? '+' : ''}${usd(x)}</span>`;
 let modo = 'vivo', datos = null, abiertos = {};
 // 6-dic (Guillermo: "quiero poner comentarios al trade... manuales y no manuales también"): un comentario por operación de A, B y C,
@@ -135,14 +140,14 @@ function curva(c, cfg) {
 const ladoTxt = (l) => l === 'C' ? '<span class="pos">▲ compra</span>' : '<span class="neg">▼ venta</span>';
 function tablaAbiertasC(c, h, abiertas) {
   let t = '<div class="scroll"><table class="tabC"><thead><tr><th>Lado</th><th>MES</th><th>Hora</th><th>Entrada</th><th>Stop</th><th>Meta / mitad</th><th>Ahora</th><th>Resultado</th><th></th></tr></thead><tbody>';
-  for (const a of abiertas) t += `<tr><td>${ladoTxt(a.lado)}</td><td>${a.contratos}</td><td>${a.hora}</td><td>${p1(a.entrada)}</td><td>${p1(a.stop)}${a.stop !== a.stop0 ? ' <span class="dim">(móvil)</span>' : ''}</td>`
+  for (const a of rev(abiertas)) t += `<tr><td>${ladoTxt(a.lado)}</td><td>${a.contratos}</td><td>${a.hora}</td><td>${p1(a.entrada)}</td><td>${p1(a.stop)}${a.stop !== a.stop0 ? ' <span class="dim">(móvil)</span>' : ''}</td>`
     + `<td>${a.meta != null ? 'meta ' + p1(a.meta) : a.parcialHecho ? 'runner' : 'mitad ' + p1(a.mitad)}${a.meta != null && a.mitad != null && !a.parcialHecho ? ' <span class="dim">· mitad ' + p1(a.mitad) + '</span>' : ''}</td><td>${p1(a.actual)}</td><td>${sg(a.usd)}</td>`
     + `<td>${!a.manual ? `<button class="bCerrar" data-f="${h.fecha}" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}">✕ Cerrar</button>` : '<span class="dim">(cerrándose…)</span>'}</td></tr>`;
   return t + '</tbody></table></div>';
 }
 function tablaOpsC(c, fecha, ops, saltadas) {
   let t = '<div class="scroll"><table class="tabC"><thead><tr><th>Hora</th><th>Lado</th><th>MES</th><th>Entrada</th><th>Salida</th><th>Cómo cerró</th><th>Puntos</th><th>Resultado</th><th></th></tr></thead><tbody>';
-  for (const o of ops) {
+  for (const o of rev(ops)) {
     const varias = o.piernas && o.piernas.length > 1;
     const salida = varias ? o.piernas.map((q) => `${q.contratos} a ${p1(q.salida)} <span class="dim">${q.horaSalida}</span>`).join('<br>') + (o.abierta ? `<br><b>${o.abiertos} abiertos</b>` : '') : `${p1(o.salida)} <span class="dim">${o.horaSalida ?? ''}</span>${o.abierta ? `<br><b>${o.abiertos} siguen abiertos</b>` : ''}`;
     const como = varias ? o.piernas.map((q) => `${motivoTxt(q.motivo)} <span class="dim">(${q.pts > 0 ? '+' : ''}${p1(q.pts)})</span>`).join('<br>') : motivoTxt(o.motivo);
@@ -150,7 +155,7 @@ function tablaOpsC(c, fecha, ops, saltadas) {
       + `<td class="${o.pts > 0 ? 'pos' : o.pts < 0 ? 'neg' : 'dim'}">${o.pts > 0 ? '+' : ''}${p1(o.pts)}${varias ? ' <span class="dim">prom.</span>' : ''}</td><td>${sg(o.usd)}${o.abierta ? ' <span class="dim">cobrado</span>' : ''}</td>`
       + `<td>${modo === 'vivo' ? bNota(claveOp(c, fecha, o), `${c.id} · ${fecha} ${o.hora} ${o.lado === 'C' ? 'compra' : 'venta'} en ${p1(o.entrada)}`) : ''}</td></tr>`;
   }
-  for (const s of saltadas) t += `<tr class="dim"><td>${s.hora}</td><td>${s.lado === 'C' ? '▲ compra' : '▼ venta'}</td><td>—</td><td>${p1(s.precio)}</td><td colspan="5">no se tomó: ${esc(s.motivo)}</td></tr>`;
+  for (const s of rev(saltadas)) t += `<tr class="dim"><td>${s.hora}</td><td>${s.lado === 'C' ? '▲ compra' : '▼ venta'}</td><td>—</td><td>${p1(s.precio)}</td><td colspan="5">no se tomó: ${esc(s.motivo)}</td></tr>`;
   return t + '</tbody></table></div>';
 }
 function tarjeta(c, cfg) {
@@ -158,7 +163,10 @@ function tarjeta(c, cfg) {
   const gan = c.gananciaViva ?? (c.saldo - cfg.saldoInicial);   // incluye hoy (cerrado y abierto) mientras el día no se asienta
   const pctMeta = Math.max(0, Math.min(100, (100 * gan) / cfg.meta));
   const pctPiso = Math.max(0, Math.min(100, (100 * c.aPiso) / (cfg.drawdown + Math.max(0, gan))));
-  let html = `<div class="card"><div class="titulo"><b>${c.etiqueta || c.id} · ${c.nombre}</b>${badge}</div>
+  // 11-dic: botón STOP / REANUDAR por cuenta (solo en vivo)
+  const st = modo === 'vivo' ? (datos.stops || []).find((x) => x.cuenta === c.id) : null;
+  const bStop = modo !== 'vivo' || c.estado === 'QUEMADA' ? '' : st ? `<button class="bStop reanudar" data-c="${c.id}" data-a="reanudar" title="En STOP desde las ${st.hora} (${st.dia})${st.precio != null ? ' · cerró en ' + p1(st.precio) : ''}">▶ Reanudar</button>` : `<button class="bStop" data-c="${c.id}" data-a="stop" title="Cierra lo abierto de ${c.etiqueta || c.id} al precio de ahora y no abre nada hasta reanudar">⏹ STOP</button>`;
+  let html = `<div class="card${st ? ' detenida' : ''}"><div class="titulo"><b>${c.etiqueta || c.id} · ${c.nombre}</b>${st ? `<span class="badge b-mal">EN STOP desde ${st.hora}</span>` : ''}${badge}${bStop}</div>
     <div class="kpis"><div class="kpi"><div class="l">Saldo${c.hoy ? ' (en vivo)' : ''}</div><div class="v">${usd(c.saldoVivo)}</div></div>
       <div class="kpi"><div class="l">Ganancia${c.hoy ? ' (con hoy)' : ''}</div><div class="v">${sg(gan)}</div></div>
       <div class="kpi"><div class="l">Trades · acierto</div><div class="v">${c.trades} · ${c.aciertoPct ?? '—'}%</div></div></div>`;
@@ -178,9 +186,9 @@ function tarjeta(c, cfg) {
   } else if (c.hoy) {
     const h = c.hoy;
     html += `<div class="hoy"><b>Hoy</b> ${h.tt ? `· tendencia en ${h.tt}m${h.r30 != null ? ` (rango 9:30–10:00 = ${p1(h.r30)} pts)` : ''}` : c.modo === 'sombra' ? '· se elige la temporalidad a las 10:00' : ''} · P&amp;L ${sg(h.pnl)}`;
-    for (const a of (h.abiertas || (h.abierta ? [h.abierta] : []))) { html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${p1(a.entrada)} · stop ${p1(a.stop)}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + p1(a.meta) : a.parcialHecho ? 'runner' : 'mitad en ' + p1(a.mitad)} · ahora ${p1(a.actual)} (${sg(a.usd)})${c.modo === 'validada' && !a.manual ? ` <button class="bCerrar" data-f="${h.fecha}" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}">✕ Cerrar</button>` : a.manual ? ' <span class="dim">(cerrándose…)</span>' : ''}`; }
-    for (const t of opsDe(h)) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.contratos} MES ${p1(t.entrada)} → ${salidasTxt(t)} ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}${t.abierta ? ' cobrado' : ''}${modo === 'vivo' ? bNota(claveOp(c, h.fecha, t), `${c.id} · ${h.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}`;
-    for (const t of h.saltadas) html += `<br><span class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</span>`;
+    for (const a of rev(h.abiertas || (h.abierta ? [h.abierta] : []))) { html += `<br>Posición abierta: <b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}</b> ${a.contratos} MES desde ${a.hora} en ${p1(a.entrada)} · stop ${p1(a.stop)}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + p1(a.meta) : a.parcialHecho ? 'runner' : 'mitad en ' + p1(a.mitad)} · ahora ${p1(a.actual)} (${sg(a.usd)})${c.modo === 'validada' && !a.manual ? ` <button class="bCerrar" data-f="${h.fecha}" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${+a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5)}">✕ Cerrar</button>` : a.manual ? ' <span class="dim">(cerrándose…)</span>' : ''}`; }
+    for (const t of rev(opsDe(h))) html += `<br>${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${t.contratos} MES ${p1(t.entrada)} → ${salidasTxt(t)} ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}${t.abierta ? ' cobrado' : ''}${modo === 'vivo' ? bNota(claveOp(c, h.fecha, t), `${c.id} · ${h.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}`;
+    for (const t of rev(h.saltadas)) html += `<br><span class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</span>`;
     if (!(h.abiertas || []).length && !h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
     html += '</div>';
   }
@@ -192,8 +200,8 @@ function tarjeta(c, cfg) {
     html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${conNota ? ' 📝' : ''}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${d.tt ? d.tt + 'm' : '—'}</td><td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
     if (abiertos[k] && c.id === 'C') html += `<tr class="det"><td colspan="5">${opsDe(d).length || d.saltadas.length ? tablaOpsC(c, d.fecha, opsDe(d), d.saltadas) : '<span class="dim">Sin señales ese día.</span>'}</td></tr>`;
     else if (abiertos[k]) {
-      for (const t of opsDe(d)) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra)' : ''} ${t.contratos} MES en ${p1(t.entrada)} → ${salidasTxt(t)} ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}${modo === 'vivo' ? bNota(claveOp(c, d.fecha, t), `${c.id} · ${d.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}</td></tr>`;
-      for (const t of d.saltadas) html += `<tr class="det"><td colspan="5" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</td></tr>`;
+      for (const t of rev(opsDe(d))) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra)' : ''} ${t.contratos} MES en ${p1(t.entrada)} → ${salidasTxt(t)} ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}${modo === 'vivo' ? bNota(claveOp(c, d.fecha, t), `${c.id} · ${d.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}</td></tr>`;
+      for (const t of rev(d.saltadas)) html += `<tr class="det"><td colspan="5" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</td></tr>`;
       if (!d.trades.length && !d.saltadas.length) html += `<tr class="det"><td colspan="5" class="dim">Sin señales ese día.</td></tr>`;
     }
   }
@@ -329,6 +337,18 @@ document.addEventListener('click', async (ev) => {
   b.textContent = r.ok ? `cerrada en ${p1(r.decision.cierre.precio)}` : `no se pudo: ${r.error}`;
   cargar();   // 3-dic: el servidor responde con la cuenta ya recalculada
 });
+// 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): STOP / REANUDAR por cuenta
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('.bStop'); if (!b) return;
+  ev.stopPropagation();
+  const parar = b.dataset.a === 'stop';
+  if (parar && !confirm(`¿STOP de la cuenta ${b.dataset.c}? Cierra lo abierto al precio de ahora y no abre nada hasta reanudar.`)) return;
+  b.disabled = true; b.textContent = parar ? 'deteniendo…' : 'reanudando…';
+  const r = await fetch('/api/fondeo-demo/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cuenta: b.dataset.c, accion: b.dataset.a }) })
+    .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+  if (!r.ok) { b.textContent = 'no se pudo: ' + r.error; b.disabled = false; }
+  cargar();
+}, true);
 // editor de comentarios (fijo abajo de la pantalla)
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('.bNota'); if (!b) return;

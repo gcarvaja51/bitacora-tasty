@@ -2681,6 +2681,15 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     r = simularDia(C, '2026-12-01', [], velas, est, op([d1, dec(588, 589, 'C', 7000)]));
     const man = r.trades.find((t) => t.motivo === 'cierre manual');
     chequear('C: cierre manual al precio y minuto pedidos; la otra sigue (mitad a +20 y runner)', man && man.salida === 7005 && man.horaSalida === '10:05' && r.trades.some((t) => /mitad/.test(t.motivo)), JSON.stringify(r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]))); }
+  { // 11-dic: STOP manual por cuenta — cierra lo abierto al precio del clic y salta las entradas mientras dure (minutos de sesión = real + 360)
+    const op2 = (d, stops) => ({ completo: true, cierreMin: 960, decisiones: d, stops });
+    r = simularDia(C, '2026-12-01', [], velas, est, op2([dec(585, 586, 'C', 7000), dec(612, 613, 'C', 7012)], [[605 + 360, 615 + 360, 7004]]));
+    const stp = r.trades.find((t) => t.motivo === 'STOP manual');
+    chequear('STOP: cierra la abierta al precio y minuto del clic y salta la que llega en STOP', stp && stp.salida === 7004 && stp.horaSalida === '10:05' && r.saltadas.length === 1 && /STOP manual/.test(r.saltadas[0].motivo), JSON.stringify({ t: r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]), s: r.saltadas }));
+    r = simularDia(C, '2026-12-01', [], velas, est, op2([dec(620, 621, 'C', 7020)], [[605 + 360, 615 + 360, 7004]]));
+    chequear('STOP: después de reanudar vuelve a entrar', r.trades.length > 0 && !r.saltadas.length, JSON.stringify({ t: r.trades.length, s: r.saltadas }));
+    r = simularDia(C, '2026-12-01', [], velas, est, op2([dec(580, 581, 'C', 7000)], [[-Infinity, Infinity, null]]));
+    chequear('STOP de un día anterior que sigue: no abre nada en todo el día', !r.trades.length && r.saltadas.length === 1, JSON.stringify(r.saltadas)); }
   // 1-dic: reglas estrictas de MFFU
   { const d1 = dec(585, 586, 'C', 7000); d1.contratos = 6;
     r = simularDia(C, '2026-12-01', [], velas, est, op([d1]));
