@@ -726,7 +726,7 @@ class FondeoDemo {
     // minutos en hora real de NY; el día es el de sesión de MFFU (desde las 6 pm, el del día siguiente)
     const hoy = this.sesionAhora().dia, ahora = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se decide sobre señales de la sesión en curso' };
-    if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin });
+    if (decision === 'cerrar') return this.cerrarManual({ fecha, tt, lado, fin, precioTv });
     if ((decision === 'aprobar' || decision === 'manual') && this.enStop('C')) return { ok: false, error: `la cuenta C está en STOP desde las ${hmS(this.enStop('C').m)} (reanúdala en Prueba de fondeo)` };
     if (decision === 'excluir') return this.excluir({ fecha, tt, lado, fin, nota });
     if (decision === 'manual') return this.entradaManual({ fecha, lado, contratos, nota, precioTv, origen });
@@ -750,13 +750,16 @@ class FondeoDemo {
     return { ok: true, decision: d };
   }
   // 1-dic: cierre a mano de una entrada aprobada de la cuenta C, al precio del minuto actual
-  cerrarManual({ fecha, tt, lado, fin }) {
+  cerrarManual({ fecha, tt, lado, fin, precioTv }) {
     const hoy = this.sesionAhora().dia, at = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se cierra lo de la sesión en curso' };
     const d = this.estado.decisiones.find((x) => x.fecha === fecha && x.tt === +tt && x.lado === lado && x.fin === +fin && x.decision === 'aprobar');
     if (!d) return { ok: false, error: 'no hay una entrada aprobada con esos datos' };
     if (d.cierre) return { ok: false, error: 'ya tenía cierre manual' };
-    const { precio, fuente } = this.ultimoPrecio(hoy);
+    // 11-dic (Guillermo: "tomar las decisiones que se acerquen más a la realidad... de cara a cuando la cuenta sea real"): un cierre
+    // hecho en TradingView se asienta al precio REAL de su ejecución (precioTv), no al último precio que tenga la bitácora
+    const tv = +precioTv > 0 ? { precio: r2(+precioTv), fuente: 'TV' } : null;
+    const { precio, fuente } = tv || this.ultimoPrecio(hoy);
     if (precio == null) return { ok: false, error: 'sin precio' };
     d.cierre = { at, precio, fuente, inmediato: true, cuando: new Date().toISOString() };   // 3-dic: se asienta en su propio minuto, sin esperar la vela siguiente
     this.guardar(); this.tick();

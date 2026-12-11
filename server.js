@@ -17763,8 +17763,17 @@ app.post('/api/maestro/evento', async (req, res) => {
       return res.json(r);
     }
     if (b.tipo === 'cerrar') {
+      // 11-dic (Guillermo: "las decisiones que se acerquen más a la realidad"): C cierra al precio REAL de la salida en TradingView:
+      // promedio ponderado de las ejecuciones de salida del último momento (las de ±3 s de la última); la mitad ya cerrada antes por
+      // su limit no entra. Sin ejecuciones, como antes (último precio de la bitácora).
+      let precioTv = null;
+      if (Array.isArray(b.fills)) {
+        const dxs = lado === 'C' ? 1 : -1, sal = b.fills.filter((f) => +f.side === -dxs && +f.qty > 0 && +f.precio > 0 && f.time);
+        const tU = Math.max(0, ...sal.map((f) => +f.time)), ult = sal.filter((f) => tU - +f.time <= 3000), q = ult.reduce((a, f) => a + +f.qty, 0);
+        if (q > 0) precioTv = Math.round(4 * ult.reduce((a, f) => a + +f.precio * +f.qty, 0) / q) / 4;
+      }
       // plano en TV: cierra TODAS las de C nacidas en TV de ese lado (la más reciente abajo, como siempre)
-      for (const v of fondeoDemo.abiertasTv().filter((a) => a.lado === lado).slice(1)) fondeoDemo.decidir({ fecha, tt: v.tt, lado, fin: v.fin, decision: 'cerrar' });
+      for (const v of fondeoDemo.abiertasTv().filter((a) => a.lado === lado).slice(1)) fondeoDemo.decidir({ fecha, tt: v.tt, lado, fin: v.fin, decision: 'cerrar', precioTv });
       // las ejecuciones reales del MES en TradingView (precio y cantidad de cada fill) cierran la pata MES del registro
       const l = maestroReg.leer(), reg = [...l].reverse().find((x) => x.lado === lado && !x.mes.cerrado);
       if (reg) {
@@ -17775,8 +17784,8 @@ app.post('/api/maestro/evento', async (req, res) => {
         maestroReg.guardar(l);
       }
       if (!ab) return res.json({ ok: true, nada: true });
-      const r = fondeoDemo.decidir({ fecha, tt: ab.tt, lado, fin: ab.fin, decision: 'cerrar' });
-      maestro.anotar({ tipo: 'cerrar', lado, ok: !!r.ok, error: r.error || null });
+      const r = fondeoDemo.decidir({ fecha, tt: ab.tt, lado, fin: ab.fin, decision: 'cerrar', precioTv });
+      maestro.anotar({ tipo: 'cerrar', lado, ok: !!r.ok, error: r.error || null, precioTv });
       return res.json(r);
     }
     return res.status(400).json({ ok: false, error: 'tipo: latido | abrir | ajustar | cerrar' });
