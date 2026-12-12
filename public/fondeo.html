@@ -57,7 +57,11 @@
   .diasYCurva { display:flex; flex-wrap:wrap; gap:14px; align-items:stretch; margin-top:8px; }
   .diasYCurva > .scroll { flex:0 1 auto; max-width:100%; } .diasYCurva .tabDias { width:auto; }
   /* la curva ocupa todo el alto de la tabla de días (Guillermo: "hasta abajo, para que el gráfico calce completo") */
-  .curvaBox { flex:1 1 240px; min-width:220px; display:flex; flex-direction:column; } .curvaBox svg { flex:1 1 0; height:auto; min-height:170px; }
+  #tipCurva { position:fixed; z-index:50; display:none; background:#1c1c20; border:1px solid #60a5fa; border-radius:6px; padding:6px 9px; color:var(--txt); font-size:12.5px; line-height:1.45; box-shadow:0 4px 14px rgba(0,0,0,.5); pointer-events:none; white-space:nowrap; }
+  .curvaBox { flex:1 1 300px; min-width:240px; display:flex; flex-direction:column; background:#141417; border:1px solid #26262b; border-radius:8px; padding:8px 8px 6px; }
+  .curvaLienzo { position:relative; flex:1 1 0; min-height:240px; } .curvaLienzo svg { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+  .curvaLienzo .ej { font-size:10px; fill:#8a8a94; font-family:inherit; }
+  .leyCurva { display:flex; flex-wrap:wrap; gap:3px 12px; font-size:11px; color:var(--dim); margin-top:4px; } .leyCurva i { display:inline-block; width:12px; height:3px; border-radius:2px; margin-right:5px; vertical-align:middle; }
   /* 10-dic (Guillermo: "la primera columna y la segunda están muy alejadas... se ve raro"): las columnas de días se ajustan a su
      contenido y el espacio que sobra queda en la última (P&L), en vez de repartirse entre Día y Fase */
   .tabDias th:not(:last-child), .tabDias tr.dia td:not(:last-child) { width:1%; white-space:nowrap; padding-right:18px; }
@@ -127,17 +131,24 @@ const bNota = (k, tit) => { const n = notas[k];
   return ` <button class="bNota${n ? ' con' : ''}" data-k="${k}" data-tit="${esc(tit)}"${n ? ` data-tip="${esc(n.texto)}"${n.foto ? ` data-foto="${esc(n.foto)}"` : ''}` : ' title="Agregar comentario"'}>${n ? (n.texto ? '📝' : '') + (n.foto ? '📷' : '') : '💬'}</button>`; };
 $('t-vivo').onclick = () => { modo = 'vivo'; $('t-vivo').classList.add('on'); $('t-sim').classList.remove('on'); cargar(); };
 $('t-sim').onclick = () => { modo = 'sim'; $('t-sim').classList.add('on'); $('t-vivo').classList.remove('on'); cargar(); };
+// 11-dic (Guillermo: "ese gráfico no me gusta... busca un gráfico de prueba de fondeo mejor presentado"): al estilo de los
+// paneles de las empresas de fondeo: saldo con área, piso del drawdown escalonado (sube con el máximo de cierre) y su zona roja,
+// meta, P&L de cada día en barras abajo, ejes con valores y fechas, y los datos de cada punto al pasar el mouse.
+// Se dibuja con el tamaño real del recuadro (dibujarCurva), así la letra no se deforma y ocupa todo el alto de la tabla.
 function curva(c, cfg) {
-  const pts = [cfg.saldoInicial]; let s = cfg.saldoInicial;
-  let fasePrev = 'EVALUACION';
-  for (const d of c.dias) { if (d.fase === 'FONDEADA' && fasePrev !== 'FONDEADA') { s = cfg.saldoInicial; pts.push(s); } fasePrev = d.fase; s += d.pnl; pts.push(s); }
-  if (c.hoy) pts.push(c.saldoVivo);
-  const lo = Math.min(...pts, cfg.saldoInicial - cfg.drawdown), hi = Math.max(...pts, cfg.saldoInicial + cfg.meta), W = 400, H = 120;
-  const x = (i) => (pts.length < 2 ? W / 2 : (i * (W - 10)) / (pts.length - 1) + 5), y = (v) => H - 6 - ((v - lo) * (H - 12)) / (hi - lo || 1);
-  const linea = (v, col, dash) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-width="1" ${dash ? 'stroke-dasharray="4 3"' : ''}/>`;
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${linea(cfg.saldoInicial + cfg.meta, '#22c55e', 1)}${linea(cfg.saldoInicial, '#55555c', 1)}${linea(cfg.saldoInicial - cfg.drawdown, '#ef4444', 1)}
-    <polyline fill="none" stroke="#60a5fa" stroke-width="2" points="${pts.map((v, i) => x(i) + ',' + y(v)).join(' ')}"/></svg>
-    <div class="fila"><span>— meta ${usd(cfg.saldoInicial + cfg.meta)}</span><span>— inicio</span><span>— piso inicial ${usd(cfg.saldoInicial - cfg.drawdown)}</span></div>`;
+  const P = []; let s = cfg.saldoInicial, maxE = s, fase = 'EVALUACION';
+  const piso = () => (fase === 'FONDEADA' ? Math.min(maxE - cfg.drawdown, cfg.saldoInicial + 100) : maxE - cfg.drawdown);
+  const fl = (f) => f.slice(8, 10) + '/' + f.slice(5, 7);
+  P.push({ f: 'Inicio · ' + (c.inicio || ''), fl: 'inicio', s, piso: piso() });
+  for (const d of c.dias) {
+    if (d.fase === 'FONDEADA' && fase !== 'FONDEADA') { fase = 'FONDEADA'; s = cfg.saldoInicial; maxE = s; P.push({ f: 'Fondeada: saldo reiniciado', fl: 'fond.', s, piso: piso() }); }
+    s += d.pnl; maxE = Math.max(maxE, s);
+    P.push({ f: d.fecha, fl: fl(d.fecha), pnl: d.pnl, n: d.n, s, piso: piso() });
+  }
+  if (c.hoy) P.push({ f: c.hoy.fecha + ' (en curso)', fl: fl(c.hoy.fecha) + '*', pnl: c.hoy.pnl, n: opsDe(c.hoy).length, s: c.saldoVivo, piso: c.piso, vivo: true });
+  const meta = c.fase === 'EVALUACION' ? cfg.saldoInicial + cfg.meta : null;
+  return `<div class="curvaLienzo" data-p="${esc(JSON.stringify({ P, ini: cfg.saldoInicial, meta }))}"></div>
+    <div class="leyCurva"><span><i style="background:#60a5fa"></i>saldo</span>${meta != null ? `<span><i style="background:#22c55e"></i>meta ${usd(meta)}</span>` : ''}<span><i style="background:#ef4444"></i>piso del drawdown</span><span><i style="background:#22c55e;height:8px;width:5px"></i><i style="background:#ef4444;height:8px;width:5px;margin-left:-3px"></i>P&amp;L del día</span></div>`;
 }
 // 10-dic (Guillermo: "en la cuenta C, la información organízala en un esquema de tabla para que se vea más ordenado"):
 // posición abierta y operaciones de C en tablas (una fila por operación) en vez de líneas de texto
@@ -308,6 +319,7 @@ function pintar() {
   const cC = modo === 'vivo' ? datos.cuentas.filter((c) => c.id === 'C') : [];
   const otras = datos.cuentas.filter((c) => !cC.includes(c));
   $('cuentas').innerHTML = (cC.length ? `<div class="cuentaC">${cC.map((c) => tarjeta(c, cfg)).join('')}</div>` : '') + `<div class="grid${cC.length ? ' grid3' : ''}">${otras.map((c) => tarjeta(c, cfg)).join('')}</div>` + (datos.faltan && datos.faltan.length ? `<div class="nota">Días sin datos: ${datos.faltan.join(', ')}</div>` : '');
+  dibujarCurvas();
   document.querySelectorAll('tr.dia').forEach((tr) => (tr.onclick = () => { abiertos[tr.dataset.k] = !abiertos[tr.dataset.k]; pintar(); }));
   $('decisiones').innerHTML = modo === 'vivo' ? tablaDecisiones(datos.decisiones || [], cfg) : '';
   $('reglas').innerHTML = [
@@ -418,6 +430,64 @@ cargar();
     tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left)) + 'px';
     tip.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(6, r.top - h - 6) : r.bottom + 6) + 'px'; } });
   document.addEventListener('scroll', () => { tip.style.display = 'none'; }, true); }
+// 11-dic: dibujo de la curva de cada cuenta con el tamaño real del recuadro (se redibuja si cambia de tamaño)
+const tipCurva = document.createElement('div'); tipCurva.id = 'tipCurva'; document.body.appendChild(tipCurva);
+document.addEventListener('scroll', () => { tipCurva.style.display = 'none'; }, true);
+const roCurva = new ResizeObserver((es) => es.forEach((e) => dibujarCurva(e.target)));
+function dibujarCurvas() { roCurva.disconnect(); document.querySelectorAll('.curvaLienzo').forEach((el) => roCurva.observe(el)); }
+function dibujarCurva(el) {
+  let D; try { D = JSON.parse(el.dataset.p); } catch (e) { return; }
+  const P = D.P, n = P.length, W = el.clientWidth, H = el.clientHeight;
+  if (!n || W < 80 || H < 80) return;
+  const L = 48, R = 10, T = 8, B = 18, GAP = 10, util = H - T - B - GAP, hBal = util * 0.7, hBar = util - hBal, yBase = T + hBal;
+  const vals = P.flatMap((p) => [p.s, p.piso]).concat([D.ini], D.meta != null ? [D.meta] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.07 || 100; lo -= pad; hi += pad;
+  const paso = (W - L - R) / n, X = (i) => L + paso * (i + 0.5), Y = (v) => T + ((hi - v) * hBal) / (hi - lo);
+  const k = (v) => '$' + (v / 1000).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + 'k';
+  // marcas del eje: paso "redondo" (1, 2, 2,5 o 5 × 10^n) para ~4 líneas
+  const crudo = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(crudo)));
+  const st = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= crudo);
+  let g = '';
+  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#26262b"/><text x="${L - 6}" y="${Y(v) + 3.5}" text-anchor="end" class="ej">${k(v)}</text>`;
+  const id = 'gc' + Math.random().toString(36).slice(2, 8);
+  // piso escalonado y zona roja debajo
+  let esc_ = '', zona = '';
+  P.forEach((p, i) => { const x0 = i === 0 ? L : X(i) - paso / 2, x1 = i === n - 1 ? W - R : X(i) + paso / 2; esc_ += `${i ? 'L' : 'M'}${x0},${Y(p.piso)} L${x1},${Y(p.piso)} `; });
+  zona = esc_ + `L${W - R},${yBase} L${L},${yBase} Z`;
+  g += `<path d="${zona}" fill="#ef4444" opacity=".10"/><path d="${esc_}" fill="none" stroke="#ef4444" stroke-width="1.5"/>`;
+  g += `<line x1="${L}" x2="${W - R}" y1="${Y(D.ini)}" y2="${Y(D.ini)}" stroke="#6b6b73" stroke-dasharray="3 3"/><text x="${W - R - 2}" y="${Y(D.ini) - 4}" text-anchor="end" class="ej">inicio</text>`;
+  if (D.meta != null) g += `<line x1="${L}" x2="${W - R}" y1="${Y(D.meta)}" y2="${Y(D.meta)}" stroke="#22c55e" stroke-dasharray="5 3" stroke-width="1.3"/><text x="${W - R - 2}" y="${Y(D.meta) - 4}" text-anchor="end" class="ej" fill="#22c55e">meta ${k(D.meta)}</text>`;
+  // saldo: área con degradado + línea + puntos
+  const lin = P.map((p, i) => `${i ? 'L' : 'M'}${X(i)},${Y(p.s)}`).join(' ');
+  g += `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#60a5fa" stop-opacity=".35"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/></linearGradient></defs>`;
+  g += `<path d="${lin} L${X(n - 1)},${yBase} L${X(0)},${yBase} Z" fill="url(#${id})"/><path d="${lin}" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linejoin="round"/>`;
+  P.forEach((p, i) => { g += `<circle cx="${X(i)}" cy="${Y(p.s)}" r="${i === n - 1 ? 4.5 : 2.8}" fill="${i === n - 1 ? '#60a5fa' : '#111114'}" stroke="#60a5fa" stroke-width="1.6"/>`; });
+  const u = P[n - 1]; g += `<text x="${Math.min(X(n - 1), W - R - 4)}" y="${Y(u.s) - 9}" text-anchor="end" class="ej" fill="#cfe3ff" font-weight="600">${usd(u.s)}</text>`;
+  // barras de P&L diario
+  const y0 = yBase + GAP, mid = y0 + hBar / 2, maxAbs = Math.max(1, ...P.map((p) => Math.abs(p.pnl || 0))), bw = Math.max(3, Math.min(22, paso * 0.55));
+  g += `<line x1="${L}" x2="${W - R}" y1="${mid}" y2="${mid}" stroke="#3a3a3e"/><text x="${L - 6}" y="${y0 + 8}" text-anchor="end" class="ej">P&amp;L</text>`;
+  P.forEach((p, i) => { if (p.pnl == null) return; const h = (Math.abs(p.pnl) / maxAbs) * (hBar / 2 - 2);
+    g += `<rect x="${X(i) - bw / 2}" y="${p.pnl >= 0 ? mid - h : mid}" width="${bw}" height="${Math.max(1, h)}" rx="2" fill="${p.pnl >= 0 ? '#22c55e' : '#ef4444'}" opacity="${p.vivo ? 0.55 : 0.9}"/>`; });
+  // fechas (se saltan si no caben)
+  const cada = Math.max(1, Math.ceil(38 / paso));
+  P.forEach((p, i) => { if (i % cada === 0 || i === n - 1) g += `<text x="${X(i)}" y="${H - 4}" text-anchor="middle" class="ej">${esc(p.fl)}</text>`; });
+  g += `<line class="guia" x1="0" x2="0" y1="${T}" y2="${y0 + hBar}" stroke="#a1a1aa" stroke-dasharray="2 2" style="display:none"/><circle class="foco" r="6" fill="none" stroke="#fff" stroke-width="1.5" style="display:none"/>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>`;
+  const sv = el.firstChild, guia = sv.querySelector('.guia'), foco = sv.querySelector('.foco');
+  sv.onmouseleave = () => { tipCurva.style.display = 'none'; guia.style.display = foco.style.display = 'none'; };
+  sv.onmousemove = (ev) => {
+    const r = sv.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor((ev.clientX - r.left - L) / paso))), p = P[i];
+    guia.setAttribute('x1', X(i)); guia.setAttribute('x2', X(i)); foco.setAttribute('cx', X(i)); foco.setAttribute('cy', Y(p.s));
+    guia.style.display = foco.style.display = '';
+    tipCurva.innerHTML = `<b>${esc(p.f)}</b>` + (p.pnl != null ? `<br>P&amp;L del día <b>${sg(p.pnl)}</b>${p.n != null ? ` · ${p.n} trade${p.n === 1 ? '' : 's'}` : ''}` : '')
+      + `<br>Saldo <b>${usd(p.s)}</b> · acumulado ${sg(p.s - D.ini)}<br><span style="color:#f87171">Piso ${usd(p.piso)} · a ${usd(p.s - p.piso)} del piso</span>`
+      + (D.meta != null ? `<br><span style="color:#4ade80">${p.s >= D.meta ? 'meta alcanzada' : 'faltan ' + usd(D.meta - p.s) + ' para la meta'}</span>` : '');
+    tipCurva.style.display = 'block';
+    const w = tipCurva.offsetWidth, h = tipCurva.offsetHeight;
+    tipCurva.style.left = (ev.clientX + 16 + w > innerWidth ? ev.clientX - w - 16 : ev.clientX + 16) + 'px';
+    tipCurva.style.top = Math.max(6, Math.min(innerHeight - h - 6, ev.clientY - h / 2)) + 'px';
+  };
+}
 </script>
 </body>
 </html>
