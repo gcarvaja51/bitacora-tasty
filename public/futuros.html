@@ -225,7 +225,9 @@ function nav(tab, el) {
     p.appendChild(f); cont.appendChild(p);
   }
   p.classList.add('active');
-  if (location.hash.slice(1) !== tab) history.replaceState(null, '', '#' + tab);
+  // 11-dic (Guillermo: "antes le daba enter y actualizaba... ahora no"): con la hoja en el ancla (#fondeo), Enter en la barra de
+  // direcciones no recarga (Chrome solo salta al ancla). La hoja va en ?hoja=, que sí recarga; el #fondeo de los enlaces sigue sirviendo
+  if (new URLSearchParams(location.search).get('hoja') !== tab || location.hash) history.replaceState(null, '', '?hoja=' + tab);
   if (window.innerWidth <= 768) document.querySelector('.sidebar').classList.remove('open');
 }
 function toggleSidebar() { document.querySelector('.sidebar').classList.toggle('open'); }
@@ -238,7 +240,7 @@ function recogerSidebar(forzar) {
 }
 try { if (localStorage.getItem('futSbRecogida') === '1') recogerSidebar(true); } catch (e) {}
 // /futuros.html#fondeo, #hiro… abren esa hoja directo (lo usan los botones «volver» de fondeo.html y mes.html)
-nav((location.hash || '').slice(1) || 'dashboard');
+nav((location.hash || '').slice(1) || new URLSearchParams(location.search).get('hoja') || 'dashboard');
 window.addEventListener('hashchange', () => nav(location.hash.slice(1)));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 </script>
