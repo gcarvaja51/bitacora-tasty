@@ -54,9 +54,10 @@
   #verFoto { position:fixed; inset:0; background:#000d; z-index:60; display:none; align-items:center; justify-content:center; cursor:zoom-out; }
   #verFoto img { max-width:96vw; max-height:94vh; border-radius:6px; }
   .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-  .diasYCurva { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; margin-top:8px; }
+  .diasYCurva { display:flex; flex-wrap:wrap; gap:14px; align-items:stretch; margin-top:8px; }
   .diasYCurva > .scroll { flex:0 1 auto; max-width:100%; } .diasYCurva .tabDias { width:auto; }
-  .curvaBox { flex:1 1 240px; min-width:220px; position:sticky; top:8px; } .curvaBox svg { height:170px; }
+  /* la curva ocupa todo el alto de la tabla de días (Guillermo: "hasta abajo, para que el gráfico calce completo") */
+  .curvaBox { flex:1 1 240px; min-width:220px; display:flex; flex-direction:column; } .curvaBox svg { flex:1 1 0; height:auto; min-height:170px; }
   /* 10-dic (Guillermo: "la primera columna y la segunda están muy alejadas... se ve raro"): las columnas de días se ajustan a su
      contenido y el espacio que sobra queda en la última (P&L), en vez de repartirse entre Día y Fase */
   .tabDias th:not(:last-child), .tabDias tr.dia td:not(:last-child) { width:1%; white-space:nowrap; padding-right:18px; }
