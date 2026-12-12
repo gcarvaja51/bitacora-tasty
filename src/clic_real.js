@@ -378,7 +378,34 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
   let ultimoAjusteDemo = null;
 
   // manda la orden y la persigue: precios = [medio, ..., natural]. Devuelve {lleno, precio, orderId} o {lleno:false}
+  // Escalera de SALIDA según el motivo (11-dic, Guillermo eligió "según el motivo"):
+  //  · take profit (TP_*): al medio con paciencia (10 s), luego medio − 0,05 y el natural (3 s cada uno)
+  //  · stop, cierre manual, seguro de fin de día, etc.: al natural de una (2 s), y si el precio se escapa cruza 0,05 y 0,10 más
+  function escaleraSalida(motivo, medio, nat, credito) {
+    const sg_ = credito ? 1 : -1, piso = (x) => Math.max(0.05, +x.toFixed(2));
+    if (/^TP/.test(String(motivo || ''))) {
+      const ps = [...new Set([medio, medio + sg_ * TICK, nat].map(piso))].filter((x) => (credito ? x <= nat + 1e-9 : x >= nat - 1e-9));
+      return { precios: ps.length ? ps : [piso(nat)], esperas: [10000, 3000, 3000], urgente: false };
+    }
+    return { precios: [...new Set([nat, nat + sg_ * TICK, nat + 2 * sg_ * TICK].map(piso))], esperas: [2000, 2000, 2000], urgente: true };
+  }
+  // Medición de cada ejecución (11-dic, Guillermo: "sí, guardar"): medio y natural al mandar, precio y escalón del llenado,
+  // segundos, y el SPX al mandar y a los 3, 8 y 20 s (cuánto costó esperar vs. cruzar). Se guarda en el registro a los ~22 s.
+  function medirEjecucion(datos, sesion) {
+    const t0 = Date.now(), out = { datos: { ...datos, en: new Date(t0).toISOString() } };
+    if (sesion !== 'nocturna') {
+      const leer = (k) => tt._req('/market-data?symbols[]=SPX').then((d) => { const v = Number(d?.data?.items?.[0]?.last); if (v) out.datos[k] = v; }).catch(() => {});
+      leer('spx0'); for (const s of [3, 8, 20]) setTimeout(() => leer('spx' + s), s * 1000);
+    }
+    out.enRegistro = (id, campo) => setTimeout(() => {
+      try { const l = cargar(); const r = l.find((x) => x.id === id); if (r) { r[campo] = out.datos; guardar(l); } } catch (e) { /* solo medición */ }
+    }, Math.max(0, 22000 - (Date.now() - t0)));
+    return out;
+  }
+  // 11-dic (Guillermo: "revisemos el tema de la prima para entrar en una opción"): esperaMs puede ser una lista (una espera por
+  // escalón); rec.urgente = salida por stop / cierre manual: en la demo se llena al natural (lo que cuesta salir de una)
   async function mandarYPerseguir(rec, precios, abrir, esperaMs = 8000) {
+    const espera = (i) => (Array.isArray(esperaMs) ? esperaMs[Math.min(i, esperaMs.length - 1)] : esperaMs);
     // comisiones que TastyTrade calcula para esta orden (dry-run); se descuentan del P&L (2026-10-19). En la apertura
     // ya vienen del dry-run del preview (rec.feesConocidas): no se repite esa llamada (2026-10-20, meta de 5 s)
     const fees = rec.feesConocidas != null ? Number(rec.feesConocidas)
@@ -391,6 +418,7 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
       // 2.30 a 1.35: la demo regalaba o quitaba $60-100 por trade que en la real no existen.
       let precio = precios[Math.min(1, precios.length - 1)];
       ultimoAjusteDemo = null;
+      if (!abrir && rec.urgente) return { lleno: true, precio: precios[0], orderId: 'DRYRUN', simulado: true, fees, fillDemo: { natural: true }, escalon: 0 };
       try {
         const m = await medioDemo(rec, abrir);
         if (m != null) {
@@ -420,11 +448,11 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
           throw e;
         }
       }
-      const fin = Date.now() + esperaMs;
+      const fin = Date.now() + espera(i);
       while (Date.now() < fin) {
         await dormir(500);   // 11-dic: 1500 -> 500 ms (se ve el llenado ~1 s antes)
         const o = await leerOrden(orderId);
-        if (o.status === 'Filled') return { lleno: true, precio: precioLleno(o, rec) ?? precios[i], orderId, fees };
+        if (o.status === 'Filled') return { lleno: true, precio: precioLleno(o, rec) ?? precios[i], orderId, fees, escalon: i };
         if (['Rejected', 'Cancelled', 'Expired'].includes(o.status)) {
           return { lleno: false, orderId, motivo: `orden ${o.status}${o['reject-reason'] ? ': ' + o['reject-reason'] : ''}` };
         }
@@ -649,14 +677,13 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
         previews.set(p2.id, p2);
         return { ok: false, recotizado: true, error: msg, preview: p2, modo: m, modosPermitidos: permitidos(), cuenta: cuenta() };
       }
-      // escalera: medio, medio+0.05, ... hasta el natural, sin pasar de los limites del clic
+      // escalera de ENTRADA (11-dic, Guillermo eligió "rápida"): medio + 0,05 -> medio + 0,10 -> natural, 3 s cada uno, sin pasar
+      // del natural ni de los límites del clic. Antes: desde el medio, 8 s por escalón (hasta 32 s) y se perdían los trades rápidos.
       const tope = p.estructura === 'IB' ? (p.credito ? 0.05 : 1e9) : p.credito ? limCred(p.ancho) : limDeb(p.ancho);
-      const precios = [];
-      for (let x = medio; p.credito ? x >= nat - 1e-9 : x <= nat + 1e-9; x = +(x + (p.credito ? -TICK : TICK)).toFixed(2)) {
-        if (p.credito ? x < tope - 1e-9 : x > tope + 1e-9) break;
-        precios.push(x);
-        if (precios.length >= 4) break;
-      }
+      const sg_ = p.credito ? -1 : 1, dentro = (x) => (p.credito ? x >= nat - 1e-9 && x >= tope - 1e-9 : x <= nat + 1e-9 && x <= tope + 1e-9);
+      const precios = [...new Set([+(medio + sg_ * TICK).toFixed(2), +(medio + 2 * sg_ * TICK).toFixed(2), nat].filter(dentro))]
+        .sort((a, b) => sg_ * (a - b));
+      if (!precios.length && dentro(medio)) precios.push(medio);
       if (!precios.length) return { ok: false, error: `fuera de los limites del clic (${p.credito ? 'credito < ' + limCred(p.ancho).toFixed(2) : 'debito > ' + limDeb(p.ancho).toFixed(2)})` };
       if (m === 'dryrun') {
         const riesgo = Math.round((p.credito ? p.ancho - precios[0] : precios[0]) * 100 * (p.contratos || 1));
@@ -664,7 +691,9 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
         if (riesgo > disp) return { ok: false, error: `cuenta demo: el riesgo del vertical ($${riesgo}) supera el saldo disponible ($${disp})` };
       }
       const t0 = Date.now();
-      const r = await mandarYPerseguir({ ...p, modo: m, feesConocidas: p.fees ?? null }, precios, true);
+      const med = medirEjecucion({ lado: 'apertura', medio, natural: nat, precios }, p.sesion);
+      const r = await mandarYPerseguir({ ...p, modo: m, feesConocidas: p.fees ?? null }, precios, true, 3000);
+      Object.assign(med.datos, { precioLleno: r.precio ?? null, escalon: r.escalon ?? null, seg: +((Date.now() - t0) / 1000).toFixed(1), lleno: !!r.lleno });
       const segEjec = +((Date.now() - t0) / 1000).toFixed(1);
       const lista = cargar();
       const rec = {
@@ -684,6 +713,7 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
       if (r.fillDemo) rec.fillDemoApertura = r.fillDemo;
       rec.riesgoMaxUsd = Math.round((p.credito ? p.ancho - r.precio : r.precio) * 100 * rec.contratos);
       rec.gananciaMaxUsd = Math.round((p.credito ? r.precio : p.ancho - r.precio) * 100 * rec.contratos);
+      rec.ejecApertura = med.datos; med.enRegistro(rec.id, 'ejecApertura');
       lista.unshift(rec);
       guardar(lista);
       avisar(`${p.nombre} ${p.strikesTxt || `${p.largo}/${p.corto}`} · ${rec.contratos} contrato(s) · ${p.credito ? 'crédito' : 'débito'} $${r.precio.toFixed(2)} · `
@@ -779,17 +809,15 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
       // cerrar: un debito se VENDE (recibo, baja hacia ventaNat); un credito se RECOMPRA (pago, sube hacia compraNat)
       const medio = rec.credito ? r05(-q.medio, true) : r05(q.medio, false);
       const nat = rec.credito ? r05(-q.ventaNat, true) : r05(Math.max(0, q.ventaNat), false);
-      const precios = [];
-      for (let x = medio; rec.credito ? x <= nat + 1e-9 : x >= nat - 1e-9; x = +(x + (rec.credito ? TICK : -TICK)).toFixed(2)) {
-        precios.push(Math.max(0.05, x));
-        if (precios.length >= 6) break;
-      }
-      if (!precios.length) precios.push(Math.max(0.05, nat));
+      const { precios, esperas, urgente } = escaleraSalida(motivo, medio, nat, rec.credito);
       const t0 = Date.now();
       // el SPX de salida (para el informe) se pide a la vez que se manda la orden, no después (2026-10-20)
       const spxSal = (rec.sesion === 'nocturna' ? spxSintetico(rec.vence)
         : tt._req('/market-data?symbols[]=SPX').then((d) => Number(d?.data?.items?.[0]?.last) || null)).catch(() => null);
-      const r = await mandarYPerseguir({ ...rec }, precios, false, 7000);
+      const med = medirEjecucion({ lado: 'cierre', motivo, medio, natural: nat, precios }, rec.sesion);
+      const r = await mandarYPerseguir({ ...rec, urgente }, precios, false, esperas);
+      Object.assign(med.datos, { precioLleno: r.precio ?? null, escalon: r.escalon ?? null, seg: +((Date.now() - t0) / 1000).toFixed(1), lleno: !!r.lleno });
+      med.enRegistro(rec0.id, 'ejecCierre');
       const segEjecCierre = +((Date.now() - t0) / 1000).toFixed(1);
       lista = cargar();
       rec = lista.find((x) => x.id === rec0.id);
@@ -849,13 +877,8 @@ function crearClicReal({ tt, dataDir, horaETmin, isMarketHours, obtenerSenal, av
       const q = await cotizarEstable(rec0.legs);
       const medio = rec0.credito ? r05(-q.medio, true) : r05(q.medio, false);
       const nat = rec0.credito ? r05(-q.ventaNat, true) : r05(Math.max(0, q.ventaNat), false);
-      const precios = [];
-      for (let x = medio; rec0.credito ? x <= nat + 1e-9 : x >= nat - 1e-9; x = +(x + (rec0.credito ? TICK : -TICK)).toFixed(2)) {
-        precios.push(Math.max(0.05, x));
-        if (precios.length >= 6) break;
-      }
-      if (!precios.length) precios.push(Math.max(0.05, nat));
-      const r = await mandarYPerseguir({ ...rec0, contratos: k, feesConocidas: null }, precios, false, 7000);
+      const { precios, esperas, urgente } = escaleraSalida(motivo, medio, nat, rec0.credito);
+      const r = await mandarYPerseguir({ ...rec0, contratos: k, feesConocidas: null, urgente }, precios, false, esperas);
       if (!r.lleno) {
         avisar(`${r.motivo}. Revisar en TastyTrade.`, `⚠️ Clic SPX: NO se pudo cerrar ${k} contrato(s)`, 'warning');
         return { ok: false, error: r.motivo };
