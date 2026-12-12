@@ -54,6 +54,9 @@
   #verFoto { position:fixed; inset:0; background:#000d; z-index:60; display:none; align-items:center; justify-content:center; cursor:zoom-out; }
   #verFoto img { max-width:96vw; max-height:94vh; border-radius:6px; }
   .scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .diasYCurva { display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; margin-top:8px; }
+  .diasYCurva > .scroll { flex:0 1 auto; max-width:100%; } .diasYCurva .tabDias { width:auto; }
+  .curvaBox { flex:1 1 240px; min-width:220px; position:sticky; top:8px; } .curvaBox svg { height:170px; }
   /* 10-dic (Guillermo: "la primera columna y la segunda están muy alejadas... se ve raro"): las columnas de días se ajustan a su
      contenido y el espacio que sobra queda en la última (P&L), en vez de repartirse entre Día y Fase */
   .tabDias th:not(:last-child), .tabDias tr.dia td:not(:last-child) { width:1%; white-space:nowrap; padding-right:18px; }
@@ -175,7 +178,6 @@ function tarjeta(c, cfg) {
   html += `<div class="fila"><span>Distancia al piso del drawdown (${usd(c.piso)})</span><b class="${c.aPiso < 500 ? 'neg' : ''}">${usd(c.aPiso)}</b></div><div class="barra"><i style="width:${pctPiso}%;background:${c.aPiso < 500 ? 'var(--neg)' : 'var(--amar)'}"></i></div>`;
   if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Días operados</span><b>${c.diasOperados} / ${c.diasMin}</b></div>
     <div class="fila"><span>Mejor día · máximo permitido (consistencia 30 %)</span><b class="${c.consistenciaOk ? '' : 'neg'}">${usd(c.mejorDia)} · ${usd(c.maxDiaPermitido)}</b></div>`;
-  html += curva(c, cfg);
   if (c.hoy && c.id === 'C') {
     const h = c.hoy, abiertasC = h.abiertas || (h.abierta ? [h.abierta] : []);
     html += `<div class="hoy"><b>Hoy</b> · P&amp;L ${sg(h.pnl)}`;
@@ -192,7 +194,9 @@ function tarjeta(c, cfg) {
     if (!(h.abiertas || []).length && !h.abierta && !h.trades.length && !h.saltadas.length) html += '<br><span class="dim">Sin señales todavía.</span>';
     html += '</div>';
   }
-  html += `<div class="scroll"><table class="tabDias"><thead><tr><th>Día</th><th>Fase</th><th>Tend.</th><th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
+  // 11-dic (Guillermo: "al lado de la tabla día/fase/tend/trades/P&L queda un espacio amplio... pasemos a ese hueco el gráfico"):
+  // la curva de resultados diarios va a la derecha de la tabla de días (debajo en el celular o si la tabla se ensancha)
+  html += `<div class="diasYCurva"><div class="scroll"><table class="tabDias"><thead><tr><th>Día</th><th>Fase</th><th>Tend.</th><th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
   if (c.hoy) html += `<tr class="dia"><td title="En curso desde las 6 pm de la víspera; se asienta a las 4:10 pm">${c.hoy.fecha} <span class="dim">(en curso)</span></td><td>${c.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${c.hoy.tt ? c.hoy.tt + 'm' : '—'}</td><td>${opsDe(c.hoy).length}</td><td>${sg(c.hoy.pnl)}</td></tr>`;
   for (const d of [...c.dias].reverse()) {
     const k = c.id + d.fecha;
@@ -206,7 +210,7 @@ function tarjeta(c, cfg) {
     }
   }
   if (!c.dias.length && !c.hoy) html += `<tr><td colspan="5" class="dim">Todavía no hay días cerrados.</td></tr>`;
-  return html + '</tbody></table></div></div>';
+  return html + `</tbody></table></div><div class="curvaBox"><div class="dim" style="font-size:11.5px;margin-bottom:4px">Curva de resultados diarios</div>${curva(c, cfg)}</div></div></div>`;
 }
 // 30-nov: decisiones de Guillermo (panel de Discord data) contra lo que habría hecho la señal sola
 function tablaDecisiones(ds, cfg) {
