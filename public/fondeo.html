@@ -196,20 +196,22 @@ function tarjeta(c, cfg) {
   }
   // 11-dic (Guillermo: "al lado de la tabla día/fase/tend/trades/P&L queda un espacio amplio... pasemos a ese hueco el gráfico"):
   // la curva de resultados diarios va a la derecha de la tabla de días (debajo en el celular o si la tabla se ensancha)
-  html += `<div class="diasYCurva"><div class="scroll"><table class="tabDias"><thead><tr><th>Día</th><th>Fase</th><th>Tend.</th><th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
-  if (c.hoy) html += `<tr class="dia"><td title="En curso desde las 6 pm de la víspera; se asienta a las 4:10 pm">${c.hoy.fecha} <span class="dim">(en curso)</span></td><td>${c.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${c.hoy.tt ? c.hoy.tt + 'm' : '—'}</td><td>${opsDe(c.hoy).length}</td><td>${sg(c.hoy.pnl)}</td></tr>`;
+  // 11-dic (Guillermo: "no tiene dato, deberíamos borrar esa columna"): Tend. solo en las cuentas que eligen temporalidad (A y B)
+  const conTt = (c.hoy && c.hoy.tt) || c.dias.some((d) => d.tt), nCol = conTt ? 5 : 4;
+  html += `<div class="diasYCurva"><div class="scroll"><table class="tabDias"><thead><tr><th>Día</th><th>Fase</th>${conTt ? '<th title="Temporalidad de la tendencia elegida ese día (A y B)">Tend.</th>' : ''}<th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
+  if (c.hoy) html += `<tr class="dia"><td title="En curso desde las 6 pm de la víspera; se asienta a las 4:10 pm">${c.hoy.fecha} <span class="dim">(en curso)</span></td><td>${c.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td>${conTt ? `<td>${c.hoy.tt ? c.hoy.tt + 'm' : '—'}</td>` : ''}<td>${opsDe(c.hoy).length}</td><td>${sg(c.hoy.pnl)}</td></tr>`;
   for (const d of [...c.dias].reverse()) {
     const k = c.id + d.fecha;
     const conNota = modo === 'vivo' && d.trades.some((t) => notas[claveOp(c, d.fecha, t)]);
-    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${conNota ? ' 📝' : ''}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td><td>${d.tt ? d.tt + 'm' : '—'}</td><td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
-    if (abiertos[k] && c.id === 'C') html += `<tr class="det"><td colspan="5">${opsDe(d).length || d.saltadas.length ? tablaOpsC(c, d.fecha, opsDe(d), d.saltadas) : '<span class="dim">Sin señales ese día.</span>'}</td></tr>`;
+    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${conNota ? ' 📝' : ''}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td>${conTt ? `<td>${d.tt ? d.tt + 'm' : '—'}</td>` : ''}<td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
+    if (abiertos[k] && c.id === 'C') html += `<tr class="det"><td colspan="${nCol}">${opsDe(d).length || d.saltadas.length ? tablaOpsC(c, d.fecha, opsDe(d), d.saltadas) : '<span class="dim">Sin señales ese día.</span>'}</td></tr>`;
     else if (abiertos[k]) {
-      for (const t of rev(opsDe(d))) html += `<tr class="det"><td colspan="5">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra)' : ''} ${t.contratos} MES en ${p1(t.entrada)} → ${salidasTxt(t)} ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}${modo === 'vivo' ? bNota(claveOp(c, d.fecha, t), `${c.id} · ${d.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}</td></tr>`;
-      for (const t of rev(d.saltadas)) html += `<tr class="det"><td colspan="5" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</td></tr>`;
-      if (!d.trades.length && !d.saltadas.length) html += `<tr class="det"><td colspan="5" class="dim">Sin señales ese día.</td></tr>`;
+      for (const t of rev(opsDe(d))) html += `<tr class="det"><td colspan="${nCol}">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra)' : ''} ${t.contratos} MES en ${p1(t.entrada)} → ${salidasTxt(t)} ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}${modo === 'vivo' ? bNota(claveOp(c, d.fecha, t), `${c.id} · ${d.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}</td></tr>`;
+      for (const t of rev(d.saltadas)) html += `<tr class="det"><td colspan="${nCol}" class="dim">${t.hora} ${t.lado === 'C' ? '▲' : '▼'} ${p1(t.precio)} no se tomó: ${t.motivo}</td></tr>`;
+      if (!d.trades.length && !d.saltadas.length) html += `<tr class="det"><td colspan="${nCol}" class="dim">Sin señales ese día.</td></tr>`;
     }
   }
-  if (!c.dias.length && !c.hoy) html += `<tr><td colspan="5" class="dim">Todavía no hay días cerrados.</td></tr>`;
+  if (!c.dias.length && !c.hoy) html += `<tr><td colspan="${nCol}" class="dim">Todavía no hay días cerrados.</td></tr>`;
   return html + `</tbody></table></div><div class="curvaBox"><div class="dim" style="font-size:11.5px;margin-bottom:4px">Curva de resultados diarios</div>${curva(c, cfg)}</div></div></div>`;
 }
 // 30-nov: decisiones de Guillermo (panel de Discord data) contra lo que habría hecho la señal sola
