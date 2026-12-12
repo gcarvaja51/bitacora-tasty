@@ -73,6 +73,11 @@ const CONFIG = {
   // sesión del 11-dic, C deja de operar el día al llegar a −$950 o a +$950 (lo cerrado + lo abierto), como D2 (900 → 950 a pedido de Guillermo, 10-dic). Reemplazan el límite
   // de 1.000 de MFFU y el tope de +800 por consistencia. No retroactivo.
   topesC: { desdeDia: '2026-12-11', limiteDiario: 950, gananciaDiaria: 950 },
+  // 12-dic (sábado; Guillermo: "cambia el tope diario maximo a 890 dolares en todas las entradas que tenemos actualmente de cuentas
+  // de fondeo"): desde la sesión del lunes 14-dic (arranca el domingo 6 pm), TODAS las cuentas (A, B, C, D1 y D2) dejan de operar el
+  // día al llegar a −$890 o +$890 (lo cerrado + lo abierto): cierran lo abierto y no abren más. Reemplaza al límite de 1.000 de
+  // MFFU, al tope de +800 por consistencia, a los ±950 de C y a los ±900 de D2. No retroactivo.
+  topesTodas: { desdeDia: '2026-12-14', limiteDiario: 890, gananciaDiaria: 890 },
   // 6-dic (domingo, excepción a la norma 2 autorizada por Guillermo): re-entrada "15 +1" con la posición abierta → 2 MES extra, stop
   // 20 propio que sigue, take profit +6. Estudio scripts/estudio_extra_reentrada.js (19 días de día, SPX): con la meta normal el
   // extra no sumaba (+$29 en 15m, −$96 en 5m); con TP +6 en 15m, 5 de 5 y +$280. En 5m no sirve (una pérdida de ~$180 se come 4–6
@@ -152,7 +157,7 @@ const CUENTAS = [
   // minuto en que aprueba; la aprobación vence a los 10 min de la señal. A y B siguen tomando todo.
   { id: 'C', nombre: 'Validada por Guillermo', modo: 'validada', multiples: true },
   { id: 'D', etiqueta: 'D1', nombre: 'CIAR 5m a favor de la tendencia de 15m', modo: 'ciar', cfg: 'cuentaD' },
-  { id: 'D2', etiqueta: 'D2', nombre: 'CIAR 2m 50×4 a favor de 15m · solo NY · tope $900', modo: 'ciar', cfg: 'cuentaD2' },
+  { id: 'D2', etiqueta: 'D2', nombre: 'CIAR 2m 50×4 a favor de 15m · solo NY', modo: 'ciar', cfg: 'cuentaD2' },
 ];
 const VENCE_MIN = 10;
 // ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
@@ -250,7 +255,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const enStop = (m) => STOPS.find(([a, b]) => m >= a && m < b);
   const defCuenta = CUENTAS.find((c) => c.id === cuenta.id) || cuenta;
   // 10-dic: D2 tiene su propio tope diario ($900); las demás, el límite diario de MFFU
-  const topesC = cuenta.id === 'C' && fecha >= C.topesC.desdeDia ? C.topesC : null;   // 10-dic: C con topes ±950 desde el 11-dic
+  const topesC = fecha >= C.topesTodas.desdeDia ? C.topesTodas   // 12-dic: ±890 en todas las cuentas desde el 14-dic
+    : cuenta.id === 'C' && fecha >= C.topesC.desdeDia ? C.topesC : null;   // 10-dic: C con topes ±950 desde el 11-dic
   const LIM = (topesC && topesC.limiteDiario) || (C[defCuenta.cfg] && C[defCuenta.cfg].limiteDiario) || C.limiteDiario;
   const topeTxt = LIM !== C.limiteDiario ? 'tope diario $' + LIM : null;
   const TECHO = (topesC && topesC.gananciaDiaria) || (C[defCuenta.cfg] && C[defCuenta.cfg].gananciaDiaria) || null;   // 10-dic, D2: +$900 cierra y para el día
@@ -417,8 +423,9 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       if (cuenta.modo !== 'validada' && !s.ciar && tx === X.TT && s.orden === 2 && pos[0].lado === s.lado && !pos.some((p) => p.extra) && (fecha > X.desdeDia || (fecha === X.desdeDia && s.fin >= X.desdeMs))) {
         const enUsoX = pos.reduce((a, p) => a + p.contratos, 0);
         if (enUsoX + X.contratos > C.maxContratos) { res.saltadas.push({ ...key, motivo: `extra +1: máximo de MFFU (${C.maxContratos} MES)` }); continue; }
-        if (res.pausa || (C.limiteDiario && res.pnl <= -C.limiteDiario)) { res.saltadas.push({ ...key, motivo: 'extra +1: límite diario de pérdida' }); continue; }
-        if (enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'extra +1: tope diario +800 (consistencia)' }); continue; }
+        if (res.pausa || (LIM && res.pnl <= -LIM)) { res.saltadas.push({ ...key, motivo: 'extra +1: límite diario de pérdida' }); continue; }
+        if (TECHO && (res.techo || res.pnl >= TECHO)) { res.saltadas.push({ ...key, motivo: 'extra +1: tope ganancia $' + TECHO }); continue; }
+        if (!TECHO && enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'extra +1: tope diario +800 (consistencia)' }); continue; }
         const dx = s.lado === 'C' ? 1 : -1, e = r2(s.c);
         pos.push({ ...key, entrada: e, stop: r2(e - dx * C.stopPts), stop0: r2(e - dx * C.stopPts), mejor: e, meta: r2(e + dx * X.metaPts), mitad: null, parcialHecho: true, desde: s.fin, contratos: X.contratos, reentrada: true, extra: true });
         continue;

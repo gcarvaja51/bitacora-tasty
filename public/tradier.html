@@ -2008,7 +2008,7 @@ async function cargarLibroFondeo() {
       const ganV = (c.saldoVivo ?? c.saldo) - ini;
       const cumple = barra('Meta de ganancia', Math.max(0, ganV), cfg.meta || 3000, false)
         + barra('Drawdown usado', Math.max(0, (cfg.drawdown || 2000) - (c.aPiso ?? cfg.drawdown ?? 2000)), cfg.drawdown || 2000, true)
-        + barra('Límite diario usado hoy', Math.max(0, -hoyPnl), cfg.limiteDiario || 1000, true)
+        + barra('Límite diario usado hoy', Math.max(0, -hoyPnl), (cfg.topesTodas && cfg.topesTodas.limiteDiario) || cfg.limiteDiario || 1000, true)
         + (c.maxDiaPermitido ? barra(`Consistencia: mejor día ${c.consistenciaOk ? '✓' : '⚠'}`, c.mejorDia || 0, c.maxDiaPermitido, true) : '')
         + `<div style="font-size:10px;color:var(--muted);margin-top:5px">Días operados ${c.diasOperados ?? 0} de ${c.diasMin ?? cfg.diasMin ?? 4}</div>`;
       return `<div class="kpi" style="cursor:pointer;border-top:3px solid #f472b6" onclick="LH.grupos=['${escL(g)}'];nav('history',document.querySelector('.nav-item[onclick*=&quot;history&quot;]'))"><div class="kpi-label" style="color:#f472b6">${escL(g)}</div>`

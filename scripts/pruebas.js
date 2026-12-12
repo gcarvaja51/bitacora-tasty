@@ -2668,6 +2668,17 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
   const est = { saldo: 50000, piso: 48000, fase: 'EVALUACION' }, op = (d) => ({ completo: true, cierreMin: 960, decisiones: d });
   let r = simularDia(C, '2026-12-01', [], velas, est, op([dec(585, 586, 'C', 7000), dec(588, 589, 'C', 7000, 5)]));
   chequear('C: dos aprobaciones del mismo lado entran las dos; cada una cierra la mitad a +20 y el runner sigue', r.trades.filter((t) => /mitad/.test(t.motivo)).length === 2 && !r.saltadas.length, JSON.stringify({ t: r.trades.map((t) => [t.motivo, t.contratos]), s: r.saltadas }));
+  { // 12-dic: desde la sesión del 14-dic, topes de ±$890 en todas las cuentas (lo cerrado + lo abierto)
+    const d14 = (fin, at, lado, n) => ({ ...dec(fin, at, lado, 7000), fecha: '2026-12-14', contratos: n });
+    const rg = simularDia(C, '2026-12-14', [], velas, est, op([{ ...d14(605, 606, 'C', 10), precio: 7005 }]));
+    const rp = simularDia(C, '2026-12-14', [], baja14(), est, op([{ ...d14(605, 606, 'C', 10), precio: 6997.5 }, d14(670, 671, 'C', 2)]));
+    const rv = simularDia(C, '2026-12-01', [], velas, est, op([{ ...dec(585, 586, 'C', 7000), contratos: 10 }]));
+    chequear('Topes ±890 desde el 14-dic: +890 cierra todo y para el día; −890 también; antes del 14-dic no hay techo',
+      !!rg.techo && rg.trades.at(-1).motivo === 'tope ganancia $890' && Math.abs(rg.pnl - 890) < 1
+      && !!rp.pausa && rp.trades.at(-1).motivo === 'tope diario $890' && Math.abs(rp.pnl + 890) < 1 && /tope diario \$890/.test(rp.saltadas[0]?.motivo || '')
+      && !rv.techo, JSON.stringify({ g: [rg.pnl, rg.trades.map((t) => t.motivo)], p: [rp.pnl, rp.trades.map((t) => t.motivo), rp.saltadas], v: rv.pnl }));
+    function baja14() { const b = []; for (let m = 570; m <= 690; m++) { const p = m < 600 ? 7000 : 7000 - (m - 600) / 2; b.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.25, l: p - 0.25, c: p }); } return b; }
+  }
   r = simularDia(C, '2026-12-01', [], velas, est, op([dec(585, 586, 'C', 7000), dec(588, 589, 'V', 7000)]));
   chequear('C: la contraria a la abierta se salta (MFFU no permite cobertura)', r.saltadas.length === 1 && /cobertura/.test(r.saltadas[0].motivo));
   const muchas = Array.from({ length: 16 }, (_, i) => dec(575 + i, 576 + i, 'C', 7000));
