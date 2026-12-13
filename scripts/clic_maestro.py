@@ -120,6 +120,9 @@ JS_LINEAS = r"""(async () => { try {
 # página). El botón deja una marca que el vigilante recoge y manda a la Bitácora.
 JS_TABLERO = r"""(() => { try {
   const filas = %(filas)s, boton = %(boton)s;
+  // 11-dic (Guillermo: "no puedo moverla... quedó muy arriba"): el tablero nunca queda con el título fuera de la pantalla
+  const fijar = (e) => { const x = Math.min(Math.max(0, e.offsetLeft), Math.max(0, innerWidth - 120)), y = Math.min(Math.max(40, e.offsetTop), Math.max(40, innerHeight - 60));
+    if (x !== e.offsetLeft || y !== e.offsetTop) { e.style.left = x + 'px'; e.style.top = y + 'px'; localStorage.setItem('maestroOpcPos', JSON.stringify({x, y})); } };
   let el = document.getElementById('maestroOpc');
   if (!filas) { if (el) el.remove(); return 'oculto'; }
   if (!el) { el = document.createElement('div'); el.id = 'maestroOpc';
@@ -129,12 +132,13 @@ JS_TABLERO = r"""(() => { try {
     document.body.appendChild(el);
     el.addEventListener('mousedown', (ev) => { if (!ev.target.closest('.mo-cab')) return; const x0 = ev.clientX - el.offsetLeft, y0 = ev.clientY - el.offsetTop;
       const mv = (e) => { el.style.left = (e.clientX - x0) + 'px'; el.style.top = (e.clientY - y0) + 'px'; };
-      const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+      const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); fijar(el);
         localStorage.setItem('maestroOpcPos', JSON.stringify({x: el.offsetLeft, y: el.offsetTop})); };
       document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
     el.addEventListener('click', (ev) => { const b = ev.target.closest('.mo-cerrar'); if (!b || b.dataset.ya) return;
       b.dataset.ya = '1'; b.textContent = 'CERRANDO…'; window.__mCerrarOpc = Date.now(); });
   }
+  fijar(el);
   const html = filas.map((f, i) => i === 0
       ? '<div class="mo-cab" style="cursor:move;font-weight:700;color:#fff;margin-bottom:4px">' + f[0] + '</div>'
       : '<div style="display:flex;justify-content:space-between;gap:14px;line-height:1.6"><span style="color:#8a94a6">' + f[0] +
@@ -150,7 +154,7 @@ JS_TABLERO = r"""(() => { try {
 # fucsia del extremo al precio de entrada, como Discord data). El vigilante solo le escribe en ese campo "hora_ms:precio:lado" de
 # cada entrada, separadas por comas, en cada gráfico de MES. De paso borra las cajas de la primera versión (si quedó alguna).
 JS_VELA = r"""(() => { try {
-  const a = window.TradingViewApi, PRE = '%(pre)s', TXT = %(txt)s; let n = 0, sinCampo = 0;
+  const a = window.TradingViewApi, PRE = '%(pre)s', TXT = %(txt)s; let n = 0, sinCampo = 0, cambio = 0;
   const W = window.__entV || {}; for (const k of Object.keys(W)) { try { a.chart(W[k].i).removeEntity(W[k].id); } catch (e) {} delete W[k]; }
   for (let i = 0; i < a.chartsCount(); i++) { const c = a.chart(i); if (!String(c.symbol()).startsWith(PRE)) continue;
     for (const s of c.getAllStudies()) { if (!/MACD Slope/.test(s.name)) continue;
@@ -158,9 +162,34 @@ JS_VELA = r"""(() => { try {
       const inf = info.find(x => String(x.name || '').startsWith('Entradas TV'));
       if (!inf) { sinCampo++; continue; }
       const v = vals.find(x => x.id === inf.id);
-      if (v && v.value !== TXT) { v.value = TXT; st.setInputValues(vals); }
+      if (v && v.value !== TXT) { v.value = TXT; st.setInputValues(vals); cambio++; }
       n++; } }
-  return {n, sinCampo};
+  if (cambio && a.saveChartToServer) { try { a.saveChartToServer(() => {}, () => {}); } catch (e) {} }   // 11-dic: para el celular
+  return {n, sinCampo, cambio};
+} catch (e) { return {error: String(e)}; } })()"""
+
+
+# Señales 15m / 5m de Discord data en los gráficos de MES (11-dic-2026; Guillermo: "quiero ver las señales de entrada en 5 min y 15 min
+# en TV que se generan en discord data" · "pásalas a CIAR y me dejas opción de ajustar colores, tamaños, etc."). Salen de /api/mes (la
+# misma función que pinta Discord data y /mes.html). Las pinta el propio CIAR v3 (versión 4 del script, bloque «Señales Discord data»,
+# con colores, forma, tamaño y texto en su configuración): el vigilante solo le escribe en el campo «Señales DD» "hora_ms:lado:tt:vale"
+# de cada señal, separadas por comas, en cada gráfico de MES. vale 0 = ninguna cuenta la toma (gris). Las maduras no se mandan. De paso
+# borra las flechas dibujadas de la primera versión (11-dic, mañana), si quedó alguna.
+JS_SENALES = r"""(() => { try {
+  const a = window.TradingViewApi, PRE = '%(pre)s', TXT = %(txt)s; let n = 0, sinCampo = 0, cambio = 0;
+  const W = window.__senDD || {}; for (const k of Object.keys(W)) { try { a.chart(W[k].i).removeEntity(W[k].id); } catch (e) {} delete W[k]; }
+  for (let i = 0; i < a.chartsCount(); i++) { const c = a.chart(i); if (!String(c.symbol()).startsWith(PRE)) continue;
+    for (const s of c.getAllStudies()) { if (!/MACD Slope/.test(s.name)) continue;
+      const st = c.getStudyById(s.id), info = st.getInputsInfo(), vals = st.getInputValues();
+      const inf = info.find(x => String(x.name || '').startsWith('Señales DD'));
+      if (!inf) { sinCampo++; continue; }
+      const v = vals.find(x => x.id === inf.id);
+      if (v && v.value !== TXT) { v.value = TXT; st.setInputValues(vals); cambio++; }
+      n++; } }
+  // 11-dic (Guillermo: "revisa si las señales se ven en el celular" · "guárdalo"): el layout tiene el autoguardado apagado y el celular
+  // carga lo guardado en la nube; si cambiaron las señales se guarda el layout (con lo demás que tenga pendiente)
+  if (cambio && a.saveChartToServer) { try { a.saveChartToServer(() => {}, () => {}); } catch (e) {} }
+  return {n, sinCampo, cambio};
 } catch (e) { return {error: String(e)}; } })()"""
 
 
@@ -275,7 +304,34 @@ class TV:
 
     def velas_entrada(self, entradas):
         txt = ",".join(f"{int(e['t'] * 1000)}:{e['precio']}:{e['lado']}" for e in entradas if e.get("precio"))
-        return self._eval(JS_VELA % {"pre": PREFIJO, "txt": json.dumps(txt)})
+        return self._eval_todas(JS_VELA % {"pre": PREFIJO, "txt": json.dumps(txt)})
+
+    def _eval_todas(self, js):
+        """Corre `js` en TODAS las pestañas de gráfico (11-dic: la del bróker no siempre es la que tiene los gráficos de MES)."""
+        out = []
+        for t in requests.get(f"http://127.0.0.1:{self.puerto}/json", timeout=5).json():
+            if t.get("type") != "page" or "tradingview.com/chart" not in (t.get("url") or ""):
+                continue
+            try:
+                ws = websocket.create_connection(t["webSocketDebuggerUrl"], timeout=10, suppress_origin=True)
+                try:
+                    ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": js, "returnByValue": True}}))
+                    while True:
+                        r = json.loads(ws.recv())
+                        if r.get("id") == 1:
+                            break
+                finally:
+                    ws.close()
+                v = r.get("result", {}).get("result", {}).get("value")
+                if isinstance(v, dict) and v.get("n"):
+                    out.append(v)
+            except Exception:
+                continue
+        return {k: sum(int(v.get(k) or 0) for v in out) for k in ("n", "sinCampo", "cambio")}
+
+    def senales(self, lista):
+        txt = ",".join(f"{s['t']}:{s['lado']}:{s['tt']}:{1 if s['vale'] else 0}" for s in lista)
+        return self._eval_todas(JS_SENALES % {"pre": PREFIJO, "txt": json.dumps(txt)})
 
     def boton_cerrar(self):
         return self._eval("(() => { const f = window.__mCerrarOpc || 0; window.__mCerrarOpc = 0; return f; })()")
@@ -331,6 +387,8 @@ class Maestro:
         self.cerrada_vista = None  # (id, hasta): tablero del vertical recién cerrado, 15 min
         self.entradas = {}         # hora unix de cada entrada → (lado, precio) (para la vela fucsia del CIAR)
         self.ult_reg = 0
+        self.ult_sen = 0           # señales 15m / 5m de Discord data en el gráfico (cada 30 s)
+        self.sen_firma = None
 
     # niveles que TradingView tiene ahora en las órdenes de la posición
     def niveles_tv(self, ords, lado):
@@ -409,6 +467,23 @@ class Maestro:
         if self.sis.get("mitad_id"):
             log.info("   cancelar mitad → %s", self.tv.cancelar(self.sis["mitad_id"]))
         self.sis = {}
+        self.barrer()
+        self.barrer_hasta = time.time() + 15     # y otra vez en las próximas lecturas planas, por si TV tarda en mostrarla
+
+    def barrer(self):
+        """11-dic (Guillermo: "cuando cierro la posición en MES, se queda abierta la orden limit de cierre de 3 contratos... al cerrar
+        se cierra todo"): plano en MES = se cancelan las órdenes sueltas que queden (la de la mitad u otra limit/stop sin posición madre).
+        Antes solo se cancelaba la mitad por su id, y ese id a veces no se alcanzaba a leer al ponerla (orden None)."""
+        d = self.tv.leer()
+        if d.get("error") or d.get("pos"):
+            return 0
+        n = 0
+        for o in d.get("ord", []):
+            if o.get("pid") is None:
+                log.info("   plano: cancelar orden suelta %s %s MES %s → %s", "compra" if o.get("side", 0) > 0 else "venta", o.get("qty"),
+                         o.get("lim") if o.get("lim") is not None else o.get("stop"), self.tv.cancelar(o["id"]))
+                n += 1
+        return n
 
     # ── Opciones: un solo TP y un solo stop para el MES y el vertical (10-dic, noche) ──────────────────────────────────────
     def opciones(self, d):
@@ -518,7 +593,35 @@ class Maestro:
         ts = sorted(self.entradas)
         self.entradas = {t: v for k, (t, v) in enumerate(sorted(self.entradas.items()))
                          if ahora - t < 20 * 3600 and not (k + 1 < len(ts) and ts[k + 1] - t < 30)}
+        # cada 10 s si no cambió (11-dic: ahora se escribe en todas las pestañas); en el acto si hay una entrada nueva
+        firma = json.dumps(sorted(self.entradas.items()))
+        if firma == getattr(self, "vela_firma", None) and ahora - getattr(self, "ult_vela", 0) < 10:
+            return
+        self.vela_firma, self.ult_vela = firma, ahora
         self.tv.velas_entrada([{"t": t, "lado": v[0], "precio": v[1]} for t, v in sorted(self.entradas.items())])
+
+    def senales(self, ahora):
+        # cada 30 s: las señales de la sesión al campo «Señales DD» del CIAR
+        if ahora - self.ult_sen < 30:
+            return
+        self.ult_sen = ahora
+        o = requests.get(f"{URL}/api/mes", timeout=20).json()
+        velas, lista = o.get("velas") or [], []
+        for s in o.get("senales") or []:
+            if s.get("madura"):
+                continue
+            prev = [v for v in velas if v[5] < s["ms"]]      # la vela del minuto de la señal (como el precio que da /api/mes)
+            if not prev:
+                continue
+            v = prev[-1]
+            vale = not s.get("ventana") and (not s.get("noche") or (s.get("pasaA") if s["tt"] == 15 else s.get("pasaB")))
+            lista.append({"t": int(v[0]), "lado": s["lado"], "tt": s["tt"], "vale": bool(vale)})
+        # se escribe cada 30 s aunque no cambie (el JS solo toca el CIAR si el campo es distinto: sobrevive a una recarga de TV)
+        r = self.tv.senales(lista)
+        firma = json.dumps(lista)
+        if firma != self.sen_firma:
+            log.info("   señales Discord data → CIAR: %s (%s)", len(lista), r)
+        self.sen_firma = firma
 
     def vuelta(self):
         ahora = time.time()
@@ -565,12 +668,19 @@ class Maestro:
             if self.planos >= 2:                  # dos lecturas planas seguidas (no un parpadeo de TV)
                 self.cerrar()
                 self.pos = None
+        elif time.time() < getattr(self, "barrer_hasta", 0) and d.get("ord"):
+            if self.barrer():
+                self.barrer_hasta = 0
         if ahora - self.ult_opc >= 2:
             self.ult_opc = ahora
             try:
                 self.velas(ahora)
             except Exception as e:
                 log.debug("vela de entrada: %s", e)
+            try:
+                self.senales(ahora)
+            except Exception as e:
+                log.debug("señales: %s", e)
             try:
                 self.opciones(d)
             except Exception as e:
@@ -593,7 +703,7 @@ class Maestro:
                 self.vuelta()
             except Exception as e:
                 log.exception("vuelta: %s", e)
-            time.sleep(1)
+            time.sleep(0.4)   # 11-dic (tiempos de ejecución): el fill de TV se ve ~0,3 s antes en promedio (antes 1 s)
         log.info("Clic maestro detenido (%s)", STOP.name)
 
 

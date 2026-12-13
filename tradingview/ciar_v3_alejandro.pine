@@ -2,7 +2,7 @@
 // Llegó por correo el 26-may-2026 ("Script algoritmo", reenviado a Gmail como "RV: Script algoritmo").
 // Copiado tal cual; no se le cambió nada de la lógica.
 //@version=5
-indicator("Combined Indicator with MACD Slope", shorttitle="CIAR v3", overlay=true, format=format.price, precision=2)
+indicator("Combined Indicator with MACD Slope", shorttitle="CIAR v3", overlay=true, format=format.price, precision=2, max_labels_count=500)
 
 // Trend Magic
 period_TM = input.int(20, "CCI period")
@@ -141,3 +141,79 @@ if str.length(entradasTv_GC) > 0
                     oTv_GC := pe_GC
                     cTv_GC := pe_GC
 plotcandle(oTv_GC, hTv_GC, lTv_GC, cTv_GC, title="Vela de entrada TV", color=#ff00ff, wickcolor=#ff00ff, bordercolor=#ff00ff, editable=false)
+
+// ── Señales Discord data (11-dic-2026, Guillermo: "quiero ver las señales de entrada en 5 min y 15 min en TV que se generan en
+// discord data... pásalas a CIAR y me dejas opción de ajustar colores, tamaños, etc."). Agregado a la copia original de Alejandro;
+// nada de lo de arriba cambia. El clic maestro llena el campo con "hora_ms:lado:tt:vale" de cada señal de la sesión (las de
+// /api/mes, la misma función que pinta Discord data y /mes.html), separadas por comas. lado C/V; tt 15 o 5; vale 1 si alguna cuenta
+// la toma, 0 si no (de noche sin el filtro de A/B, o en la ventana de una apertura: sale en gris). Vacío = no dibuja nada.
+G_DD = "Señales Discord data"
+senalesDD_GC = input.string("", title="Señales DD (lo llena el clic maestro)", group=G_DD)
+ver15DD_GC = input.bool(true, "15m", group=G_DD, inline="dd15")
+c15CDD_GC = input.color(#2962ff, "compra", group=G_DD, inline="dd15")
+c15VDD_GC = input.color(#2962ff, "venta", group=G_DD, inline="dd15")
+ver5DD_GC = input.bool(true, "5m", group=G_DD, inline="dd5")
+c5CDD_GC = input.color(#ff9800, "compra", group=G_DD, inline="dd5")
+c5VDD_GC = input.color(#ff9800, "venta", group=G_DD, inline="dd5")
+verGrisDD_GC = input.bool(true, "Las que ninguna cuenta toma", group=G_DD, inline="ddg")
+cGrisDD_GC = input.color(#787b86, "", group=G_DD, inline="ddg")
+formaDD_GC = input.string("Flecha", "Forma", options=["Flecha", "Triángulo", "Etiqueta"], group=G_DD)
+tamDD_GC = input.string("Pequeño", "Tamaño", options=["Diminuto", "Pequeño", "Normal", "Grande", "Enorme"], group=G_DD)
+textoDD_GC = input.bool(true, "Texto (15m / 5m)", group=G_DD, inline="ddt")
+cTextoDD_GC = input.color(color.white, "color en Etiqueta", group=G_DD, inline="ddt")
+
+sizeDD_GC = tamDD_GC == "Diminuto" ? size.tiny : tamDD_GC == "Normal" ? size.normal : tamDD_GC == "Grande" ? size.large : tamDD_GC == "Enorme" ? size.huge : size.small
+estUpDD_GC = formaDD_GC == "Triángulo" ? label.style_triangleup : formaDD_GC == "Etiqueta" ? label.style_label_up : label.style_arrowup
+estDnDD_GC = formaDD_GC == "Triángulo" ? label.style_triangledown : formaDD_GC == "Etiqueta" ? label.style_label_down : label.style_arrowdown
+
+var array<string> sDD_GC = str.split(senalesDD_GC, ",")
+var float t0DD_GC = na
+if barstate.isfirst and str.length(senalesDD_GC) > 0
+    for s_DD in sDD_GC
+        p_DD = str.split(s_DD, ":")
+        if array.size(p_DD) == 4
+            t_DD = str.tonumber(array.get(p_DD, 0))
+            if not na(t_DD)
+                t0DD_GC := na(t0DD_GC) ? t_DD : math.min(t0DD_GC, t_DD)
+
+// una marca por lado en cada vela: si coinciden 15m y 5m sale "15m·5m" con el color de la de más peso (15m que vale > 5m que vale > gris)
+if not na(t0DD_GC) and time_close > t0DD_GC
+    string txtC_DD = ""
+    string txtV_DD = ""
+    color colC_DD = na
+    color colV_DD = na
+    int rkC_DD = 0
+    int rkV_DD = 0
+    string tipC_DD = ""
+    string tipV_DD = ""
+    for s_DD in sDD_GC
+        p_DD = str.split(s_DD, ":")
+        if array.size(p_DD) == 4
+            t_DD = str.tonumber(array.get(p_DD, 0))
+            if not na(t_DD) and time <= t_DD and t_DD < time_close
+                lado_DD = array.get(p_DD, 1)
+                tf_DD = array.get(p_DD, 2)
+                vale_DD = array.get(p_DD, 3) == "1"
+                es15_DD = tf_DD == "15"
+                ver_DD = (es15_DD ? ver15DD_GC : ver5DD_GC) and (vale_DD or verGrisDD_GC)
+                if ver_DD
+                    col_DD = not vale_DD ? cGrisDD_GC : es15_DD ? (lado_DD == "C" ? c15CDD_GC : c15VDD_GC) : (lado_DD == "C" ? c5CDD_GC : c5VDD_GC)
+                    rk_DD = not vale_DD ? 1 : es15_DD ? 3 : 2
+                    et_DD = tf_DD + "m"
+                    tip_DD = (lado_DD == "C" ? "Compra " : "Venta ") + et_DD + " · " + str.format_time(int(t_DD), "HH:mm", "America/New_York") + " ET" + (vale_DD ? "" : " (ninguna cuenta la toma)")
+                    if lado_DD == "C"
+                        txtC_DD := txtC_DD == "" ? et_DD : str.contains(txtC_DD, et_DD) ? txtC_DD : txtC_DD + "·" + et_DD
+                        tipC_DD := tipC_DD == "" ? tip_DD : tipC_DD + "\n" + tip_DD
+                        if rk_DD > rkC_DD
+                            rkC_DD := rk_DD
+                            colC_DD := col_DD
+                    else
+                        txtV_DD := txtV_DD == "" ? et_DD : str.contains(txtV_DD, et_DD) ? txtV_DD : txtV_DD + "·" + et_DD
+                        tipV_DD := tipV_DD == "" ? tip_DD : tipV_DD + "\n" + tip_DD
+                        if rk_DD > rkV_DD
+                            rkV_DD := rk_DD
+                            colV_DD := col_DD
+    if txtC_DD != ""
+        label.new(bar_index, low, textoDD_GC ? txtC_DD : "", xloc=xloc.bar_index, yloc=yloc.belowbar, color=colC_DD, style=estUpDD_GC, textcolor=formaDD_GC == "Etiqueta" ? cTextoDD_GC : colC_DD, size=sizeDD_GC, tooltip=tipC_DD)
+    if txtV_DD != ""
+        label.new(bar_index, high, textoDD_GC ? txtV_DD : "", xloc=xloc.bar_index, yloc=yloc.abovebar, color=colV_DD, style=estDnDD_GC, textcolor=formaDD_GC == "Etiqueta" ? cTextoDD_GC : colV_DD, size=sizeDD_GC, tooltip=tipV_DD)
