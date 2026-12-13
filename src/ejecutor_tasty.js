@@ -18,7 +18,8 @@
 // Funciones puras salvo las dos llamadas inyectadas (tt._req y marcar), asi se prueban sin red.
 
 const MODOS = ['tradier', 'tasty_demo', 'tasty_real'];
-const MODO_DEFAULT = 'tradier';
+// 13-dic-2026: Tradier apagado (src/tradier_apagado.js). Sin dato, toda familia ejecuta en el demo de TastyTrade.
+const MODO_DEFAULT = 'tasty_demo';
 
 // Tradier: SPXW261109P07545000 -> TastyTrade: "SPXW  261109P07545000" (raiz padeada a 6)
 function aSimboloTasty(simTradier) {

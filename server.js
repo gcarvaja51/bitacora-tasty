@@ -5,6 +5,7 @@ const path    = require('path');
 const fs      = require('fs');
 const { TastytradeClient }                              = require('./src/tastytrade');
 const { TradierClient }                                 = require('./src/tradier');
+const { TradierApagado }                                = require('./src/tradier_apagado');
 const { buildMetrics, buildEquityCurve, buildCalendar } = require('./src/metrics');
 const { agruparPosiciones, posicionesTradierAOptionStrat } = require('./src/optionstrat');
 const { esIndice, sectorDe, simboloYahoo }              = require('./src/indices');
@@ -302,8 +303,12 @@ const gammaPropia = new GammaPropia({ dataDir: DATA_DIR, puerto: process.env.POR
   spotRespaldo: () => { try { return getFreshSigmaLevels()?.spxPrice || null; } catch { return null; } } });
 if (!MODO_PRUEBAS && process.env.GAMMA_PROPIA_APAGADO !== '1') gammaPropia.start();
 
-// ── Cliente Tradier (sandbox) — ejecución automática de spreads SPX ──
-const tradier = new TradierClient({});
+// ── Cliente Tradier (sandbox) — APAGADO desde el 13-dic-2026 ──
+// Guillermo: "la cadena de opciones y la entrada en demo de opciones la hagamos sobre tasty... lo demas podria ser de
+// sigma o yahoo. tradier nada". La cuenta VA6540433 da 401 desde el 1-dic. TradierApagado tiene la misma forma que el
+// cliente real: cotiza en TastyTrade, las velas salen de Yahoo, la cuenta viene vacia y toda orden se rechaza (ver
+// src/tradier_apagado.js). Volver al cliente real solo con TRADIER_ACTIVO=1.
+const tradier = process.env.TRADIER_ACTIVO === '1' ? new TradierClient({}) : new TradierApagado({ tt });
 
 // ── Ejecutor del direccional en TastyTrade (2026-11-09) — ver src/ejecutor_tasty.js ──
 // Interruptor: spxConfig.trading.ejecutorTendencia = 'tradier' (default, como siempre) | 'tasty_demo' | 'tasty_real'.
@@ -2059,6 +2064,7 @@ async function leerSpotYahoo() {
 }
 
 async function leerSpotTradier() {
+  if (tradier.apagado) return null;   // 13-dic: el plan C del spot ya no existe (Sigma, luego Yahoo)
   try {
     const q = await tradier.getQuotes(['SPX']);
     const s = q[0];
@@ -2110,7 +2116,7 @@ async function precioSPXFresco({ rapido = false } = {}) {
 
 async function fetchBarsSPXFrescas(intervalo, daysBack = 7) {
   let barsT = [];
-  try {
+  if (!tradier.apagado) try {   // 13-dic: con Tradier apagado las velas son solo de Yahoo
     const { start, end } = tradierRangeParams(daysBack);
     barsT = (await tradier.getTimesales('SPX', intervalo, start, end))
       .filter(b => b.close != null && b.high != null && b.low != null);
@@ -3681,6 +3687,7 @@ app.post('/api/wheel-trading/force-entry', async (req, res) => {
 });
 
 async function checkWheelExecutionFillsImpl() {
+  if (tradier.apagado) return;   // 13-dic: La Rueda vive en Tradier; con Tradier apagado sus ciclos quedan congelados tal cual
   if (!isMarketHours()) return;
   try {
     const executions = loadWheelTradingExecutions();
@@ -3901,6 +3908,7 @@ const WHEEL_PROFIT_ROLL_DTE_MAX = 23;
 const WHEEL_EMA_FAR_PCT      = 4;    // "lejos de las EMAs" para el caso defensivo
 
 async function checkWheelPutManagementImpl() {
+  if (tradier.apagado) return;   // 13-dic: La Rueda vive en Tradier; con Tradier apagado sus ciclos quedan congelados tal cual
   if (!isMarketHours()) return;
   try {
     const executions = loadWheelTradingExecutions();
@@ -4256,6 +4264,7 @@ cicloDeTrading(checkWheelPutManagement, 5 * 60 * 1000);
 // en cuanto detecta ASIGNADO sin una Call activa — todo sin ningún checkpoint manual
 // nuevo (el único checkpoint sigue siendo la aprobación inicial de la Fase 2).
 async function checkWheelExpiryImpl() {
+  if (tradier.apagado) return;   // 13-dic: La Rueda vive en Tradier; con Tradier apagado sus ciclos quedan congelados tal cual
   try {
     const executions = loadWheelTradingExecutions();
     let cambios = false;
@@ -4428,6 +4437,7 @@ function dividendoEsDe(div, symbol) {
 }
 
 async function checkWheelDividendsImpl() {
+  if (tradier.apagado) return;   // 13-dic: La Rueda vive en Tradier; con Tradier apagado sus ciclos quedan congelados tal cual
   try {
     const executions = loadWheelTradingExecutions();
     // Solo interesan los ciclos con acciones en mano: entre la asignacion y la
@@ -4482,6 +4492,7 @@ cicloDeTrading(checkWheelDividends, 6 * 60 * 60 * 1000); // 4 veces al dia — u
 // asignación o vencimiento sin valor, son aceptables — sin ntfy de atención manual acá,
 // a diferencia del Put, porque no es un problema).
 async function checkWheelCallManagementImpl() {
+  if (tradier.apagado) return;   // 13-dic: La Rueda vive en Tradier; con Tradier apagado sus ciclos quedan congelados tal cual
   if (!isMarketHours()) return;
   try {
     const executions = loadWheelTradingExecutions();
@@ -5932,7 +5943,7 @@ const CIERRE_ENVIADO_GRACIA_SPXW_MS = 90 * 1000;
 // el clic (CLIC_TV), la Reversion, el Iron Condor y el Mediodia siguen en Tradier.
 function ejecutorTendencia() {
   try { return modoEjecutorValido(loadSPXConfig()?.trading?.ejecutorTendencia); }
-  catch (e) { return 'tradier'; }
+  catch (e) { return modoEjecutorValido(undefined); }
 }
 // 10-dic-2026 (Guillermo: "se pueden pasar esos robots al demo de tastytrade?" → "si, dale"): Reversión, Mediodía e Iron Condor
 // pasan uno por uno al demo de TastyTrade, como el direccional. trading.ejecutorPorFamilia = { REVERSION: 'tasty_demo', ... };
@@ -5940,7 +5951,7 @@ function ejecutorTendencia() {
 const FAMILIAS_EJECUTOR = ['REVERSION', 'MEDIODIA', 'NEUTRAL'];
 function ejecutorFamilia(fam) {
   try { return modoEjecutorValido(loadSPXConfig()?.trading?.ejecutorPorFamilia?.[fam]); }
-  catch (e) { return 'tradier'; }
+  catch (e) { return modoEjecutorValido(undefined); }
 }
 // Un registro abierto y cerrado por la demo de TastyTrade: nunca tuvo orden en Tradier, asi que ningun proceso de
 // Tradier (confirmar fill, conciliar, cancelar zombis, cierre manual por simbolos) tiene que tocarlo.
@@ -8871,7 +8882,7 @@ async function procesarAlertaIronBalls({ alertId, mensajeAt, texto, yaCerrada, p
   }
   if (prueba) return terminar(medicion.demo?.estado || 'DEMO_ERROR', `prueba: ${medicion.demo?.motivo || ''}`, medicion);
 
-  if (cfg.tradierAutoExecute === false) {
+  if (cfg.tradierAutoExecute === false || tradier.apagado) {   // 13-dic: Tradier apagado = solo la demo de TastyTrade
     return terminar(medicion.demo?.estado === 'DEMO_ABIERTA' ? 'DEMO_ABIERTA' : 'SOMBRA',
       `Tradier apagado${medicion.demo ? ` · demo Tasty: ${medicion.demo.motivo}` : ': se registra, no se opera'}`, medicion);
   }
@@ -10599,9 +10610,12 @@ async function checkIronCondor() {
     // Doble capa desde el 2026-07-16 (ver hasLocalOpenSPXWPosition) — se registra
     // si las dos fuentes discrepan, para diagnosticar si el problema de Tradier
     // (una posicion genuinamente abierta que hasOpenPosition no detecto) reaparece.
-    const tradierDiceAbiertoIC = await tradier.hasOpenPosition('SPXW');
+    // 13-dic: con Tradier apagado (o el IC en el demo de TastyTrade) manda solo el registro local. Hasta hoy esta
+    // consulta se hacia igual y el 401 de Tradier tumbaba el ciclo entero: el IC no evaluo nada del 1 al 11-dic.
+    const icViaTasty = tradier.apagado || ejecutorFamilia('NEUTRAL') !== 'tradier';
+    const tradierDiceAbiertoIC = icViaTasty ? false : await tradier.hasOpenPosition('SPXW');
     const localDiceAbiertoIC = hasLocalOpenSPXWPosition();
-    if (tradierDiceAbiertoIC !== localDiceAbiertoIC) {
+    if (!icViaTasty && tradierDiceAbiertoIC !== localDiceAbiertoIC) {
       // Mismo criterio que en la direccional: solo se anota el sentido que
       // sorprende (local cree abierto, el broker dice que no).
       if (localDiceAbiertoIC && !tradierDiceAbiertoIC) {
@@ -11826,8 +11840,8 @@ async function capturarSombraCadena({ expiry, shortStrike, longStrike, tipo, leg
     }
   } catch (e) { out.tastyError = e.message.slice(0, 80); }
 
-  // Lado TRADIER — el libro contra el que de verdad se ejecuta.
-  try {
+  // Lado TRADIER — el libro contra el que de verdad se ejecuta. Con Tradier apagado (13-dic) no hay segundo libro.
+  if (!tradier.apagado) try {
     const q = await tradier.getQuotes([legs.shortSym, legs.longSym]);
     const m = {};
     q.forEach(x => { m[x.symbol] = x; });
@@ -13519,6 +13533,7 @@ cicloDeTrading(vigilarEstrategias, 3 * 60 * 1000);
 // caso el domingo, con toda la noche por delante en vez de perder el lunes.
 let tradierCapabilityAlertedOn = null; // 'YYYY-MM-DD' — una alerta por dia, no spam
 async function checkTradierOrderCapability() {
+  if (tradier.apagado) return;   // 13-dic: no hay cuenta de Tradier que sondear
   const et = new Date().toLocaleString('en-US', { timeZone: 'America/New_York', hour12: false });
   const [fecha, hora] = [new Date().toLocaleString('en-CA', { timeZone: 'America/New_York' }).slice(0, 10), Number(et.split(', ')[1].split(':')[0])];
   const dia = new Date().toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short' });

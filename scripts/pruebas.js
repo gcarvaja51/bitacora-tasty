@@ -1294,7 +1294,7 @@ seccion('IRONBALLS: demo propia en TastyTrade (src/ironballs_demo.js, TastyTrade
 }
 const fuente = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
 chequear('IRONBALLS: el servidor cierra la demo con el CLOSED y la abre antes del kill-switch de Tradier',
-         /ironBallsDemo\.cerrar\(\{ clave: p\.clave/.test(fuente) && fuente.indexOf('ironBallsDemo.abrir(') < fuente.indexOf("cfg.tradierAutoExecute === false) {"));
+         /ironBallsDemo\.cerrar\(\{ clave: p\.clave/.test(fuente) && fuente.indexOf('ironBallsDemo.abrir(') < fuente.indexOf("cfg.tradierAutoExecute === false || tradier.apagado) {"));
 
 seccion('IRONBALLS: salidas de la demo de Alejandro (TP 50%, stop -$150, "Fuera" solo en positivo)');
 {
@@ -1424,7 +1424,7 @@ seccion('Ejecutor del direccional en TastyTrade (src/ejecutor_tasty.js)');
   chequear('simbolo Tradier -> TastyTrade (raiz padeada a 6)',
     ejT.aSimboloTasty('SPXW261109P07545000') === 'SPXW  261109P07545000');
   chequear('simbolo invalido -> null', ejT.aSimboloTasty('basura') === null);
-  chequear('modo desconocido cae a tradier', ejT.modoValido('loquesea') === 'tradier' && ejT.modoValido(undefined) === 'tradier');
+  chequear('modo desconocido cae al demo de TastyTrade (Tradier apagado, 13-dic)', ejT.modoValido('loquesea') === 'tasty_demo' && ejT.modoValido(undefined) === 'tasty_demo');
 
   const legsBP = { shortSym: 'SPXW261109P07545000', longSym: 'SPXW261109P07535000' };
   const abreCred = ejT.cuerpoOrden({ legs: legsBP, contratos: 1, credito: true }, 1.55, true);
