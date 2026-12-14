@@ -17766,6 +17766,10 @@ app.post('/api/maestro/evento', async (req, res) => {
       const niveles = { stop: tick(precio - dx * CONFIG_FONDEO.stopPts), mitad: d.mitadPts != null ? tick(precio + dx * d.mitadPts) : null, meta: d.metaPts != null ? tick(precio + dx * d.metaPts) : null,
                         mitadContratos: d.mitadPts != null ? Math.floor(contratos / 2) : 0 };
       maestro.anotar({ tipo: 'abrir', lado, contratos, precio, senal: sen, cuentaC: dec.ok ? 'registrada' : dec.error, ms: Date.now() - t0 });
+      if (dec.ok && Number.isFinite(+b.t)) {   // 13-dic: la hora del fill de TV manda sobre la del aviso
+        const h = fondeoDemo.corregirHoraTv({ lado, tMs: +b.t });
+        if (h.ok && !h.sinCambio) maestroReg.cambiar(reg.id, (x) => { x.abierto = new Date(+b.t).toISOString(); });
+      }
       if (dec.ok) fondeoDemo.tick();
       if (b.esperarVertical) await Promise.race([vertical, new Promise((ok) => setTimeout(ok, 15000))]);
       return res.json({ ok: true, cuentaC: dec, niveles, ms: Date.now() - t0 });
@@ -17773,6 +17777,16 @@ app.post('/api/maestro/evento', async (req, res) => {
     // 10-dic (noche): el TP y el stop de TradingView (bracket del MES o, ya cerrado el MES, las líneas de opciones) son también los
     // del vertical: el vigilante los manda cada vez que cambian
     if (b.tipo === 'niveles') return res.json(clicReal.nivelesMaestro({ tp: b.tp, sl: b.sl, lado }));
+    // 13-dic: hora real del fill de TradingView (el vigilante la manda al abrir y al arrancar con una posición ya abierta)
+    if (b.tipo === 'hora') {
+      const r = fondeoDemo.corregirHoraTv({ lado, tMs: +b.t });
+      if (r.ok && !r.sinCambio) {
+        const l = maestroReg.leer(), reg = [...l].reverse().find((x) => x.lado === lado && !x.mes.cerrado);
+        if (reg) { reg.abierto = new Date(+b.t).toISOString(); maestroReg.guardar(l); }
+        maestro.anotar({ tipo: 'hora', lado, de: r.decision.horaCorregida.de, a: r.decision.at });
+      }
+      return res.json(r);
+    }
     const ab = fondeoDemo.abiertasTv().find((a) => a.lado === lado) || null;
     if (b.tipo === 'ajustar') {
       if (!ab) return res.json({ ok: false, error: 'no hay entrada de TV abierta en C de ese lado' });

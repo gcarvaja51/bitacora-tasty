@@ -834,6 +834,26 @@ class FondeoDemo {
     this.guardar(); this.tick();   // la página vuelve a pedir el estado al instante; el ajuste ya se ve como pendiente
     return { ok: true, ajuste: aj, precio };
   }
+  // 13-dic-2026 (Guillermo: "la entrada manual fue a las 19:28, en tv la está marcando más tarde"): la entrada de C nacida en
+  // TradingView se fecha con la hora del FILL de TV, no con la hora en que el vigilante la vio (ese día estaba ciego y la vio a las
+  // 19:34). Mueve el minuto de entrada de la más reciente de ese lado; en una manual (tt 0) también su clave `fin`.
+  corregirHoraTv({ lado, tMs }) {
+    const hoy = this.sesionAhora().dia, t = +tMs;
+    if (!Number.isFinite(t) || t > Date.now() + 5000) return { ok: false, error: 'hora inválida' };
+    const s = sesionDe(t);
+    if (!s || s.dia !== hoy) return { ok: false, error: 'el fill no es de la sesión en curso' };
+    const at = this.cal.minutosET(new Date(t));
+    const ab = this.abiertasTv().find((a) => a.lado === lado);
+    if (!ab) return { ok: false, error: 'no hay entrada de TV abierta en C de ese lado' };
+    const d = this.estado.decisiones.find((x) => x.fecha === hoy && x.tt === ab.tt && x.lado === lado && x.fin === ab.fin && x.decision === 'aprobar');
+    if (!d) return { ok: false, error: 'no se encontró la decisión' };
+    if (d.at === at) return { ok: true, sinCambio: true, decision: d };
+    if (d.tt === 0 && this.estado.decisiones.some((x) => x !== d && x.fecha === hoy && x.tt === 0 && x.lado === lado && x.fin === at)) return { ok: false, error: 'ya hay otra entrada manual de ese lado en ese minuto' };
+    d.horaCorregida = { de: d.at, cuando: new Date().toISOString(), fuente: 'fill TV' };
+    d.at = at; if (d.tt === 0) d.fin = at;
+    this.guardar(); this.tick();
+    return { ok: true, decision: d };
+  }
   // 10-dic (clic maestro): las entradas de C nacidas en TradingView que siguen abiertas, con sus niveles de ahora
   // (stop que sigue al precio, mitad y TP, ya con los ajustes). El vigilante del PC los copia a las órdenes de TradingView.
   abiertasTv() {

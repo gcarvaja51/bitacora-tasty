@@ -369,6 +369,15 @@ def toast(titulo, texto):
     log.info("🔔 %s — %s", titulo, texto)
 
 
+def ntfy(titulo, texto, prioridad=4):
+    """Aviso al celular (tópico de la Bitácora). Nunca rompe el vigilante."""
+    try:
+        requests.post("https://ntfy.sh/bitacora_gcarvaja51", data=texto.encode("utf-8"), timeout=5,
+                      headers={"Title": titulo.encode("utf-8"), "Priority": str(prioridad), "Tags": "warning"})
+    except Exception as e:
+        log.warning("ntfy: %s", e)
+
+
 # ── El vigilante ───────────────────────────────────────────────────────────────────────────────────────────────────────
 class Maestro:
     def __init__(self):
@@ -398,16 +407,34 @@ class Maestro:
         mi = next((o for o in ords if o["pt"] != 2 and o["type"] == 1 and o["side"] == sal and o["id"] == self.sis.get("mitad_id")), None)
         return tp, sl, mi
 
+    # 13-dic-2026: hora del fill que abrió la posición (la última ejecución del lado de la posición en TV), en ms. Sin esto, C se
+    # fechaba con la hora en que el vigilante la veía (ese día estuvo ciego: fill 19:28, registrada 19:34).
+    def hora_fill(self, sym, lado):
+        try:
+            ex = self.tv.ejecuciones(sym, time.time() * 1000 - 20 * 3600000)
+            ex = json.loads(ex) if isinstance(ex, str) else (ex or [])
+            lado_n = 1 if lado == "C" else -1
+            ts = [int(x["time"]) for x in ex if x.get("time") and int(x.get("side") or 0) == lado_n]
+            return max(ts) if ts else None
+        except Exception as e:
+            log.warning("hora del fill: %s", e)
+            return None
+
     def abrir(self, p):
         lado = "C" if p["side"] > 0 else "V"
         t0 = time.time()
-        self.t_abrir = t0 * 1000 - 15000
-        self.entradas[int(t0)] = (lado, p["avg"])   # vela fucsia en el acto
+        tf = self.hora_fill(p["sym"], lado)
+        if tf and not (t0 * 1000 - 20 * 3600000 < tf <= t0 * 1000 + 5000):
+            tf = None
+        self.t_abrir = (tf or t0 * 1000) - 15000
+        self.entradas[int((tf / 1000) if tf else t0)] = (lado, p["avg"])   # vela fucsia en el acto, en la vela del fill
         senal = None
         if self.pedido and self.pedido["lado"] == lado and time.time() - self.pedido["puesto"] < 30:
             senal = self.pedido.get("senal")
         self.pedido = None
-        r = bitacora({"tipo": "abrir", "lado": lado, "contratos": int(p["qty"]), "precio": p["avg"], "senal": senal})
+        r = bitacora({"tipo": "abrir", "lado": lado, "contratos": int(p["qty"]), "precio": p["avg"], "senal": senal, **({"t": tf} if tf else {})})
+        if tf and t0 * 1000 - tf > 90000:
+            log.info("   entrada fechada con la hora del fill de TV: %s", time.strftime("%H:%M:%S", time.localtime(tf / 1000)))
         ms = int((time.time() - t0) * 1000)
         c = r.get("cuentaC") or {}
         toast(f"Clic maestro: {'COMPRA' if lado == 'C' else 'VENTA'} {int(p['qty'])} MES a {p['avg']}",
@@ -630,10 +657,12 @@ class Maestro:
             if d["error"] != self.err_tv:
                 log.warning("TradingView: %s", d["error"])
             self.err_tv = d["error"]
+            self.sin_tv(d["error"])
             return
         if self.err_tv:
             log.info("TradingView conectado (%s)", d.get("cuenta"))
             self.err_tv = None
+        self.con_tv()
         # latido + pedidos de Discord data / ntfy (cada 2 s)
         if ahora - self.ult_latido >= 2:
             self.ult_latido = ahora
@@ -686,6 +715,26 @@ class Maestro:
             except Exception as e:
                 log.warning("opciones: %s", e)
 
+    # 13-dic-2026: TradingView se reabrió el 12-dic sin el puerto 9223 y el vigilante pasó un día ciego y callado
+    # (la entrada de Guillermo del 13-dic, 7:20 pm, no llegó a C; el log creció a 378 MB con una traza cada 0,4 s).
+    # Ahora: la traza se escribe una vez por error distinto y, a los 2 min sin TradingView, sale un ntfy (y otro al volver).
+    def sin_tv(self, motivo):
+        ahora = time.time()
+        if not getattr(self, "sin_tv_desde", None):
+            self.sin_tv_desde = ahora
+        if not getattr(self, "sin_tv_avisado", False) and ahora - self.sin_tv_desde >= 120:
+            self.sin_tv_avisado = True
+            ntfy("Clic maestro SIN TradingView",
+                 f"Hace {int((ahora - self.sin_tv_desde) / 60)} min que no ve TradingView: tus entradas NO llegan a la cuenta C. "
+                 f"Abre TradingView con --remote-debugging-port={PUERTO} y Paper Trading conectado. ({str(motivo)[:120]})", 5)
+
+    def con_tv(self):
+        if getattr(self, "sin_tv_avisado", False):
+            ntfy("Clic maestro: TradingView de vuelta",
+                 f"Conectado otra vez tras {int((time.time() - self.sin_tv_desde) / 60)} min. Revisa si abriste algo mientras tanto.", 3)
+        self.sin_tv_desde = None
+        self.sin_tv_avisado = False
+
     def correr(self):
         if not TOKEN:
             log.error("Falta la clave (TRADIER_CLIC_TOKEN / CLIC_TOKEN en el .env): no se puede hablar con la Bitácora")
@@ -697,12 +746,28 @@ class Maestro:
             p = d["pos"][0]
             self.pos = {"lado": "C" if p["side"] > 0 else "V", "qty": p["qty"], "sym": p["sym"], "id": p.get("id"), "avg": p["avg"]}
             log.info("Ya había una posición abierta (%s %s @ %s): no se registra como entrada nueva", self.pos["lado"], p["qty"], p["avg"])
+            # 13-dic: pero si C la tiene con otra hora, se corrige a la del fill de TV
+            tf = self.hora_fill(p["sym"], self.pos["lado"])
+            if tf:
+                try:
+                    r = bitacora({"tipo": "hora", "lado": self.pos["lado"], "t": tf})
+                    log.info("   hora del fill %s → C: %s", time.strftime("%H:%M:%S", time.localtime(tf / 1000)),
+                             "sin cambio" if r.get("sinCambio") else ("corregida" if r.get("ok") else r.get("error")))
+                except Exception as e:
+                    log.warning("   hora del fill → C: %s", e)
         self.abiertas = []
         while not STOP.exists():
             try:
                 self.vuelta()
             except Exception as e:
-                log.exception("vuelta: %s", e)
+                firma = f"{type(e).__name__}: {str(e)[:160]}"
+                if firma != getattr(self, "ult_exc", None):
+                    log.exception("vuelta: %s", e)
+                    self.ult_exc = firma
+                if isinstance(e, requests.exceptions.ConnectionError) and f":{PUERTO}" in str(e):
+                    self.sin_tv(e)
+            else:
+                self.ult_exc = None
             time.sleep(0.4)   # 11-dic (tiempos de ejecución): el fill de TV se ve ~0,3 s antes en promedio (antes 1 s)
         log.info("Clic maestro detenido (%s)", STOP.name)
 
