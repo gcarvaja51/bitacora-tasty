@@ -92,9 +92,12 @@ function Send-Ntfy($titulo, $texto, $url) {
 # trae la clave en ?pwd= y el iPhone abre en la app de Zoom.
 function Avisar($titulo, $texto, $link) {
     $pc = $(if ($link) { $link.pc } else { $null }); $cel = $(if ($link) { $link.url } else { $null })
-    if ($Seco) { Write-Output "AVISARIA: $titulo | $texto | PC=$pc | CEL=$cel"; return }
+    if ($Seco) { Write-Output "AVISARIA: $titulo | $texto | PC=$pc | CEL=$(if ($cel) { $cel } else { '(sin link: NO va al celular)' })"; return }
     Show-Toast $titulo $texto $pc
-    Send-Ntfy $titulo $texto $cel
+    # 2026-12-14, Guillermo: "que me llegue el ntfy siempre y cuando haya link, sino no".
+    # Iron Balls agenda (p. ej. 10:30) y pega el Zoom despues: el aviso sin link no sirve en el
+    # celular. Cuando el link llegue, la seccion 3 manda "link de Zoom publicado" con el boton.
+    if ($cel) { Send-Ntfy $titulo $texto $cel } else { Log "ntfy omitido (sin link): $titulo" }
 }
 
 # Link de Zoom para la app de escritorio: zoommtg://zoom.us/join?action=join&confno=<id>&pwd=<clave>.
@@ -306,7 +309,13 @@ try {
     $pend = @($s2.Keys | Where-Object {
         $_ -notin $hechas -and [TimeZoneInfo]::ConvertTime([datetime]::ParseExact($_, 'yyyy-MM-dd HH:mm', $null), $et, [TimeZoneInfo]::Local) -gt $ahora })
     if ($pend) {
-        $ult = $(if (Test-Path $calIntentoF) { [datetime](Get-Content $calIntentoF) } else { [datetime]::MinValue })
+        # 2026-12-14: el 25-nov dos corridas escribieron a la vez y el archivo quedo con DOS
+        # fechas; [datetime] sobre un arreglo fallaba en cada ciclo y las sesiones dejaron de
+        # pasar al calendario durante 19 dias. Se toma la ultima linea legible.
+        $ult = [datetime]::MinValue
+        if (Test-Path $calIntentoF) {
+            try { $ult = [datetime](@(Get-Content $calIntentoF | Where-Object { $_.Trim() })[-1]) } catch { $ult = [datetime]::MinValue }
+        }
         if (($ahora - $ult).TotalMinutes -ge 30) {
             $ahora.ToString('s') | Set-Content $calIntentoF
             Start-Process -WindowStyle Hidden -FilePath $env:ComSpec -ArgumentList "/c `"$CAL_CMD`""
