@@ -17695,6 +17695,17 @@ app.post('/api/fondeo-demo/decision', async (req, res) => {
       if (b.nota === 'desde ntfy') ntfyFondeo({ title: pd.ok ? `➡️ Enviada a TradingView: ${b.lado === 'C' ? 'compra' : 'venta'} ${pd.pedido.contratos} MES` : '⚠️ No se pudo', message: pd.ok ? 'La orden sale en TradingView; desde ahí se registra la cuenta C y el vertical.' : String(pd.error), priority: 3, tags: [pd.ok ? 'arrow_right' : 'warning'] });
       return res.json(pd.ok ? { ok: true, enviadoTV: true, pedido: pd.pedido } : pd);
     }
+    // 13-dic-2026 (Guillermo: "hice el cierre en discord data y vi que en tv seguía abierto"): cerrar en Discord data / ntfy una entrada
+    // nacida en TradingView, con el vigilante vivo, cierra la posición en TradingView; es el plano de TV el que cierra C, al precio real
+    // de esa ejecución (como las entradas). Sin vigilante, C se cierra aquí como antes.
+    if (b.decision === 'cerrar' && b.aTV !== false && maestro.vivo()) {
+      const dTv = fondeoDemo.estado.decisiones.find((x) => x.fecha === String(b.fecha || '') && x.tt === +b.tt && x.lado === String(b.lado || '') && x.fin === +b.fin && x.decision === 'aprobar' && x.origen === 'tv' && !x.cierre && !x.excluida);
+      if (dTv) {
+        const pd = maestro.pedir({ lado: dTv.lado, contratos: 0, senal: null, nota: b.nota || 'cierre desde Discord data', accion: 'cerrar' });
+        if (b.nota === 'desde ntfy') ntfyFondeo({ title: '➡️ Cierre enviado a TradingView', message: 'Al quedar plano en TV se cierra la cuenta C al precio de esa ejecución.', priority: 3, tags: ['arrow_right'] });
+        return res.json(pd.ok ? { ok: true, enviadoTV: true, cierreTV: true, pedido: pd.pedido } : pd);
+      }
+    }
     const r = fondeoDemo.decidir({ fecha: String(b.fecha || ''), tt: b.tt, lado: String(b.lado || ''), fin: b.fin, decision: String(b.decision || ''), nota: b.nota, precioSenal: b.precio, contratos: b.contratos, stop: b.stop, meta: b.meta, mitad: b.mitad }); if (r && r.ok) await Promise.race([fondeoDemo.tick(), new Promise((ok) => setTimeout(ok, 8000))]);
     // 6-dic: la respuesta a un botón de ntfy vuelve como otro aviso (el celular no muestra la respuesta del servidor)
     if (b.nota === 'desde ntfy') ntfyFondeo({ title: r && r.ok ? (b.decision === 'aprobar' ? `✅ Aprobada: ${b.lado === 'C' ? 'compra' : 'venta'} ${b.contratos} MES (cuenta C)` : '❌ Rechazada') : '⚠️ No se pudo', message: r && r.ok ? (b.decision === 'aprobar' ? 'Entra al precio de este minuto. Stop, mitad y TP se ven en /mes.html y en Discord data.' : 'Queda anotada como rechazada.') : String((r && r.error) || 'error'), priority: 3, tags: [r && r.ok ? 'white_check_mark' : 'warning'] });
@@ -17727,10 +17738,10 @@ const maestro = (() => {
   return {
     vivo: () => Date.now() - latido < 20000,
     latir: (i) => { latido = Date.now(); info = i || {}; const fuera = pedidos.filter((p) => Date.now() - p.creado < 60000); pedidos.length = 0; return fuera; },
-    pedir: ({ lado, contratos, senal, nota }) => {
+    pedir: ({ lado, contratos, senal, nota, accion }) => {
       if (!['C', 'V'].includes(lado)) return { ok: false, error: 'lado inválido' };
-      if (!(contratos >= 1 && contratos <= 30)) return { ok: false, error: 'contratos entre 1 y 30' };
-      const pedido = { id: 'pd-' + Date.now(), lado, contratos, senal, nota: String(nota).slice(0, 100), creado: Date.now() };
+      if (accion !== 'cerrar' && !(contratos >= 1 && contratos <= 30)) return { ok: false, error: 'contratos entre 1 y 30' };
+      const pedido = { id: 'pd-' + Date.now(), lado, contratos, senal, nota: String(nota).slice(0, 100), creado: Date.now(), ...(accion === 'cerrar' ? { accion: 'cerrar' } : {}) };
       pedidos.push(pedido); anotar({ tipo: 'pedido', ...pedido });
       return { ok: true, pedido };
     },

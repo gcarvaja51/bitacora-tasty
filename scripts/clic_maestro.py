@@ -264,6 +264,13 @@ class TV:
             pass
         return None
 
+    def cerrar_posicion(self, pos_id, sym, lado, qty):
+        """13-dic: cierre pedido desde Discord data / ntfy. closePosition del bróker (cancela el bracket); si falla, a mercado al revés."""
+        r = self.accion(f"return await br.closePosition('{pos_id}') ?? 'ok';")
+        if isinstance(r, str) and r.startswith("err"):
+            r = self.orden_mercado(sym, "V" if lado == "C" else "C", qty)
+        return r
+
     def orden_mercado(self, sym, lado, qty):
         side = 1 if lado == "C" else -1
         return self.accion(f"return await br.placeOrder({{symbol: '{sym}', side: {side}, qty: {int(qty)}, type: 2}});")
@@ -673,6 +680,15 @@ class Maestro:
                     # el Paper Trading NO acepta el continuo (MES1!): hace falta el contrato. Primero el de la posición abierta; si
                     # no, el del gráfico de MES abierto; si no, MAESTRO_SIMBOLO_ORDEN (el vigente desde el 10-dic: MESH2027).
                     sym = (d["pos"][0]["sym"] if d["pos"] else None) or self.tv.simbolo_mes() or os.environ.get("MAESTRO_SIMBOLO_ORDEN", "CME_MINI:MESH2027")
+                    if pd.get("accion") == "cerrar":   # 13-dic: cierre hecho en Discord data / ntfy → plano en TV (y el plano cierra C)
+                        pp = d["pos"][0] if d["pos"] else None
+                        if pp and ("C" if pp["side"] > 0 else "V") == pd["lado"]:
+                            res = self.tv.cerrar_posicion(pp.get("id") or pp["sym"], pp["sym"], pd["lado"], pp["qty"])
+                            toast(f"Pedido de Discord data / ntfy: CERRAR {int(pp['qty'])} MES", f"en TV → {res}")
+                        else:
+                            r2 = bitacora({"tipo": "cerrar", "lado": pd["lado"], "fills": []})   # TV ya estaba plano: que C cierre igual
+                            toast("Pedido de cierre: TV ya estaba plano", "cuenta C " + ("cerrada" if r2.get("ok") and not r2.get("nada") else str(r2.get("error") or "ya cerrada")))
+                        continue
                     res = self.tv.orden_mercado(sym, pd["lado"], pd["contratos"])
                     self.pedido = {**pd, "puesto": time.time()}
                     toast(f"Pedido de {'Discord data / ntfy'}: {'COMPRA' if pd['lado'] == 'C' else 'VENTA'} {pd['contratos']} MES", f"orden a mercado en TV → {res}")

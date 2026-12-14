@@ -627,7 +627,7 @@ $('panelC').onclick = async (e) => {
   const b = e.target.closest('button[data-fin]'); if (!b) return;
   b.disabled = true; b.textContent = '…';
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: datos.fecha, tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) }).then((x) => x.json()).catch((er) => ({ ok: false, error: er.message }));
-  b.textContent = r.ok ? `cerrada en ${r.decision.cierre.precio}` : '✕ ' + (r.error || 'error');
+  b.textContent = r.ok ? (r.cierreTV ? 'cerrando en TV…' : `cerrada en ${r.decision.cierre.precio}`) : '✕ ' + (r.error || 'error');
   setTimeout(cargarFondeo, 1500);
 };
 

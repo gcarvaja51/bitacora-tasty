@@ -2411,7 +2411,7 @@ $('panelC').addEventListener('click', async (ev) => {
   const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fecha: fechaSesion(), tt: +b.dataset.tt, lado: b.dataset.l, fin: +b.dataset.fin, decision: 'cerrar' }) })
     .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
-  b.textContent = r.ok ? `cerrada en ${r.decision.cierre.precio}` : '✕';
+  b.textContent = r.ok ? (r.cierreTV ? 'cerrando en TV…' : `cerrada en ${r.decision.cierre.precio}`) : '✕';   // 13-dic: entrada de TV → se cierra en TradingView
   if (!r.ok) { b.disabled = false; b.title = 'No se pudo: ' + r.error; }
   cargarDecisiones();   // 3-dic: el servidor responde con la cuenta ya recalculada: se refresca en el acto
 });
