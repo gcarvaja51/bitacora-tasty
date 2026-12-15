@@ -167,7 +167,10 @@ JS_VELA = r"""(() => { try {
       const inf = info.find(x => String(x.name || '').startsWith('Entradas TV'));
       if (!inf) { sinCampo++; continue; }
       const v = vals.find(x => x.id === inf.id);
-      if (v && v.value !== TXT) { v.value = TXT; st.setInputValues(vals); cambio++; }
+      // 15-dic: escribir SOLO este campo. Devolver la lista completa de getInputValues pasaba los colores a número y la rueda de
+      // configuración del CIAR dejaba de abrir (Guillermo: "el indicador CIAR, le doy en la rueda de configuracion pero no abre")
+      let cur = v ? v.value : undefined; try { cur = c._chartWidget.model().model().dataSourceForId(s.id).properties().childs().inputs.childs()[inf.id].value(); } catch (e) {}
+      if (cur !== TXT) { st.setInputValues([{id: inf.id, value: TXT}]); cambio++; }
       n++; } }
   if (cambio && a.saveChartToServer) { try { a.saveChartToServer(() => {}, () => {}); } catch (e) {} }   // 11-dic: para el celular
   return {n, sinCampo, cambio};
@@ -189,7 +192,10 @@ JS_SENALES = r"""(() => { try {
       const inf = info.find(x => String(x.name || '').startsWith('Señales DD'));
       if (!inf) { sinCampo++; continue; }
       const v = vals.find(x => x.id === inf.id);
-      if (v && v.value !== TXT) { v.value = TXT; st.setInputValues(vals); cambio++; }
+      // 15-dic: escribir SOLO este campo. Devolver la lista completa de getInputValues pasaba los colores a número y la rueda de
+      // configuración del CIAR dejaba de abrir (Guillermo: "el indicador CIAR, le doy en la rueda de configuracion pero no abre")
+      let cur = v ? v.value : undefined; try { cur = c._chartWidget.model().model().dataSourceForId(s.id).properties().childs().inputs.childs()[inf.id].value(); } catch (e) {}
+      if (cur !== TXT) { st.setInputValues([{id: inf.id, value: TXT}]); cambio++; }
       n++; } }
   // 11-dic (Guillermo: "revisa si las señales se ven en el celular" · "guárdalo"): el layout tiene el autoguardado apagado y el celular
   // carga lo guardado en la nube; si cambiaron las señales se guarda el layout (con lo demás que tenga pendiente)
