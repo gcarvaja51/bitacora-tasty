@@ -226,7 +226,8 @@ if not na(t0DD_GC) and time_close > t0DD_GC
 G_NE = "Niveles EMA 10/20 (5m · 15m · 30m)"
 atrasNE_GC = input.int(15, "Velas hacia atrás", minval=1, maxval=300, group=G_NE, inline="nex")
 adelNE_GC = input.int(5, "hacia adelante", minval=0, maxval=300, group=G_NE, inline="nex")
-etiqNE_GC = input.bool(true, "Etiqueta al final de cada línea", group=G_NE)
+etiqNE_GC = input.bool(true, "Etiqueta al final de cada línea", group=G_NE, inline="net")
+precioNE_GC = input.bool(false, "con el precio", group=G_NE, inline="net")  // 15-dic: "quita el valor del strike, no es necesario"
 ver5NE_GC = input.bool(true, "5m", group=G_NE, inline="ne5")
 c5aNE_GC = input.color(color.red, "EMA 10", group=G_NE, inline="ne5")
 c5bNE_GC = input.color(color.red, "EMA 20", group=G_NE, inline="ne5")
@@ -276,4 +277,4 @@ if barstate.islast
             c = array.get(cols, i)
             array.push(lNE_GC, line.new(x1, v, x2, v, xloc=xloc.bar_index, color=c, style=estiloNE_GC(array.get(ests, i)), width=array.get(gros, i)))
             if etiqNE_GC
-                array.push(eNE_GC, label.new(x2, v, array.get(nomb, i) + " " + str.tostring(v, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.new(c, 100), textcolor=c, size=size.small))
+                array.push(eNE_GC, label.new(x2, v, array.get(nomb, i) + (precioNE_GC ? " " + str.tostring(v, format.mintick) : ""), xloc=xloc.bar_index, style=label.style_label_left, color=color.new(c, 100), textcolor=c, size=size.small))
