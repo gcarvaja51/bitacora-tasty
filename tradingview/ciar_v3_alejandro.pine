@@ -249,6 +249,8 @@ estiloNE_GC(string e) => e == "Rayada" ? line.style_dashed : e == "Sólida" ? li
 // valor EN VIVO (el de la vela que se forma, igual a la punta de la curva); la opción del final vuelve a la última vela cerrada.
 // (va al final de las opciones para no correr los in_N de las de arriba)
 cerradaNE_GC = input.bool(false, "Solo velas cerradas (no se mueve hasta que cierra la vela)", group=G_NE)
+// 15-dic: "las letras que dicen 5mE10 etc ponlas mas a la derecha, mas cerca al eje vertical" (al final, para no correr los in_N)
+derNE_GC = input.int(8, "Etiquetas: velas a la derecha del final de la línea (el texto TERMINA ahí)", minval=0, maxval=200, group=G_NE)
 emaCerradaNE_GC(string tf, int n) => cerradaNE_GC ? request.security(syminfo.tickerid, tf, ta.ema(close, n)[1], lookahead=barmerge.lookahead_on) : request.security(syminfo.tickerid, tf, ta.ema(close, n))
 
 e10_5NE = emaCerradaNE_GC("5", 10)
@@ -281,4 +283,4 @@ if barstate.islast
             c = array.get(cols, i)
             array.push(lNE_GC, line.new(x1, v, x2, v, xloc=xloc.bar_index, color=c, style=estiloNE_GC(array.get(ests, i)), width=array.get(gros, i)))
             if etiqNE_GC
-                array.push(eNE_GC, label.new(x2, v, array.get(nomb, i) + (precioNE_GC ? " " + str.tostring(v, format.mintick) : ""), xloc=xloc.bar_index, style=label.style_label_left, color=color.new(c, 100), textcolor=c, size=size.small))
+                array.push(eNE_GC, label.new(x2 + derNE_GC, v, array.get(nomb, i) + (precioNE_GC ? " " + str.tostring(v, format.mintick) : ""), xloc=xloc.bar_index, style=label.style_label_right, color=color.new(c, 100), textcolor=c, size=size.small))
