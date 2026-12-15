@@ -144,7 +144,7 @@
  },
  "2026-12-09": {
   "ciclos_confluencia": 884,
-  "capas": 654,
+  "capas": 659,
   "hiro_minutos": 393,
   "velas_spx": 393,
   "gexbot_propio": 120,
@@ -155,7 +155,7 @@
  },
  "2026-12-10": {
   "ciclos_confluencia": 935,
-  "capas": 814,
+  "capas": 830,
   "hiro_minutos": 393,
   "velas_spx": 393,
   "gexbot_propio": 132,
@@ -166,7 +166,7 @@
  },
  "2026-12-11": {
   "ciclos_confluencia": 900,
-  "capas": 648,
+  "capas": 652,
   "hiro_minutos": 393,
   "velas_spx": 393,
   "gexbot_propio": 132,
@@ -177,7 +177,7 @@
  },
  "2026-12-14": {
   "ciclos_confluencia": 1042,
-  "capas": 644,
+  "capas": 650,
   "hiro_minutos": 393,
   "velas_spx": 393,
   "gexbot_propio": 133,
@@ -185,5 +185,16 @@
   "sigma_lecturas": 0,
   "volcado_canales": 23,
   "gamma_propia_minutos": 390
+ },
+ "2026-12-15": {
+  "ciclos_confluencia": 474,
+  "capas": 304,
+  "hiro_minutos": 393,
+  "velas_spx": 393,
+  "gexbot_propio": 72,
+  "tradytics_gexz": 28,
+  "sigma_lecturas": 0,
+  "volcado_canales": 18,
+  "gamma_propia_minutos": 391
  }
 }
