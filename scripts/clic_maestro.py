@@ -30,6 +30,7 @@ import logging
 import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 import requests
@@ -137,13 +138,17 @@ JS_TABLERO = r"""(() => { try {
       document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
     el.addEventListener('click', (ev) => { const b = ev.target.closest('.mo-cerrar'); if (!b || b.dataset.ya) return;
       b.dataset.ya = '1'; b.textContent = 'CERRANDO…'; window.__mCerrarOpc = Date.now(); });
+    // 14-dic (Guillermo: "se queda la información en el tv MES con el tema del cierre, bórralo"): QUITAR esconde el resumen del
+    // vertical cerrado en el acto; el vigilante recoge la marca y no lo vuelve a dibujar.
+    el.addEventListener('click', (ev) => { if (!ev.target.closest('.mo-quitar')) return; window.__mQuitarOpc = Date.now(); el.remove(); });
   }
   fijar(el);
   const html = filas.map((f, i) => i === 0
       ? '<div class="mo-cab" style="cursor:move;font-weight:700;color:#fff;margin-bottom:4px">' + f[0] + '</div>'
       : '<div style="display:flex;justify-content:space-between;gap:14px;line-height:1.6"><span style="color:#8a94a6">' + f[0] +
         '</span><b style="color:' + (f[2] || '#d1d4dc') + '">' + f[1] + '</b></div>').join('') +
-    (boton ? '<div class="mo-cerrar" style="margin-top:7px;text-align:center;background:#c62828;color:#fff;font-weight:700;border-radius:5px;padding:6px;cursor:pointer;letter-spacing:.5px">' + boton + '</div>' : '');
+    (boton === 'QUITAR' ? '<div class="mo-quitar" style="margin-top:7px;text-align:center;background:#363a45;color:#d1d4dc;font-weight:700;border-radius:5px;padding:6px;cursor:pointer;letter-spacing:.5px">QUITAR</div>' : '') +
+    (boton && boton !== 'QUITAR' ? '<div class="mo-cerrar" style="margin-top:7px;text-align:center;background:#c62828;color:#fff;font-weight:700;border-radius:5px;padding:6px;cursor:pointer;letter-spacing:.5px">' + boton + '</div>' : '');
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   return 'ok';
 } catch (e) { return 'err ' + e; } })()"""
@@ -339,6 +344,9 @@ class TV:
     def senales(self, lista):
         txt = ",".join(f"{s['t']}:{s['lado']}:{s['tt']}:{1 if s['vale'] else 0}" for s in lista)
         return self._eval_todas(JS_SENALES % {"pre": PREFIJO, "txt": json.dumps(txt)})
+
+    def boton_quitar(self):
+        return self._eval("(() => { const f = window.__mQuitarOpc || 0; window.__mQuitarOpc = 0; return f; })()")
 
     def boton_cerrar(self):
         return self._eval("(() => { const f = window.__mCerrarOpc || 0; window.__mCerrarOpc = 0; return f; })()")
@@ -548,12 +556,22 @@ class Maestro:
                 self.ult_niv = None
             if t and t.get("cerradaEn"):
                 if not self.cerrada_vista or self.cerrada_vista[0] != t["id"]:
-                    self.cerrada_vista = (t["id"], time.time() + 15 * 60)
-                    log.info("📕 Opciones cerradas: %s %s → %s (%s)", t["estructura"], t["strikes"], usd(t.get("pnl")), t.get("motivo"))
+                    # 14-dic: los 15 min se cuentan desde la hora real del cierre, no desde que el vigilante lo ve
+                    # (antes, reiniciar el vigilante volvía a mostrar 15 min un cierre viejo)
+                    try:
+                        fin = datetime.fromisoformat(t["cerradaEn"].replace("Z", "+00:00")).timestamp() + 15 * 60
+                    except Exception:
+                        fin = time.time() + 15 * 60
+                    self.cerrada_vista = (t["id"], fin)
+                    if time.time() < fin:
+                        log.info("📕 Opciones cerradas: %s %s → %s (%s)", t["estructura"], t["strikes"], usd(t.get("pnl")), t.get("motivo"))
+                if self.tv.boton_quitar():
+                    self.cerrada_vista = (t["id"], 0)
+                    log.info("   resumen del vertical cerrado: QUITAR desde TV")
                 if time.time() < self.cerrada_vista[1]:
                     self.tv.tablero([[f"OPCIONES · {t['estructura']} {t['strikes']}"],
                                      ["Cerrada", f"{usd(t.get('pnl'))}{pct_txt(t.get('pct'))}", "#26a69a" if (t.get("pnl") or 0) >= 0 else "#ef5350"],
-                                     ["Motivo", MOTIVOS.get(t.get("motivo"), t.get("motivo") or "—")]])
+                                     ["Motivo", MOTIVOS.get(t.get("motivo"), t.get("motivo") or "—")]], "QUITAR")
                     return
             self.tv.tablero(None)
             return
