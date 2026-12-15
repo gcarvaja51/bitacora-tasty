@@ -2111,9 +2111,13 @@ const usdM = (b) => { const v = +b || 0, a = Math.abs(v); return (v > 0 ? '+' : 
 const perfilPropio = () => { const u = gp && gp.length ? gp[gp.length - 1] : null; return u && u.perfil ? u : null; };
 // 8-dic (v193, Guillermo: "si debemos poner uno de los dos valores en números más grandes, ¿cuál?"): el de VOLUMEN va grande y en su
 // color (verde frena, rojo acelera): es el flujo de hoy, el que mueve el precio intradía. OI y total chicos debajo; ⚠ si el OI va al revés.
-const bloqueDinero = (v, oi, at) => { v = +v || 0; oi = +oi || 0; const col = v < 0 ? '#ef4444' : v > 0 ? '#22c55e' : '#a1a1aa';
-  return `<div style="margin-top:4px">💵 Dinero por volumen (hoy): <span style="font-size:17px;font-weight:700;color:${col}">${usdM(v)}</span> <span style="color:${col}">${v < 0 ? 'acelera' : v > 0 ? 'frena' : ''}</span></div>`
-    + `<div class="g" style="font-size:11px">OI ${usdM(oi)} · total ${usdM(v + oi)}${v && oi && Math.sign(v) !== Math.sign(oi) ? ' · ⚠ el OI va al lado contrario' : ''}<br>Lo que compran o venden los dealers por cada 1 % que se mueva el SPX (cálculo propio${at ? ', ' + hh(at) : ''}).</div>`; };
+// 15-dic (Guillermo: "deberíamos poner el valor en números más grandes del OI... ahí sí calzan los valores"): ahora el grande es
+// el de OI (contratos abiertos), el que publica Sigma Terminal por strike (6950: Sigma 1.42B, propio −1.40B neto); volumen debajo.
+const usdM2 = (b) => { const v = +b || 0; return (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + Math.abs(v).toFixed(2) + "B"; };
+const bloqueDinero = (v, oi, at) => { v = +v || 0; oi = +oi || 0; const cv = v < 0 ? '#ef4444' : v > 0 ? '#22c55e' : '#a1a1aa', co = oi < 0 ? '#ef4444' : oi > 0 ? '#22c55e' : '#a1a1aa';
+  return `<div style="margin-top:4px">💵 Dinero por OI (contratos abiertos): <span style="font-size:17px;font-weight:700;color:${co}">${usdM2(oi)}</span> <span style="color:${co}">${oi < 0 ? 'acelera' : oi > 0 ? 'frena' : ''}</span></div>`
+    + `<div style="font-size:12px">Volumen (hoy): <b style="color:${cv}">${usdM(v)}</b> · total ${usdM(v + oi)}${v && oi && Math.sign(v) !== Math.sign(oi) ? ' · ⚠ el volumen va al lado contrario del OI' : ''}</div>`
+    + `<div class="g" style="font-size:11px">Lo que compran o venden los dealers por cada 1 % que se mueva el SPX, solo vencimiento de hoy (cálculo propio${at ? ', ' + hh(at) : ''}). El OI es el que se compara con Sigma Terminal.</div>`; };
 const dineroStrike = (k, perfil, at) => { const r = (perfil || []).find((x) => +x[0] === +k);
   return r ? bloqueDinero(r[1], r[2], at) : ''; };
 const AY = {
