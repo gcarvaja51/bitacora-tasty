@@ -54,7 +54,25 @@ def tamano_remoto(ruta):
     return n, b
 
 
+def en_hotspot():
+    """15-dic (Guillermo: "si, que se salten con el hotspot"): ¿el PC sale a internet por el hotspot del iPhone?"""
+    try:
+        out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=20,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
+        m = re.search(r"^\s*SSID\s*:\s*(.+)$", out, re.M)
+        ssid = m.group(1).strip() if m else ""
+        r = subprocess.run(["route", "print", "0.0.0.0"], capture_output=True, text=True, timeout=20,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
+        return ("iphone" in ssid.lower() or "172.20.10.1" in r), ssid
+    except Exception:
+        return False, ""
+
+
 def main():
+    hs, ssid = en_hotspot()
+    if hs:   # datos móviles: no se sube ~1 GB por día; las carpetas quedan en el PC y se archivan en la próxima corrida
+        log(f"conectado al hotspot ({ssid or '172.20.10.1'}): no se archiva nada hoy")
+        return 0
     if not (MEGA / "mega-put.bat").exists():
         log("no encuentro MEGAcmd; no se archiva nada")
         return 1

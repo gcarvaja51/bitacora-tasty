@@ -70,6 +70,11 @@ foreach ($foto in @(@{ n = 'ejecuciones'; u = '/api/tradier/executions' }, @{ n 
 
 # ── 3. MEGA ─────────────────────────────────────────────────
 $subidos = 0; $megaOk = $true
+# 15-dic (Guillermo: "si, que se salten con el hotspot"): con el PC en el hotspot del iPhone no se sube nada a MEGA
+# (datos moviles); lo pendiente queda en _subidos_mega.json y sube solo en la proxima corrida con otra red.
+$ssid = ((netsh wlan show interfaces) | Select-String '^\s*SSID\s*:' | Select-Object -First 1) -replace '^\s*SSID\s*:\s*', ''
+$gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+if ($ssid -match 'iphone' -or $gw -eq '172.20.10.1') { $SinMega = $true; Log "MEGA omitido: conectado al hotspot ($ssid, $gw)" }
 if (-not $SinMega) {
     $estado = @{}
     if (Test-Path $ESTADO) { (Get-Content $ESTADO -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $estado[$_.Name] = $_.Value } }
