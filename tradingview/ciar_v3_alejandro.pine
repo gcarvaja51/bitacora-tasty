@@ -217,3 +217,63 @@ if not na(t0DD_GC) and time_close > t0DD_GC
         label.new(bar_index, low, textoDD_GC ? txtC_DD : "", xloc=xloc.bar_index, yloc=yloc.belowbar, color=colC_DD, style=estUpDD_GC, textcolor=formaDD_GC == "Etiqueta" ? cTextoDD_GC : colC_DD, size=sizeDD_GC, tooltip=tipC_DD)
     if txtV_DD != ""
         label.new(bar_index, high, textoDD_GC ? txtV_DD : "", xloc=xloc.bar_index, yloc=yloc.abovebar, color=colV_DD, style=estDnDD_GC, textcolor=formaDD_GC == "Etiqueta" ? cTextoDD_GC : colV_DD, size=sizeDD_GC, tooltip=tipV_DD)
+
+// ── Niveles EMA 10/20 de 5m, 15m y 30m (15-dic-2026, Guillermo: "programa para marcar las 2 lineas horizontales de las emas
+// 5, 15 y 30. que me permita escoger los colores y el tipo de linea. las emas 30 que las marque de violeta punteada"; antes:
+// "las de 5 min de color rojo punteado y las de 15 min de color amarillo punteado, una linea que marque unas 15 velas hacia
+// atras y 5 velas hacia adelante... apenas se cierre la vela y se muevan las emas se debe actualizar"). Agregado al final;
+// nada de lo de arriba cambia. Valor de la última vela CERRADA de cada temporalidad (no repinta mientras la vela se forma).
+G_NE = "Niveles EMA 10/20 (5m · 15m · 30m)"
+atrasNE_GC = input.int(15, "Velas hacia atrás", minval=1, maxval=300, group=G_NE, inline="nex")
+adelNE_GC = input.int(5, "hacia adelante", minval=0, maxval=300, group=G_NE, inline="nex")
+etiqNE_GC = input.bool(true, "Etiqueta al final de cada línea", group=G_NE)
+ver5NE_GC = input.bool(true, "5m", group=G_NE, inline="ne5")
+c5aNE_GC = input.color(color.red, "EMA 10", group=G_NE, inline="ne5")
+c5bNE_GC = input.color(color.red, "EMA 20", group=G_NE, inline="ne5")
+e5NE_GC = input.string("Punteada", "", options=["Punteada", "Rayada", "Sólida"], group=G_NE, inline="ne5")
+g5NE_GC = input.int(1, "", minval=1, maxval=4, group=G_NE, inline="ne5")
+ver15NE_GC = input.bool(true, "15m", group=G_NE, inline="ne15")
+c15aNE_GC = input.color(color.yellow, "EMA 10", group=G_NE, inline="ne15")
+c15bNE_GC = input.color(color.yellow, "EMA 20", group=G_NE, inline="ne15")
+e15NE_GC = input.string("Punteada", "", options=["Punteada", "Rayada", "Sólida"], group=G_NE, inline="ne15")
+g15NE_GC = input.int(1, "", minval=1, maxval=4, group=G_NE, inline="ne15")
+ver30NE_GC = input.bool(true, "30m", group=G_NE, inline="ne30")
+c30aNE_GC = input.color(#9c27b0, "EMA 10", group=G_NE, inline="ne30")
+c30bNE_GC = input.color(#9c27b0, "EMA 20", group=G_NE, inline="ne30")
+e30NE_GC = input.string("Punteada", "", options=["Punteada", "Rayada", "Sólida"], group=G_NE, inline="ne30")
+g30NE_GC = input.int(1, "", minval=1, maxval=4, group=G_NE, inline="ne30")
+
+estiloNE_GC(string e) => e == "Rayada" ? line.style_dashed : e == "Sólida" ? line.style_solid : line.style_dotted
+emaCerradaNE_GC(string tf, int n) => request.security(syminfo.tickerid, tf, ta.ema(close, n)[1], lookahead=barmerge.lookahead_on)
+
+e10_5NE = emaCerradaNE_GC("5", 10)
+e20_5NE = emaCerradaNE_GC("5", 20)
+e10_15NE = emaCerradaNE_GC("15", 10)
+e20_15NE = emaCerradaNE_GC("15", 20)
+e10_30NE = emaCerradaNE_GC("30", 10)
+e20_30NE = emaCerradaNE_GC("30", 20)
+
+var array<line> lNE_GC = array.new<line>()
+var array<label> eNE_GC = array.new<label>()
+if barstate.islast
+    for l in lNE_GC
+        line.delete(l)
+    for e in eNE_GC
+        label.delete(e)
+    array.clear(lNE_GC)
+    array.clear(eNE_GC)
+    x1 = bar_index - atrasNE_GC
+    x2 = bar_index + adelNE_GC
+    vals = array.from(e10_5NE, e20_5NE, e10_15NE, e20_15NE, e10_30NE, e20_30NE)
+    vers = array.from(ver5NE_GC, ver5NE_GC, ver15NE_GC, ver15NE_GC, ver30NE_GC, ver30NE_GC)
+    cols = array.from(c5aNE_GC, c5bNE_GC, c15aNE_GC, c15bNE_GC, c30aNE_GC, c30bNE_GC)
+    ests = array.from(e5NE_GC, e5NE_GC, e15NE_GC, e15NE_GC, e30NE_GC, e30NE_GC)
+    gros = array.from(g5NE_GC, g5NE_GC, g15NE_GC, g15NE_GC, g30NE_GC, g30NE_GC)
+    nomb = array.from("5m E10", "5m E20", "15m E10", "15m E20", "30m E10", "30m E20")
+    for i = 0 to 5
+        v = array.get(vals, i)
+        if array.get(vers, i) and not na(v)
+            c = array.get(cols, i)
+            array.push(lNE_GC, line.new(x1, v, x2, v, xloc=xloc.bar_index, color=c, style=estiloNE_GC(array.get(ests, i)), width=array.get(gros, i)))
+            if etiqNE_GC
+                array.push(eNE_GC, label.new(x2, v, array.get(nomb, i) + " " + str.tostring(v, format.mintick), xloc=xloc.bar_index, style=label.style_label_left, color=color.new(c, 100), textcolor=c, size=size.small))
