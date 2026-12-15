@@ -173,6 +173,17 @@ JS_VELA = r"""(() => { try {
       if (cur !== TXT) { st.setInputValues([{id: inf.id, value: TXT}]); cambio++; }
       n++; } }
   if (cambio && a.saveChartToServer) { try { a.saveChartToServer(() => {}, () => {}); } catch (e) {} }   // 11-dic: para el celular
+  // 15-dic (Guillermo: "la marca fucsia la veo cuando toco algo que tenga que ver con el CIAR... es como si se camuflara... tengo
+  // que mover el mouse"): dos causas. (1) En el gráfico izquierdo del MES el CIAR estaba DETRÁS de las velas (zorder −190000 contra 0
+  // de la serie): la vela fucsia se calculaba pero la tapaba la vela normal, y solo salía al seleccionar el CIAR. Se lo sube al
+  // frente en cada pasada (bringToFront del API no lo movía; setZorder sí). (2) Al cambiar el campo, TV recalcula pero no repinta
+  // hasta que se mueve el mouse: se fuerza el repintado a los 3 y 8 s.
+  for (let i = 0; i < a.chartsCount(); i++) { const c = a.chart(i); if (!String(c.symbol()).startsWith(PRE)) continue;
+    try { const m = c._chartWidget.model().model(), z0 = m.mainSeries().zorder();
+      for (const d of m.panes().flatMap(p => p.dataSources())) { if (!/CIAR/.test((d.metaInfo && d.metaInfo().shortDescription) || '')) continue;
+        if (d.zorder() <= z0 && d.setZorder) { d.setZorder(z0 + 10000); cambio++; } }
+      if (cambio) for (const ms of [3000, 8000]) setTimeout(() => { try { m.fullUpdate(); } catch (e) {} }, ms);
+    } catch (e) {} }
   return {n, sinCampo, cambio};
 } catch (e) { return {error: String(e)}; } })()"""
 
@@ -200,6 +211,9 @@ JS_SENALES = r"""(() => { try {
   // 11-dic (Guillermo: "revisa si las señales se ven en el celular" · "guárdalo"): el layout tiene el autoguardado apagado y el celular
   // carga lo guardado en la nube; si cambiaron las señales se guarda el layout (con lo demás que tenga pendiente)
   if (cambio && a.saveChartToServer) { try { a.saveChartToServer(() => {}, () => {}); } catch (e) {} }
+  // 15-dic: repintar tras el cambio (TV recalcula pero no redibuja hasta que se mueve el mouse; ver JS_VELA)
+  if (cambio) for (let i = 0; i < a.chartsCount(); i++) { const c = a.chart(i); if (!String(c.symbol()).startsWith(PRE)) continue;
+    try { const m = c._chartWidget.model().model(); for (const ms of [3000, 8000]) setTimeout(() => { try { m.fullUpdate(); } catch (e) {} }, ms); } catch (e) {} }
   return {n, sinCampo, cambio};
 } catch (e) { return {error: String(e)}; } })()"""
 
