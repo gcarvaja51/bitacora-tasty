@@ -37,7 +37,23 @@ const payload = {
   hora: (d.at || '').slice(11, 16), fin: d.ancla_ts || null,
   feriados: CAL.feriados || [], medios: CAL.mediosDias || [],
 };
-const js = `(async () => {
+// 15-dic (Guillermo: "en tv en el spx se ven unas barras horizontales, borrémoslas"): el histograma de GexBot y la línea
+// Gamma Flip GB YA NO se dibujan en TradingView. Cada ciclo solo borra lo que haya quedado y apaga el redibujo por zoom.
+// Para volver a dibujar: DIBUJO_APAGADO = false. (La lectura sigue llegando a Discord data en la bitácora.)
+const DIBUJO_APAGADO = true;
+const jsBorrar = `(() => {
+  const w = window.TradingViewApi; if (!w) return 'pestaña sin gráfico';
+  window.__gbDibujar = async () => null; window.__gbDibujarYa = async () => null;
+  let n = 0;
+  for (let i = 0; i < w.chartsCount(); i++) {
+    const c = w.chart(i);
+    for (const id of ((window.__gbIds || {})[i] || [])) { try { c.removeEntity(id); n++; } catch (e) {} }
+    for (const s of c.getAllShapes()) { try { const t = (c.getShapeById(s.id).getProperties().text || '') + ''; if (/GexBot Classic|Gamma Flip GB/.test(t)) { c.removeEntity(s.id); n++; } } catch (e) {} }
+  }
+  window.__gbIds = {};
+  return 'dibujo de GexBot apagado: ' + n + ' figuras borradas';
+})()`;
+const js = DIBUJO_APAGADO ? jsBorrar : `(async () => {
   const P = ${JSON.stringify(payload)};
   const w = window.TradingViewApi;
   if (!w) return 'pestaña sin gráfico';
