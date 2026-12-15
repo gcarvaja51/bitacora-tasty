@@ -245,7 +245,11 @@ e30NE_GC = input.string("Punteada", "", options=["Punteada", "Rayada", "Sólida"
 g30NE_GC = input.int(1, "", minval=1, maxval=4, group=G_NE, inline="ne30")
 
 estiloNE_GC(string e) => e == "Rayada" ? line.style_dashed : e == "Sólida" ? line.style_solid : line.style_dotted
-emaCerradaNE_GC(string tf, int n) => request.security(syminfo.tickerid, tf, ta.ema(close, n)[1], lookahead=barmerge.lookahead_on)
+// 15-dic: "la marca de la linea horizontal de emas en 5 min no coincide con las lineas que veo en el grafico": por defecto va el
+// valor EN VIVO (el de la vela que se forma, igual a la punta de la curva); la opción del final vuelve a la última vela cerrada.
+// (va al final de las opciones para no correr los in_N de las de arriba)
+cerradaNE_GC = input.bool(false, "Solo velas cerradas (no se mueve hasta que cierra la vela)", group=G_NE)
+emaCerradaNE_GC(string tf, int n) => cerradaNE_GC ? request.security(syminfo.tickerid, tf, ta.ema(close, n)[1], lookahead=barmerge.lookahead_on) : request.security(syminfo.tickerid, tf, ta.ema(close, n))
 
 e10_5NE = emaCerradaNE_GC("5", 10)
 e20_5NE = emaCerradaNE_GC("5", 20)
