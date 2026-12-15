@@ -17666,12 +17666,42 @@ async function avisarSenalesFondeo() {
     }
     if (nuevos) {
       avisosNtfy[fecha] = [...hechos];
-      for (const f of Object.keys(avisosNtfy).sort().slice(0, -5)) delete avisosNtfy[f];   // guarda los últimos 5 días
+      for (const f of Object.keys(avisosNtfy).filter((k) => k !== 'quemas').sort().slice(0, -5)) delete avisosNtfy[f];   // guarda los últimos 5 días (14-dic: 'quemas' no es un día)
       fs.writeFile(AVISOS_NTFY_FILE, JSON.stringify(avisosNtfy), () => {});
     }
   } catch (e) { console.error('[fondeo-ntfy]', e.message); }
 }
 if (!MODO_PRUEBAS) setInterval(avisarSenalesFondeo, 30000);
+// 14-dic (Guillermo: "si una cuenta se quema la analizamos... de inmediato y al siguiente día reiniciamos" · "avísame por NTFY"):
+// un ntfy (prioridad 5) la primera vez que una cuenta de la prueba se quema, sea en vivo (hoy.quemada: tocó el piso en la sesión)
+// o al cierre del día (estado QUEMADA: drawdown o inactividad). Una sola vez por cuenta y día de quema (registro en
+// avisosNtfy.quemas, mismo archivo que las señales). Procedimiento: PLAN_PRUEBA_FONDEO.md § 7b.
+async function avisarQuemaFondeo() {
+  if (MODO_PRUEBAS || !IS_PRODUCTION || process.env.FONDEO_NTFY_APAGADO === '1') return;
+  try {
+    const info = fondeoDemo.info();
+    const hechos = avisosNtfy.quemas = avisosNtfy.quemas || {};
+    let nuevos = false;
+    for (const c of info.cuentas) {
+      const enVivo = c.hoy && c.hoy.quemada;
+      const quemada = c.estado === 'QUEMADA' || enVivo;
+      if (!quemada) continue;
+      const dia = c.estado === 'QUEMADA' ? (c.fechaEstado || (c.hoy && c.hoy.fecha)) : c.hoy.fecha;
+      const clave = `${c.id}|${c.inicio}|${dia}`;
+      if (hechos[clave]) continue;
+      hechos[clave] = new Date().toISOString(); nuevos = true;
+      const motivo = c.motivoEstado || 'drawdown máximo';
+      await ntfyFondeo({
+        title: `🔥 Cuenta ${c.etiqueta} QUEMADA (prueba de fondeo)`,
+        message: `${c.nombre}. Motivo: ${motivo}${enVivo ? ` (tocó el piso a las ${c.hoy.quemada}, hora NY)` : ''}. Saldo ${Math.round(c.saldoVivo ?? c.saldo)} · piso ${Math.round(c.piso)} · ${c.trades} operaciones, ${c.aciertoPct} % de acierto.\nHoy: autopsia y mejoras. Mañana se reinicia (plan § 7b).`,
+        priority: 5, tags: ['fire'],
+        actions: [{ action: 'view', label: 'Ver la prueba', url: URL_PUBLICA + '/fondeo.html' }],
+      });
+    }
+    if (nuevos) fs.writeFile(AVISOS_NTFY_FILE, JSON.stringify(avisosNtfy), () => {});
+  } catch (e) { console.error('[fondeo-quema]', e.message); }
+}
+if (!MODO_PRUEBAS) setInterval(avisarQuemaFondeo, 60000);
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")
 // 3-dic: la respuesta espera el recálculo de la cuenta (un cierre, una aprobación o un ajuste ya se ven al volver)
 // 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): STOP / REANUDAR por cuenta.
