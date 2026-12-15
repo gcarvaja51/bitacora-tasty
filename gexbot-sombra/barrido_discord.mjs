@@ -535,9 +535,17 @@ async function continuo(prueba, sinHorarioMin = 0) {
   const abrirTodo = async () => {
     const t0 = Date.now();
     abiertoEn = t0;
-    try { if (b) await b.close(); } catch {}
-    b = await abrir(true);
-    page = (await b.pages())[0] || await b.newPage();
+    // 15-dic: tras un corte de internet la reapertura se colgó 49 min (11:03→11:53, HIRO sin datos): el goto tiene
+    // tope de 90 s, pero cerrar el navegador muerto / lanzar el nuevo no tenían ninguno. Ahora cada paso tiene tope
+    // y el Chromium viejo se mata a la fuerza; si algo pasa del tope, el bucle reintenta en 30 s.
+    const conLimite = (p, ms, que) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`${que}: pasó de ${ms / 1000} s`)), ms))]);
+    if (b) {
+      const viejo = b; b = null;
+      try { await conLimite(viejo.close(), 10000, 'cerrar navegador'); } catch {}
+      try { viejo.process()?.kill('SIGKILL'); } catch {}
+    }
+    b = await conLimite(abrir(true), 60000, 'abrir navegador');
+    page = (await conLimite(b.pages(), 15000, 'pestañas'))[0] || await conLimite(b.newPage(), 15000, 'pestaña nueva');
     await page.goto(`https://discord.com/channels/${GUILD}/${BOLA8}`, { waitUntil: 'domcontentloaded', timeout: 90000 }).catch((e) => log('continuo: carga inicial lenta (' + e.message + ')'));
     log(`continuo: navegador y Discord cargados en ${seg(t0)}s`);
   };
