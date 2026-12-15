@@ -286,13 +286,15 @@ function pintarTablero(cfg) {
   const ops = Object.fromEntries(Object.keys(cta).map((id) => [id, operaciones(cta[id])]));
   const m = (id, f = () => true) => metricas((ops[id] || []).filter(f));
   const mc = m('C'), ma = m('A'), mb = m('B'), dist = distMinima(cta.C, cfg);
+  const otras = [['A', 'A'], ['B', 'B'], ['D', 'D1'], ['D2', 'D2']].filter(([id]) => cta[id]).map(([id, et]) => [id, et, m(id)]);
   const pf = (x) => (x == null ? '—' : x === Infinity ? '∞' : x.toFixed(1).replace('.', ','));
   const crit = [
     ['Muestra', `${mc.n} de ${CRIT.n} operaciones`, mc.n >= CRIT.n ? 'v' : mc.n >= CRIT.n / 2 ? 'a' : 'r', 'Sin muestra no hay conclusión: tu norma de ~30'],
     ['Rentabilidad', `neto ${usd(mc.neto)} (comisiones incluidas)`, mc.n === 0 ? 'g' : mc.neto > 0 ? 'v' : 'r', 'Lo básico: que deje plata'],
     ['Calidad', `cada $1 perdido devuelve $${pf(mc.pf)}`, mc.pf == null ? 'g' : mc.pf >= CRIT.pf ? 'v' : mc.pf >= 1 ? 'a' : 'r', `Meta: $${CRIT.pf.toFixed(1).replace('.', ',')} o más. Con menos, unas malas rachas lo borran`],
     ['Riesgo', `lo más cerca que estuvo del piso: ${usd(dist)}`, dist >= CRIT.distMin ? 'v' : dist >= CRIT.distMin / 2 ? 'a' : 'r', 'Nunca a menos de $1.000 de los $2.000 que quema MFFU'],
-    ['Tu criterio aporta', `C ${usd(mc.neto)} · A ${usd(ma.neto)} · B ${usd(mb.neto)}`, mc.n === 0 ? 'g' : mc.neto > Math.max(ma.neto, mb.neto) ? 'v' : mc.neto > Math.min(ma.neto, mb.neto) ? 'a' : 'r', 'Si C no le gana a A y B, conviene dejar que entre el sistema solo'],
+    // 15-dic (Guillermo: "aquí hacen falta las demás estrategias, para valorarlas todas"): C contra TODAS las demás cuentas (A, B, D1, D2)
+    ['Tu criterio aporta', `C ${usd(mc.neto)} · ` + otras.map(([id, et, x]) => `${et} ${usd(x.neto)}`).join(' · '), mc.n === 0 || !otras.length ? 'g' : mc.neto > Math.max(...otras.map((o) => o[2].neto)) ? 'v' : mc.neto > Math.min(...otras.map((o) => o[2].neto)) ? 'a' : 'r', 'Si C no le gana a las estrategias automáticas (A, B, D1, D2), conviene dejar que entre el sistema solo'],
   ];
   const verdes = crit.filter((x) => x[2] === 'v').length;
   const ver = verdes === crit.length ? '<span class="pos">✅ ENTRADA DEMOSTRADA: se puede pasar a la Fase 2 (replicar)</span>'
