@@ -433,6 +433,8 @@ class Maestro:
         self.ult_reg = 0
         self.ult_sen = 0           # señales 15m / 5m de Discord data en el gráfico (cada 30 s)
         self.sen_firma = None
+        self.c_visto = None        # 16-dic: última vez que la Bitácora tenía abierta en C la posición de TV (None = todavía no la vio)
+        self.c_vivo = False        # la Bitácora ya simuló la cuenta C (tras un despliegue tarda unos segundos)
 
     # niveles que TradingView tiene ahora en las órdenes de la posición
     def niveles_tv(self, ords, lado):
@@ -467,6 +469,7 @@ class Maestro:
         if self.pedido and self.pedido["lado"] == lado and time.time() - self.pedido["puesto"] < 30:
             senal = self.pedido.get("senal")
         self.pedido = None
+        self.c_visto = None
         r = bitacora({"tipo": "abrir", "lado": lado, "contratos": int(p["qty"]), "precio": p["avg"], "senal": senal, **({"t": tf} if tf else {})})
         if tf and t0 * 1000 - tf > 90000:
             log.info("   entrada fechada con la hora del fill de TV: %s", time.strftime("%H:%M:%S", time.localtime(tf / 1000)))
@@ -529,6 +532,7 @@ class Maestro:
         if self.sis.get("mitad_id"):
             log.info("   cancelar mitad → %s", self.tv.cancelar(self.sis["mitad_id"]))
         self.sis = {}
+        self.c_visto = None
         self.barrer()
         self.barrer_hasta = time.time() + 15     # y otra vez en las próximas lecturas planas, por si TV tarda en mostrarla
 
@@ -714,6 +718,7 @@ class Maestro:
             try:
                 r = bitacora({"tipo": "latido", "info": {"cuenta": d.get("cuenta"), "posicion": self.pos and f"{self.pos['lado']} {self.pos['qty']} @ {self.pos['avg']}"}}, timeout=5)
                 self.abiertas = r.get("abiertas") or []
+                self.c_vivo = bool(r.get("cVivo"))
                 for pd in r.get("pedidos") or []:
                     # el Paper Trading NO acepta el continuo (MES1!): hace falta el contrato. Primero el de la posición abierta; si
                     # no, el del gráfico de MES abierto; si no, MAESTRO_SIMBOLO_ORDEN (el vigente desde el 10-dic: MESH2027).
@@ -742,7 +747,27 @@ class Maestro:
                 self.pos = {"lado": lado, "qty": p["qty"], "sym": p["sym"], "id": p.get("id"), "avg": p["avg"]}
                 self.abrir(p)
             else:
+                viejo_q, viejo_avg = self.pos["qty"], self.pos["avg"]
                 self.pos.update({"qty": p["qty"], "avg": p["avg"]})
+                # 16-dic (Guillermo sumó 6 MES a mano a la compra de las 12:47 y la cuenta C nunca se enteró): si la posición CRECE
+                # del mismo lado, los contratos nuevos entran a C como otra pata de la misma operación, al precio de su fill
+                if p["qty"] > viejo_q + 0.5:
+                    n = int(round(p["qty"] - viejo_q))
+                    px = tick((p["avg"] * p["qty"] - viejo_avg * viejo_q) / n)
+                    r = bitacora({"tipo": "agregar", "lado": lado, "contratos": n, "precio": px})
+                    log.info("   +%s MES agregados en TV a %s → C %s", n, px, "ok" if r.get("ok") else r.get("error"))
+                    toast(f"Clic maestro: +{n} MES a {px}", "cuenta C " + ("los suma a la operación" if r.get("ok") else "NO: " + str(r.get("error"))))
+                # 16-dic (la compra de las 12:47 la cerró el tope diario de C a la 1:00 pm y en TV siguió abierta 47 min): si la
+                # cuenta C cerró sola (tope, stop o meta) y TV sigue con la posición, se cierra en TV. 20 s sin verla en C, y solo si
+                # la Bitácora ya la había visto y tiene la cuenta C simulada (tras un despliegue la lista llega vacía unos segundos).
+                if any(a.get("lado") == lado for a in (self.abiertas or [])):
+                    self.c_visto = ahora
+                elif self.c_visto and self.c_vivo and ahora - self.c_visto > 20 and ahora - self.ult_latido < 3:
+                    res = self.tv.cerrar_posicion(self.pos.get("id") or self.pos["sym"], self.pos["sym"], lado, p["qty"])
+                    log.info("🔔 la cuenta C cerró sola: plano en TV (%s MES) → %s", int(p["qty"]), res)
+                    toast("Clic maestro: la cuenta C cerró sola", f"cierro {int(p['qty'])} MES en TV → {res}")
+                    ntfy("Clic maestro: C cerró sola", f"La cuenta C cerró la posición (tope, stop o meta); cerré {int(p['qty'])} MES en TradingView.", 4)
+                    self.c_visto = None
                 if ahora - self.ult_sync >= 2:
                     self.ult_sync = ahora
                     self.sincronizar(d["ord"])

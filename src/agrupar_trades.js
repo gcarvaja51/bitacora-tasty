@@ -8,7 +8,10 @@
 // (el extra tiene su propia entrada y su propio stop: va aparte).
 
 const r2 = (x) => Math.round(x * 100) / 100;
-const claveOperacion = (t) => [t.hora, t.senal ?? '', t.lado, t.orden ?? '', t.tt ?? '', t.entrada, t.extra ? 'x' : ''].join('|');
+// 16-dic: contratos agregados en TradingView a una posición ya abierta (`suma` = hora de la entrada a la que se suman) van en la
+// MISMA operación, con el precio de entrada promedio
+const claveOperacion = (t) => (t.suma ? ['suma', t.suma, t.lado].join('|')
+  : [t.hora, t.senal ?? '', t.lado, t.orden ?? '', t.tt ?? '', t.entrada, t.extra ? 'x' : ''].join('|'));
 
 // trades: piernas cerradas; abiertas: posiciones vivas (si el resto de una operación sigue abierto, la operación queda `abierta`)
 function agruparPiernas(trades = [], abiertas = []) {
@@ -26,11 +29,12 @@ function agruparPiernas(trades = [], abiertas = []) {
     const { parcial, salida, horaSalida, motivo, pts, usd, contratos, ...resto } = base;   // eslint-disable-line no-unused-vars
     out.push({
       ...resto,
+      ...(base.suma && n ? { entrada: r2(piernas.reduce((x, p) => x + p.entrada * p.contratos, 0) / n) } : {}),
       contratos: n + (viva ? viva.contratos : 0),
       contratosCerrados: n,
       salida: n ? r2(piernas.reduce((x, p) => x + p.salida * p.contratos, 0) / n) : null,   // precio promedio de salida
       horaSalida: piernas[piernas.length - 1].horaSalida,
-      motivo: piernas.length > 1 ? piernas.map((p) => `${p.motivo} (${p.contratos})`).join(' → ') : piernas[0].motivo,
+      motivo: piernas.length > 1 && new Set(piernas.map((p) => p.motivo)).size > 1 ? piernas.map((p) => `${p.motivo} (${p.contratos})`).join(' → ') : piernas[0].motivo,
       pts: n ? r2(piernas.reduce((x, p) => x + p.pts * p.contratos, 0) / n) : 0,   // puntos promedio por contrato
       usd: r2(piernas.reduce((x, p) => x + p.usd, 0)),
       piernas: piernas.map((p) => ({ contratos: p.contratos, salida: p.salida, horaSalida: p.horaSalida, motivo: p.motivo, pts: p.pts, usd: p.usd })),

@@ -61,6 +61,15 @@ const CONFIG = {
   // 3-dic (Guillermo: "cierra la b5+1" · "solo esta vez"): cierre a mano ÚNICO de la venta B5 +1 de B (entrada 5:34, minuto de
   // sesión 694), al cierre de la vela de 1 min del MES de las 6:25 am ET (7.363). No es una función: A y B no tienen cierre manual.
   cierresUnicosAB: [{ cuenta: 'B', fecha: '2026-12-03', desde: 694, at: 385, precio: 7363 }],
+  // 16-dic (Guillermo: "ajusta la estadística del día de hoy y pon a contar el trade de 1027"): la compra de C de las 12:47 (6 MES a
+  // 7.016,25, minuto ET 767) la cerró el tope diario de −$890 a las 13:00, pero ese cierre no llegó a TradingView: allí siguió, se le
+  // sumaron 6 MES a mano a las 13:11:41 (7.008,75) y se cerraron los 12 a las 13:47:45 a 7.030 (+$1.027,20 con comisión). Estas
+  // correcciones ponen en C los fills REALES de TV: `fija` = la posición no la cierran ni el tope, ni el stop, ni la meta, solo su
+  // `cierre` real. `agregar` crea la pata que C nunca recibió. Solo para ese día; el arreglo de fondo va en el vigilante.
+  correccionesTv: [
+    { fecha: '2026-12-16', fin: 767, suma: '12:47', fija: true, cierre: { at: 827, precio: 7030 } },
+    { fecha: '2026-12-16', agregar: { lado: 'C', at: 791, precio: 7008.75, contratos: 6, suma: '12:47' }, fija: true, cierre: { at: 827, precio: 7030 } },
+  ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
   // manuales) nacen con 6 MES (se puede cambiar en cada una) y take profit a +10 pts; stop 20 igual. La meta se congela en cada
@@ -222,8 +231,15 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
     // 1-dic (Guillermo: "era más para saber que todo estuviera bien, esa no cuenta"): una entrada excluida no se simula ni cuenta
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && !d.excluida && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
       .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, ...(d.origen ? { origen: d.origen } : {}), contratos: d.contratos || CONFIG.contratos, ...(d.metaPts != null ? { metaPts: d.metaPts } : {}), ...(d.mitadPts != null ? { mitadPts: d.mitadPts } : {}), ses: true,
-        manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + (d.cierre.inmediato ? 0 : 1), m: msDeReal(d.cierre.at), precio: d.cierre.precio } : null }))
-      .sort((a, b) => a.fin - b.fin);
+        ...(d.suma ? { suma: d.suma } : {}), ...(d.sinMitad ? { sinMitad: true } : {}),
+        manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + (d.cierre.inmediato ? 0 : 1), m: msDeReal(d.cierre.at), precio: d.cierre.precio } : null }));
+    // 16-dic: correcciones con los fills reales de TradingView (CONFIG.correccionesTv)
+    const real = (k) => ({ fija: true, manual: { fin: msDeReal(k.cierre.at), m: msDeReal(k.cierre.at), precio: k.cierre.precio, motivo: 'cierre en TV (fill real)' } });
+    for (const k of CONFIG.correccionesTv.filter((x) => x.fecha === fecha)) {
+      if (k.fin != null) { const s = lista.find((x) => x.tt === 0 && x.hm === hm(k.fin)); if (s) Object.assign(s, real(k), k.suma ? { suma: k.suma } : {}); }
+      if (k.agregar) { const a = k.agregar; lista.push({ fin: msDeReal(a.at) + 1, horaClic: hm(a.at), hm: hm(a.at), c: a.precio, ajustes: [], lado: a.lado, orden: 1, reentrada: false, tt: 0, origen: 'tv', contratos: a.contratos, ses: true, suma: a.suma, sinMitad: true, ...real(k) }); }
+    }
+    lista.sort((a, b) => a.fin - b.fin);
     return { lista, tt: null, r30: null };
   }
   const vel = [...previas, ...velasDia.map((v) => ({ ...v, dia: fecha, hora: String(v.hora).slice(0, 5) }))];
@@ -332,9 +348,11 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       const vivas = pos.filter((p) => v.m >= p.desde);
       if (!vivas.length) continue;
       // 1-dic (Guillermo: "cerremos la que está abierta en profit"): cierre a mano al precio del minuto en que lo pidió
-      for (const p of vivas) if (p.manual && v.m >= p.manual.fin) cerrar(p, p.manual.precio, p.manual.m ?? p.manual.fin - 1, 'cierre manual');
+      for (const p of vivas) if (p.manual && v.m >= p.manual.fin) cerrar(p, p.manual.precio, p.manual.m ?? p.manual.fin - 1, p.manual.motivo || 'cierre manual');
       if (!pos.some((p) => v.m >= p.desde)) continue;
-      const vivas2 = pos.filter((p) => v.m >= p.desde); vivas.length = 0; vivas.push(...vivas2);
+      // 16-dic: una posición `fija` (corrección con los fills reales de TV) solo la cierra su cierre real: ni topes, ni stop, ni meta
+      const vivas2 = pos.filter((p) => v.m >= p.desde && !p.fija); vivas.length = 0; vivas.push(...vivas2);
+      if (!vivas.length) continue;
       { const sp = enStop(v.m); if (sp) { for (const p of vivas) cerrar(p, v.m === sp[0] && sp[2] != null ? sp[2] : v.o, v.m, 'STOP manual'); continue; } }
       if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre ' + hmS(flat)); continue; }
       if (enNoticia(v.m)) { for (const p of vivas) cerrar(p, v.o, v.m, 'noticia T1'); continue; }   // plano a T−2 min
@@ -403,7 +421,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     avanzar(s.fin);
     if (res.quemada) break;
     // 1-dic (Guillermo: "la entrada se demoró mucho"): en C la hora es la del CLIC; la simulación vigila desde el minuto siguiente
-    const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), ...(s.origen ? { origen: s.origen } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
+    const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), ...(s.origen ? { origen: s.origen } : {}), ...(s.suma ? { suma: s.suma } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
     if (enStop(s.fin)) { res.saltadas.push({ ...key, motivo: 'STOP manual' }); continue; }   // 11-dic: la cuenta está en STOP
     // 7-dic, cuenta D: la señal contraria cierra la abierta (al cierre de su vela de 5m); abre solo si va a favor de la tendencia de 15m
     if (s.ciar) {
@@ -445,11 +463,11 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     const cu = cuenta.modo !== 'validada' && C.cierresUnicosAB.find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
     if (cu) s = { ...s, manual: { fin: msDeReal(cu.at) + 1, precio: cu.precio } };
     const mt = reglaAB ? (C.reglaAB.metaPorTT[tts] ?? C.reglaAB.metaPts) : s.metaPts != null ? s.metaPts : metaDe(fecha);   // C: meta congelada en la decisión
-    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : s.mitadPts != null ? r2(s.c + d * s.mitadPts) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}), ...(s.ciar ? { stopFijo: true, ...(s.mitadPts == null ? { mitad: null, parcialHecho: true } : {}) } : {}) });
+    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : s.mitadPts != null ? r2(s.c + d * s.mitadPts) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}), ...(s.ciar ? { stopFijo: true, ...(s.mitadPts == null ? { mitad: null, parcialHecho: true } : {}) } : {}), ...(s.sinMitad ? { mitad: null, parcialHecho: true } : {}), ...(s.fija ? { fija: true } : {}) });
   }
   avanzar(24 * 60);
   // 3-dic: un cierre manual ya pedido se asienta en el acto, aunque la vela de su minuto todavía no haya llegado
-  for (const p of [...pos]) if (p.manual && p.manual.m != null && p.manual.fin === p.manual.m && !res.quemada && !res.pausa && !res.techo) cerrar(p, p.manual.precio, p.manual.m, 'cierre manual');
+  for (const p of [...pos]) if (p.manual && p.manual.m != null && p.manual.fin === p.manual.m && !res.quemada && !res.pausa && !res.techo) cerrar(p, p.manual.precio, p.manual.m, p.manual.motivo || 'cierre manual');
   // 11-dic: un STOP pedido en un minuto cuya vela todavía no llegó se asienta en el acto, al precio del clic (como el cierre manual)
   if (pos.length && !res.quemada && !res.pausa && !res.techo) { const sp = STOPS.find(([a, b, pr]) => pr != null && a > ultMin && a < b); if (sp) for (const p of [...pos]) if (p.desde <= sp[0]) cerrar(p, sp[2], sp[0], 'STOP manual'); }
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
@@ -853,6 +871,21 @@ class FondeoDemo {
     d.at = at; if (d.tt === 0) d.fin = at;
     this.guardar(); this.tick();
     return { ok: true, decision: d };
+  }
+  // 16-dic (Guillermo sumó 6 MES a mano en TV a la compra de las 12:47 y C nunca se enteró): contratos agregados en TradingView a la
+  // posición abierta → entran a C como una pata más de la MISMA operación (`suma` = hora de la entrada base), al precio del fill de
+  // TV, sin mitad propia y con el stop y el TP vigentes de la base (en TV el bracket es uno solo para toda la posición).
+  agregarTv({ lado, contratos, precioTv }) {
+    const base = this.abiertasTv().filter((a) => a.lado === lado).pop();   // la más vieja de ese lado: la entrada original
+    if (!base) return { ok: false, error: 'no hay entrada de TV abierta en C de ese lado' };
+    const dBase = this.estado.decisiones.find((x) => x.fecha === base.fecha && x.tt === base.tt && x.lado === lado && x.fin === base.fin && x.decision === 'aprobar');
+    const suma = (dBase && dBase.suma) || hm(+base.fin);
+    const r = this.entradaManual({ fecha: base.fecha, lado, contratos, precioTv, origen: 'tv', nota: `TV · ${contratos} MES agregados a mano a la entrada de las ${suma}` });
+    if (!r.ok) return r;
+    if (dBase && !dBase.suma) dBase.suma = suma;
+    Object.assign(r.decision, { suma, sinMitad: true, mitadPts: null, ajustes: [{ at: r.decision.at, cuando: new Date().toISOString(), stop: base.stop, meta: base.meta }] });
+    this.guardar(); this.tick();
+    return { ok: true, decision: r.decision, base: { fin: base.fin, stop: base.stop, meta: base.meta } };
   }
   // 10-dic (clic maestro): las entradas de C nacidas en TradingView que siguen abiertas, con sus niveles de ahora
   // (stop que sigue al precio, mitad y TP, ya con los ajustes). El vigilante del PC los copia a las órdenes de TradingView.

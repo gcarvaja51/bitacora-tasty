@@ -17778,11 +17778,26 @@ const maestro = (() => {
     anotar, eventos: () => eventos, info: () => ({ ...info, latido: latido ? new Date(latido).toISOString() : null }),
   };
 })();
+// 16-dic (Guillermo: la compra de las 12:47 de 6 MES llegó a 12 con 6 agregados a mano en TV a 7.008,75): la pata MES del «3 en 1»
+// se mide con los fills REALES de TradingView: entrada = promedio de las compras (ventas en un corto) y salida = promedio de las
+// ventas; comisión por contrato cerrado. Antes medía todo contra el precio del primer fill y la cantidad original.
+function resultadoMesTv(reg) {
+  // solo los fills desde la apertura de esta fila (el vigilante puede mandar los de la hora previa si no conoce la hora del fill)
+  const t0 = Date.parse(reg.abierto) - 5000, dx = reg.lado === 'C' ? 1 : -1;
+  const fills = ((reg.mes && reg.mes.fills) || []).filter((f) => !f.time || !Number.isFinite(t0) || +f.time >= t0);
+  const ent = fills.filter((f) => f.side === dx), sal = fills.filter((f) => f.side === -dx);
+  const qE = ent.reduce((a, f) => a + f.qty, 0), qS = sal.reduce((a, f) => a + f.qty, 0);
+  if (!(qS > 0)) return {};
+  const entrada = qE > 0 ? ent.reduce((a, f) => a + f.precio * f.qty, 0) / qE : reg.precio;
+  const salida = sal.reduce((a, f) => a + f.precio * f.qty, 0) / qS;
+  return { salida: +salida.toFixed(2), entradaProm: +entrada.toFixed(2), contratosTv: Math.max(qE, qS),
+           pnl: +(dx * (salida - entrada) * qS * 5 - CONFIG_FONDEO.comision * qS).toFixed(2) };
+}
 app.post('/api/maestro/evento', async (req, res) => {
   if (!claveClicOk(req)) return res.status(401).json({ ok: false, error: 'clave inválida' });
   const b = req.body || {}, t0 = Date.now(), lado = String(b.lado || '');
   try {
-    if (b.tipo === 'latido') return res.json({ ok: true, pedidos: maestro.latir(b.info), abiertas: fondeoDemo.abiertasTv() });
+    if (b.tipo === 'latido') return res.json({ ok: true, pedidos: maestro.latir(b.info), abiertas: fondeoDemo.abiertasTv(), cVivo: !!fondeoDemo.vivo.C });
     const fecha = fondeoDemo.sesionAhora().dia;
     if (b.tipo === 'abrir') {
       const contratos = Math.round(+b.contratos), precio = +b.precio, sen = b.senal || null;
@@ -17828,10 +17843,24 @@ app.post('/api/maestro/evento', async (req, res) => {
       }
       return res.json(r);
     }
+    // 16-dic: contratos agregados a mano en TradingView a la posición abierta → otra pata de la misma operación en C
+    if (b.tipo === 'agregar') {
+      const r = fondeoDemo.agregarTv({ lado, contratos: Math.round(+b.contratos), precioTv: +b.precio });
+      maestro.anotar({ tipo: 'agregar', lado, contratos: +b.contratos, precio: +b.precio, ok: !!r.ok, error: r.error || null });
+      if (r.ok) {   // el «3 en 1» guarda cuántos MES lleva de verdad la fila abierta
+        const l = maestroReg.leer(), reg = [...l].reverse().find((x) => x.lado === lado && !x.mes.cerrado);
+        if (reg) { (reg.agregados = reg.agregados || []).push({ contratos: Math.round(+b.contratos), precio: +b.precio, cuando: new Date().toISOString() }); maestroReg.guardar(l); }
+      }
+      return res.json(r);
+    }
     const ab = fondeoDemo.abiertasTv().find((a) => a.lado === lado) || null;
     if (b.tipo === 'ajustar') {
       if (!ab) return res.json({ ok: false, error: 'no hay entrada de TV abierta en C de ese lado' });
-      const r = fondeoDemo.decidir({ fecha, tt: ab.tt, lado, fin: ab.fin, decision: 'ajustar', stop: b.stop, ...('meta' in b ? { meta: b.meta } : {}), mitad: b.mitad });
+      // 16-dic: con contratos agregados hay varias patas en C; el bracket de TV es uno solo → el stop y el TP van a todas (la mitad,
+      // solo a la entrada original: las agregadas no tienen mitad)
+      const patas = fondeoDemo.abiertasTv().filter((a) => a.lado === lado), base = patas[patas.length - 1];   // la más vieja = la original
+      for (const otra of patas.slice(0, -1)) fondeoDemo.decidir({ fecha, tt: otra.tt, lado, fin: otra.fin, decision: 'ajustar', stop: b.stop, ...('meta' in b ? { meta: b.meta } : {}) });
+      const r = fondeoDemo.decidir({ fecha, tt: base.tt, lado, fin: base.fin, decision: 'ajustar', stop: b.stop, ...('meta' in b ? { meta: b.meta } : {}), mitad: b.mitad });
       maestro.anotar({ tipo: 'ajustar', lado, stop: b.stop ?? null, meta: b.meta ?? null, mitad: b.mitad ?? null, ok: !!r.ok, error: r.error || null });
       return res.json(r);
     }
@@ -17852,8 +17881,7 @@ app.post('/api/maestro/evento', async (req, res) => {
       if (reg) {
         reg.mes.cerrado = new Date().toISOString();
         if (Array.isArray(b.fills)) reg.mes.fills = b.fills.slice(0, 50).map((f) => ({ precio: +f.precio, qty: +f.qty, side: +f.side, time: f.time || null }));
-        const dx = reg.lado === 'C' ? 1 : -1, sal = reg.mes.fills.filter((f) => f.side === -dx), q = sal.reduce((a, f) => a + f.qty, 0);
-        if (q > 0) { reg.mes.salida = +(sal.reduce((a, f) => a + f.precio * f.qty, 0) / q).toFixed(2); reg.mes.pnl = +(sal.reduce((a, f) => a + dx * (f.precio - reg.precio) * f.qty * 5, 0) - CONFIG_FONDEO.comision * reg.contratos).toFixed(2); }
+        Object.assign(reg.mes, resultadoMesTv(reg));
         maestroReg.guardar(l);
       }
       if (!ab) return res.json({ ok: true, nada: true });
@@ -17878,7 +17906,7 @@ app.get('/api/maestro/registro', (req, res) => {
       const oc = horaC ? opsC.find((o) => o.dia === r.fecha && o.hora === horaC && o.lado === r.lado) : null;
       const v = r.vertical && r.vertical.id ? verts.find((x) => x.id === r.vertical.id) : null;
       return { id: r.id, fecha: r.fecha, hora: hmET(r.abierto), abierto: r.abierto, lado: r.lado, contratos: r.contratos, precio: r.precio,
-        mes: { salida: r.mes.salida ?? null, pnl: r.mes.pnl ?? null, abierta: !r.mes.cerrado, fills: r.mes.fills.length },
+        mes: { ...(() => { const m = r.mes.cerrado ? resultadoMesTv(r) : {}; return { salida: m.salida ?? r.mes.salida ?? null, pnl: m.pnl ?? r.mes.pnl ?? null, entrada: m.entradaProm ?? r.precio, contratos: m.contratosTv ?? r.contratos }; })(), abierta: !r.mes.cerrado, fills: r.mes.fills.length },
         cuentaC: oc ? { pnl: oc.usd ?? null, motivo: oc.motivo || null, abierta: !!oc.abierta, salida: oc.salida ?? null } : { error: r.cuentaC && r.cuentaC.error || null, pnl: null },
         vertical: v ? { estructura: `${v.nombre} ${v.corto}/${v.largo}`, credito: v.credito, prima: v.precioEntrada, pnl: v.estado === 'cerrada' ? (v.pnlUsd ?? null) : null, abierta: v.estado !== 'cerrada', motivo: v.motivoCierre || null, seg: r.vertical.seg ?? null }
                    : { error: r.vertical ? r.vertical.error : null, omitido: !!(r.vertical && r.vertical.omitido), pnl: null } };

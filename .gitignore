@@ -163,3 +163,6 @@ fondeo_fotos/
 # 10-dic: clic maestro (vigilante del PC)
 scripts/clic_maestro.log
 scripts/clic_maestro.STOP
+
+# Archivos sueltos movidos al ordenar la carpeta (no se versionan)
+_viejos/

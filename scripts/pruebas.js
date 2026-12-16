@@ -2678,6 +2678,22 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
       && !!rp.pausa && rp.trades.at(-1).motivo === 'tope diario $890' && Math.abs(rp.pnl + 890) < 1 && /tope diario \$890/.test(rp.saltadas[0]?.motivo || '')
       && !rv.techo, JSON.stringify({ g: [rg.pnl, rg.trades.map((t) => t.motivo)], p: [rp.pnl, rp.trades.map((t) => t.motivo), rp.saltadas], v: rv.pnl }));
     function baja14() { const b = []; for (let m = 570; m <= 690; m++) { const p = m < 600 ? 7000 : 7000 - (m - 600) / 2; b.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.25, l: p - 0.25, c: p }); } return b; }
+    // 16-dic: contratos agregados a mano en TV (`suma`) = una sola operación con entrada promedio, y los topes del día siguen rigiendo
+    const { agruparPiernas } = require('../src/agrupar_trades');
+    const base = { ...d14(605, 606, 'C', 6), precio: 7005, suma: '10:05', metaPts: 10, mitadPts: null };
+    const extra = { ...d14(610, 611, 'C', 6), precio: 7010, tt: 0, suma: '10:05', sinMitad: true, metaPts: null };
+    const rs = simularDia(C, '2026-12-14', [], velas, est, op([base, extra]));
+    const ops = agruparPiernas(rs.trades, rs.abiertas), o = ops.find((x) => x.suma === '10:05');
+    chequear('Contratos agregados en TV: una operación de 12 MES con la entrada promedio; el tope de +$890 sigue cerrando el día',
+      ops.length === 1 && o && o.contratos === 12 && o.entrada === 7007.5 && !!rs.techo && Math.abs(rs.pnl - 890) < 1, JSON.stringify({ ops: ops.map((x) => [x.contratos, x.entrada, x.motivo, x.usd]), pnl: rs.pnl, techo: rs.techo }));
+    // la pata MES del «3 en 1» se mide con los fills reales: entrada promedio de las compras, solo fills desde la apertura de la fila
+    const fu = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8'), iM = fu.indexOf('function resultadoMesTv');
+    const resultadoMesTv = new Function('CONFIG_FONDEO', 'return (' + fu.slice(iM, fu.indexOf('\n}', iM) + 2) + ')')({ comision: 1.9 });
+    const mt = resultadoMesTv({ lado: 'C', precio: 7016.25, abierto: new Date(1797443211000).toISOString(), mes: { fills: [
+      { precio: 7000, qty: 6, side: -1, time: 1797441000000 }, { precio: 7016.25, qty: 6, side: 1, time: 1797443211000 },
+      { precio: 7008.75, qty: 6, side: 1, time: 1797444701000 }, { precio: 7030, qty: 12, side: -1, time: 1797446865000 }] } });
+    chequear('3 en 1: la compra del 16-dic (6 + 6 agregados, 12 vendidos a 7.030) da +$1.027,20 con entrada promedio 7.012,50',
+      mt.pnl === 1027.2 && mt.entradaProm === 7012.5 && mt.contratosTv === 12, JSON.stringify(mt));
   }
   r = simularDia(C, '2026-12-01', [], velas, est, op([dec(585, 586, 'C', 7000), dec(588, 589, 'V', 7000)]));
   chequear('C: la contraria a la abierta se salta (MFFU no permite cobertura)', r.saltadas.length === 1 && /cobertura/.test(r.saltadas[0].motivo));
