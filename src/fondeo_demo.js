@@ -197,7 +197,7 @@ function senalesCiar(fecha, mesPrev, mes, cerrada, D = CONFIG.cuentaD) {
   const a10 = 2 / 11, a20 = 2 / 21; let e10 = null, e20 = null, j = 0, tend = 0;
   const out = []; let atr = null, ls = null, ss = null, dir = 1;
   for (let i = 0; i < b5.length; i++) {
-    const x = b5[i], pc = i ? b5[i - 1].c : null;
+    const x = b5[i], pc = i ? b5[i - 1].c : null, tendAntes = tend;
     while (j < b15.length && b15[j].tFin <= x.tFin) { const c = b15[j++].c; e10 = e10 == null ? c : e10 + a10 * (c - e10); e20 = e20 == null ? c : e20 + a20 * (c - e20); tend = Math.sign(e10 - e20); }
     const tr = pc == null ? x.h - x.l : Math.max(x.h - x.l, Math.abs(x.h - pc), Math.abs(x.l - pc));
     atr = atr == null ? tr : atr + (tr - atr) / D.atrLen;
@@ -207,10 +207,13 @@ function senalesCiar(fecha, mesPrev, mes, cerrada, D = CONFIG.cuentaD) {
     if (pc != null && pc > lp) L = Math.max(L, lp);
     if (pc != null && pc < sp) S = Math.min(S, sp);
     const antes = dir; dir = x.c > sp ? 1 : x.c < lp ? -1 : dir; ls = L; ss = S;
-    if (i < 30 || dir === antes || x.dia !== fecha) continue;
+    // 16-dic (Guillermo, a estudio): «entrada al alinearse» — si el 2m ya va en una dirección y la tendencia de 15m pasa a coincidir,
+    // se entra en ese momento aunque no haya vuelta del Chandelier. Apagado (D.alinear) hasta que se decida con el backtest.
+    const alinea = D.alinear && dir === antes && tend !== tendAntes && tend === dir;
+    if (i < 30 || (dir === antes && !alinea) || x.dia !== fecha) continue;
     if (fecha < D.desdeDia || (fecha === D.desdeDia && x.fin < D.desdeMs)) continue;
     if (D.soloNY && x.fin < msDeReal(570)) continue;   // 10-dic, D2: solo entradas en NY (el plano de las 3:55 corta el final)
-    out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts, ...(D.mitadPts != null ? { mitadPts: D.mitadPts } : {}) });
+    out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, ...(alinea ? { alinea: true } : {}), orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts, ...(D.mitadPts != null ? { mitadPts: D.mitadPts } : {}) });
   }
   return out;
 }

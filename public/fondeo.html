@@ -151,11 +151,12 @@ function curva(c, cfg) {
   if (c.hoy) P.push({ f: c.hoy.fecha + ' (en curso)', fl: fl(c.hoy.fecha) + '*', pnl: c.hoy.pnl, n: opsDe(c.hoy).length, s: c.saldoVivo, piso: c.piso, vivo: true });
   // 16-dic (Guillermo: "realmente es como si tuviéramos una cuenta con 2000 dólares"): se muestra sobre el capital en riesgo
   // (el drawdown, $2.000), no sobre los $50.000 nominales. Solo pantalla: la simulación sigue con las reglas de MFFU.
-  const dB = aBase(cfg, 0);
-  for (const p of P) { p.s += dB; p.piso += dB; }
-  const meta = c.fase === 'EVALUACION' ? cfg.drawdown + cfg.meta : null;
-  return `<div class="curvaLienzo" data-p="${esc(JSON.stringify({ P, ini: cfg.drawdown, meta }))}"></div>
-    <div class="leyCurva"><span><i style="background:#60a5fa"></i>saldo</span>${meta != null ? `<span><i style="background:#22c55e"></i>meta ${usd(meta)} (+${usd(cfg.meta)})</span>` : ''}<span><i style="background:#ef4444"></i>piso del drawdown</span><span><i style="background:#22c55e;height:8px;width:5px"></i><i style="background:#ef4444;height:8px;width:5px;margin-left:-3px"></i>P&amp;L del día</span></div>`;
+  // la curva es la ganancia desde $0: meta +$3.000 para todas, piso −$2.000 que sube con el máximo de cierre (Guillermo: "debería ser
+  // para todos una meta de 3000"); el saldo sobre $2.000 va en el detalle
+  for (const p of P) { p.s -= cfg.saldoInicial; p.piso -= cfg.saldoInicial; }
+  const meta = c.fase === 'EVALUACION' ? cfg.meta : null;
+  return `<div class="curvaLienzo" data-p="${esc(JSON.stringify({ P, ini: 0, meta, cap: cfg.drawdown }))}"></div>
+    <div class="leyCurva"><span><i style="background:#60a5fa"></i>acumulado (capital ${usd(cfg.drawdown)})</span>${meta != null ? `<span><i style="background:#22c55e"></i>meta +${usd(cfg.meta)}</span>` : ''}<span><i style="background:#ef4444"></i>piso del drawdown</span><span><i style="background:#22c55e;height:8px;width:5px"></i><i style="background:#ef4444;height:8px;width:5px;margin-left:-3px"></i>P&amp;L del día</span></div>`;
 }
 // 10-dic (Guillermo: "en la cuenta C, la información organízala en un esquema de tabla para que se vea más ordenado"):
 // posición abierta y operaciones de C en tablas (una fila por operación) en vez de líneas de texto
@@ -194,7 +195,7 @@ function tarjeta(c, cfg) {
       <div class="kpi"><div class="l">Trades · acierto</div><div class="v">${c.trades} · ${c.aciertoPct ?? '—'}%</div></div></div>`;
   if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Meta ${usd(cfg.meta)}</span><b>${c.faltaMeta > 0 ? 'faltan ' + usd(c.faltaMeta) : 'meta alcanzada'}</b></div><div class="barra"><i style="width:${pctMeta}%;background:var(--pos)"></i></div>`;
   else html += `<div class="fila"><span>Retiro disponible (sobre colchón ${usd(cfg.colchon)})</span><b>${usd(c.retiroDisponible)}</b></div><div class="barra"><i style="width:${Math.min(100, (100 * Math.max(0, c.saldo - cfg.saldoInicial)) / (cfg.colchon + cfg.retiroMin))}%;background:var(--vio)"></i></div>`;
-  html += `<div class="fila"><span>Distancia al piso del drawdown (${usd(aBase(cfg, c.piso))})</span><b class="${c.aPiso < 500 ? 'neg' : ''}">${usd(c.aPiso)}</b></div><div class="barra"><i style="width:${pctPiso}%;background:${c.aPiso < 500 ? 'var(--neg)' : 'var(--amar)'}"></i></div>`;
+  html += `<div class="fila"><span>Distancia al piso del drawdown (piso en ${sg(c.piso - cfg.saldoInicial)} de ganancia)</span><b class="${c.aPiso < 500 ? 'neg' : ''}">${usd(c.aPiso)}</b></div><div class="barra"><i style="width:${pctPiso}%;background:${c.aPiso < 500 ? 'var(--neg)' : 'var(--amar)'}"></i></div>`;
   if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Días operados</span><b>${c.diasOperados} / ${c.diasMin}</b></div>
     <div class="fila"><span>Mejor día · máximo permitido (consistencia 30 %)</span><b class="${c.consistenciaOk ? '' : 'neg'}">${usd(c.mejorDia)} · ${usd(c.maxDiaPermitido)}</b></div>`;
   if (c.hoy && c.id === 'C') {
@@ -491,7 +492,7 @@ function dibujarCurva(el) {
     guia.setAttribute('x1', X(i)); guia.setAttribute('x2', X(i)); foco.setAttribute('cx', X(i)); foco.setAttribute('cy', Y(p.s));
     guia.style.display = foco.style.display = '';
     tipCurva.innerHTML = `<b>${esc(p.f)}</b>` + (p.pnl != null ? `<br>P&amp;L del día <b>${sg(p.pnl)}</b>${p.n != null ? ` · ${p.n} trade${p.n === 1 ? '' : 's'}` : ''}` : '')
-      + `<br>Saldo <b>${usd(p.s)}</b> · acumulado ${sg(p.s - D.ini)}<br><span style="color:#f87171">Piso ${usd(p.piso)} · a ${usd(p.s - p.piso)} del piso</span>`
+      + `<br>Acumulado <b>${sg(p.s - D.ini)}</b> · saldo <b>${usd((D.cap || 0) + p.s)}</b><br><span style="color:#f87171">Piso ${usd(p.piso)} · a ${usd(p.s - p.piso)} del piso</span>`
       + (D.meta != null ? `<br><span style="color:#4ade80">${p.s >= D.meta ? 'meta alcanzada' : 'faltan ' + usd(D.meta - p.s) + ' para la meta'}</span>` : '');
     tipCurva.style.display = 'block';
     const w = tipCurva.offsetWidth, h = tipCurva.offsetHeight;

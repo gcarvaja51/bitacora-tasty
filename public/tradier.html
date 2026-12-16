@@ -1898,7 +1898,7 @@ function curvasFuturosL(x) {
   const visC = series.filter((s) => !(LH.ocultas || []).includes(s.nombre));
   const solaL = !pDia && capCuenta && visC.length === 1 && (!varias || (LH.ocultas || []).includes('Acumulado'));
   const iL = (c, x = '') => `<i style="display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle;background:${c};${x}"></i>`;
-  const leyF = `<span>${iL('#60a5fa')}saldo ${escL(solaL ? visC[0].nombre : '')} (sobre ${usdL(capCuenta)})</span><span>${iL('#22c55e')}meta ${usdL(capCuenta + 3000)} (+$3,000)</span><span>${iL('#ef4444')}piso del drawdown</span><span><i style="display:inline-block;width:5px;height:8px;background:#22c55e;vertical-align:middle"></i><i style="display:inline-block;width:5px;height:8px;background:#ef4444;margin-right:5px;vertical-align:middle"></i>P&amp;L del día</span>`
+  const leyF = `<span>${iL('#60a5fa')}acumulado ${escL(solaL ? visC[0].nombre : '')} (capital ${usdL(capCuenta)})</span><span>${iL('#22c55e')}meta +$3,000</span><span>${iL('#ef4444')}piso del drawdown</span><span><i style="display:inline-block;width:5px;height:8px;background:#22c55e;vertical-align:middle"></i><i style="display:inline-block;width:5px;height:8px;background:#ef4444;margin-right:5px;vertical-align:middle"></i>P&amp;L del día</span>`
     + (varias ? `<span style="cursor:pointer;color:#f9a8d4" onclick="lhMarcarCurva('__todas', true)">ver todas</span>` : '');
   const ultimo = (s) => s.v[s.v.length - 1];
   const filasDia = dias.map((d, i) => [d, ...(varias ? series.map((s) => s.dia[i + 1] == null ? '<span style="color:var(--muted)">—</span>' : netoL(s.dia[i + 1])) : []), netoL(totalDia[i]), usdL(acumT[i + 1])]).reverse();
@@ -1909,7 +1909,7 @@ function curvasFuturosL(x) {
     + `<div class="card" style="margin-bottom:16px;"><div class="card-header" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${varias ? (pDia ? 'Todas las cuentas y el total del día' : 'Todas las curvas y el acumulado') : (pDia ? 'Resultado por día de ' : 'Curva de ') + escL(series[0].nombre)}
        ${varias ? menuCurvasL(['Acumulado', ...series.map((x) => x.nombre)], { Acumulado: '#60a5fa', ...Object.fromEntries(series.map((x) => [x.nombre, x.color])) }, pDia) : ''}
        <span style="margin-left:auto;display:inline-flex;gap:4px;">${[['acum', 'Acumulado'], ['dia', 'Por día']].map(([k, t]) => { const on = (LH.modoCurva || 'acum') === k; return `<button onclick="lhModoCurva('${k}')" style="cursor:pointer;font-size:11px;padding:3px 11px;border-radius:12px;border:1px solid #ec4899;background:${on ? '#ec4899' : 'transparent'};color:${on ? '#111' : '#f9a8d4'};font-weight:${on ? 700 : 500};">${t}</button>`; }).join('')}</span>
-       <span style="color:var(--muted);font-size:10px;width:100%;">${(LH.modoCurva || 'acum') === 'dia' ? 'Resultado de cada día de sesión, por cuenta y el total del día' : solaL ? `Saldo sobre ${usdL(capCuenta)} (lo que de verdad se arriesga) · piso del drawdown EOD de MFFU · un punto por día de sesión` : 'P&amp;L acumulado desde cero · un punto por día de sesión'}${solaL ? '' : ' · clic en la leyenda para ocultar una línea'}</span></div>
+       <span style="color:var(--muted);font-size:10px;width:100%;">${(LH.modoCurva || 'acum') === 'dia' ? 'Resultado de cada día de sesión, por cuenta y el total del día' : solaL ? `Ganancia acumulada desde $0 (capital en riesgo ${usdL(capCuenta)}) · piso del drawdown EOD de MFFU · un punto por día de sesión` : 'P&amp;L acumulado desde cero · un punto por día de sesión'}${solaL ? '' : ' · clic en la leyenda para ocultar una línea'}</span></div>
        <div style="padding:8px 12px 10px;"><div id="lh-curva" style="position:relative;height:380px;"></div>
        <div style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--muted);margin-top:6px;">${solaL ? leyF : ley}</div></div></div>`
     + tarjetaL('Día por día', tablaL(['Día', ...(varias ? series.map((s) => escL(s.nombre)) : []), varias ? 'Total del día' : 'Resultado', 'Acumulado'], filasDia));
@@ -2022,9 +2022,11 @@ function dibujarCurvaLibro() {
 // zona roja debajo, inicio, meta de $3.000, barras del P&L del día y el detalle al pasar el mouse. El piso se rehace con los cierres
 // de cada día (máximo saldo de cierre − $2.000), la misma regla EOD de MFFU; un reinicio de cuenta quemada no se refleja.
 function dibujarSaldoL(el, s0, D, W, H) {
-  const ini = D.capCuenta, DD = 2000, META = ini + 3000;
+  // 16-dic (Guillermo: "debería ser para todos una meta de 3000"): se dibuja la ganancia desde $0 (meta +$3.000, piso −$2.000 que
+  // sube con el máximo de cierre); el saldo sobre $2.000 va en el detalle
+  const CAP = D.capCuenta, ini = 0, DD = 2000, META = 3000;
   let maxE = ini;
-  const P = s0.v.map((v, i) => { const sal = ini + v; maxE = Math.max(maxE, sal); return { f: i ? D.dias[i - 1] : 'Inicio', fl: i ? D.dias[i - 1].slice(8, 10) + '/' + D.dias[i - 1].slice(5, 7) : 'inicio', s: sal, piso: maxE - DD, pnl: i ? s0.dia[i] : null, n: s0.n[i] }; });
+  const P = s0.v.map((v, i) => { const sal = v; maxE = Math.max(maxE, sal); return { f: i ? D.dias[i - 1] : 'Inicio', fl: i ? D.dias[i - 1].slice(8, 10) + '/' + D.dias[i - 1].slice(5, 7) : 'inicio', s: sal, piso: maxE - DD, pnl: i ? s0.dia[i] : null, n: s0.n[i] }; });
   const n = P.length, L = 62, R = 14, T = 10, B = 20, GAP = 10, util = H - T - B - GAP, hBal = util * 0.7, hBar = util - hBal, yBase = T + hBal;
   const vals = P.flatMap((p) => [p.s, p.piso]).concat([ini, META]);
   let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.07 || 100; lo -= pad; hi += pad;
@@ -2058,9 +2060,9 @@ function dibujarSaldoL(el, s0, D, W, H) {
   sv.onmousemove = (ev) => {
     const r = sv.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor((ev.clientX - r.left - L) / paso))), p = P[i];
     guia.setAttribute('x1', X(i)); guia.setAttribute('x2', X(i)); foco.setAttribute('cx', X(i)); foco.setAttribute('cy', Y(p.s)); guia.style.display = foco.style.display = '';
-    const pct = (100 * (p.s - ini)) / ini;
+    const pct = (100 * p.s) / CAP;
     tipCurvaL.innerHTML = `<b>${escL(s0.nombre)} · ${p.f}</b>` + (p.pnl != null ? `<br>P&amp;L del día ${sg(p.pnl)}${p.n ? ` · ${p.n} trade${p.n === 1 ? '' : 's'}` : ''}` : '')
-      + `<br>Saldo <b>${usd2(p.s)}</b> · acumulado ${sg(p.s - ini)} <span style="color:#a1a1aa">(${pct >= 0 ? '+' : '−'}${Math.abs(pct).toLocaleString('es-CO', { maximumFractionDigits: 1 })} %)</span>`
+      + `<br>Acumulado ${sg(p.s)} <span style="color:#a1a1aa">(${pct >= 0 ? '+' : '−'}${Math.abs(pct).toLocaleString('es-CO', { maximumFractionDigits: 1 })} %)</span> · saldo <b>${usd2(CAP + p.s)}</b>`
       + `<br><span style="color:#f87171">Piso ${usd2(p.piso)} · a ${usd2(p.s - p.piso)} del piso</span>`
       + `<br><span style="color:#4ade80">${p.s >= META ? 'meta alcanzada' : 'faltan ' + usd2(META - p.s) + ' para la meta'}</span>`;
     tipCurvaL.style.display = 'block';
