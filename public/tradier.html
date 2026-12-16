@@ -1899,12 +1899,34 @@ function curvasFuturosL(x) {
   return `<div class="kpi-row cols-4">${kpiL('Resultado acumulado', usdL(acum), `${cer.length} cerradas en ${dias.length} día(s)${varias ? ` · ${series.length} cuentas` : ''}`, colorL(acum))}${kpiL('Peor caída', usdL(dd), 'desde un máximo, a cierre de día', dd < 0 ? 'var(--red)' : null)}${kpiL('Mejor día', usdL(Math.max(...totalDia)))}${kpiL('Peor día', usdL(Math.min(...totalDia)))}</div>`
     + (varias ? `<div class="kpi-row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;">${series.map((s) => kpiL(`<i style="display:inline-block;width:10px;height:3px;background:${s.color};vertical-align:middle;margin-right:5px"></i>${escL(s.nombre)}`, usdL(ultimo(s)), '', colorL(ultimo(s)))).join('')}</div>` : '')
     + `<div class="card" style="margin-bottom:16px;"><div class="card-header" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${varias ? (pDia ? 'Todas las cuentas y el total del día' : 'Todas las curvas y el acumulado') : (pDia ? 'Resultado por día de ' : 'Curva de ') + escL(series[0].nombre)}
+       ${varias ? menuCurvasL(['Acumulado', ...series.map((x) => x.nombre)], { Acumulado: '#f8fafc', ...Object.fromEntries(series.map((x) => [x.nombre, x.color])) }, pDia) : ''}
        <span style="margin-left:auto;display:inline-flex;gap:4px;">${[['acum', 'Acumulado'], ['dia', 'Por día']].map(([k, t]) => { const on = (LH.modoCurva || 'acum') === k; return `<button onclick="lhModoCurva('${k}')" style="cursor:pointer;font-size:11px;padding:3px 11px;border-radius:12px;border:1px solid #ec4899;background:${on ? '#ec4899' : 'transparent'};color:${on ? '#111' : '#f9a8d4'};font-weight:${on ? 700 : 500};">${t}</button>`; }).join('')}</span>
        <span style="color:var(--muted);font-size:10px;width:100%;">${(LH.modoCurva || 'acum') === 'dia' ? 'Resultado de cada día de sesión, por cuenta y el total del día' : 'P&amp;L acumulado desde cero · un punto por día de sesión'} · clic en la leyenda para ocultar una línea</span></div>
        <div style="padding:8px 12px 10px;"><div id="lh-curva" style="position:relative;height:380px;"></div>
        <div style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--muted);margin-top:6px;">${ley}</div></div></div>`
     + tarjetaL('Día por día', tablaL(['Día', ...(varias ? series.map((s) => escL(s.nombre)) : []), varias ? 'Total del día' : 'Resultado', 'Acumulado'], filasDia));
 }
+// 16-dic (Guillermo: "déjame la opción de escoger todas las curvas, una sola, o combinaciones... con un desplegable donde marque lo
+// que quiera ver"): desplegable con casillas sobre las líneas del gráfico (solo cambia lo que se dibuja; KPIs y tabla no se tocan)
+function menuCurvasL(nombres, colores, pDia) {
+  const ocultas = LH.ocultas || [], vis = nombres.filter((n) => !ocultas.includes(n));
+  const txt = vis.length === nombres.length ? 'Todas' : vis.length === 0 ? 'Ninguna' : vis.length === 1 ? (pDia && vis[0] === 'Acumulado' ? 'Total del día' : vis[0]) : `${vis.length} de ${nombres.length}`;
+  const fila = (n, et, on, col) => `<label style="display:flex;align-items:center;gap:7px;padding:4px 8px;cursor:pointer;white-space:nowrap;font-size:12px;color:#e5e7eb;text-transform:none;letter-spacing:0;"><input type="checkbox" ${on ? 'checked' : ''} onchange="lhMarcarCurva(${escL(JSON.stringify(n))}, this.checked)" style="accent-color:#ec4899">${col ? `<i style="display:inline-block;width:12px;height:3px;background:${col}"></i>` : ''}${et}</label>`;
+  return `<details id="lh-menu-curvas" ${LH.menuCurvas ? 'open' : ''} ontoggle="LH.menuCurvas = this.open" style="position:relative;">
+    <summary style="list-style:none;cursor:pointer;font-size:11px;padding:3px 11px;border-radius:12px;border:1px solid #ec4899;color:#f9a8d4;text-transform:none;letter-spacing:0;">Curvas: <b>${txt}</b> ▾</summary>
+    <div style="position:absolute;z-index:40;top:26px;left:0;background:#1c1c20;border:1px solid #3a3a3e;border-radius:8px;padding:4px 0;box-shadow:0 6px 18px rgba(0,0,0,.5);min-width:190px;">
+      ${fila('__todas', '<b>Todas</b>', vis.length === nombres.length)}
+      <div style="border-top:1px solid #2a2a2e;margin:3px 0"></div>
+      ${nombres.map((n) => fila(n, pDia && n === 'Acumulado' ? 'Total del día' : escL(n), !ocultas.includes(n), colores[n])).join('')}
+    </div></details>`;
+}
+function lhMarcarCurva(n, on) {
+  const todos = LH.curvas ? ['Acumulado', ...LH.curvas.series.map((x) => x.nombre)] : [];
+  if (n === '__todas') LH.ocultas = on ? [] : todos.slice();
+  else LH.ocultas = on ? (LH.ocultas || []).filter((x) => x !== n) : [...new Set([...(LH.ocultas || []), n])];
+  LH.menuCurvas = true; lhRepintar();
+}
+document.addEventListener('click', (e) => { const m = document.getElementById('lh-menu-curvas'); if (m && m.open && !m.contains(e.target)) { m.open = false; LH.menuCurvas = false; } });
 // 16-dic (Guillermo: "deja que yo decida si analizamos acumulado o por día"): selector Acumulado | Por día
 function lhModoCurva(k) { LH.modoCurva = k; lhRepintar(); }
 function lhOcultarCurva(n) { LH.ocultas = (LH.ocultas || []).includes(n) ? LH.ocultas.filter((x) => x !== n) : [...(LH.ocultas || []), n]; lhRepintar(); }
@@ -1943,7 +1965,10 @@ function dibujarCurvaLibro() {
     const u = s.v[n - 1]; g += `<text x="${Math.min(X(n - 1) - 7, W - R - 4)}" y="${Y(u) + (s.grueso ? -9 : 4)}" text-anchor="end" font-size="10.5" font-weight="${s.grueso ? 700 : 500}" fill="${s.color}">${fmt(u)}</text>`;
   }
   // barras del resultado de cada día (del acumulado de lo que se ve)
-  const y0 = yBase + GAP, mid = y0 + hBar / 2, bars = porDia ? [] : D.total.dia, maxAbs = Math.max(1, ...bars.map((v) => Math.abs(v || 0))), bw = Math.max(3, Math.min(22, paso * 0.55));
+  // las barras suman solo las cuentas marcadas en el desplegable (todas si no hay ninguna marcada)
+  const visS = D.varias ? D.series.filter((x) => !ocultas.includes(x.nombre)) : [];
+  const barDia = visS.length && visS.length < D.series.length ? D.total.dia.map((_, i) => (i === 0 || visS.every((x) => x.dia[i] == null) ? null : Math.round(visS.reduce((a, x) => a + (x.dia[i] || 0), 0) * 100) / 100)) : D.total.dia;
+  const y0 = yBase + GAP, mid = y0 + hBar / 2, bars = porDia ? [] : barDia, maxAbs = Math.max(1, ...bars.map((v) => Math.abs(v || 0))), bw = Math.max(3, Math.min(22, paso * 0.55));
   if (!porDia) g += `<line x1="${L}" x2="${W - R}" y1="${mid}" y2="${mid}" stroke="#3a3a3e"/><text x="${L - 6}" y="${y0 + 8}" text-anchor="end" font-size="10" fill="#8a8a94">día</text>`;
   bars.forEach((v, i) => { if (v == null) return; const h = (Math.abs(v) / maxAbs) * (hBar / 2 - 2); g += `<rect x="${X(i) - bw / 2}" y="${v >= 0 ? mid - h : mid}" width="${bw}" height="${Math.max(1, h)}" rx="2" fill="${v >= 0 ? '#22c55e' : '#ef4444'}" opacity=".85"/>`; });
   const cada = Math.max(1, Math.ceil(40 / paso)), fl = (d) => d === 'inicio' ? 'inicio' : d.slice(8, 10) + '/' + d.slice(5, 7);
