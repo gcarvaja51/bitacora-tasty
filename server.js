@@ -17525,6 +17525,10 @@ app.get('/api/hiro/previas', async (req, res) => {
 app.get('/api/fondeo-demo', (req, res) => {
   try { res.json({ ok: true, ...fondeoDemo.info() }); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// 16-dic: cuentas en sombra (D3): se simulan pero no salen en ninguna pantalla; solo aquí, para analizarlas
+app.get('/api/fondeo-demo/sombra', (req, res) => {
+  try { res.json({ ok: true, ...fondeoDemo.info({ sombra: true }) }); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.get('/api/fondeo-demo/simulacion', (req, res) => {
   try {
     const desde = fechaValida(req.query.desde) ? req.query.desde : '2026-11-02', hasta = fechaValida(req.query.hasta) ? req.query.hasta : '2026-11-27';

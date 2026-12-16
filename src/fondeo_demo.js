@@ -171,7 +171,9 @@ const CUENTAS = [
   { id: 'C', nombre: 'Validada por Guillermo', modo: 'validada', multiples: true },
   { id: 'D', etiqueta: 'D1', nombre: 'CIAR 5m a favor de la tendencia de 15m', modo: 'ciar', cfg: 'cuentaD' },
   { id: 'D2', etiqueta: 'D2', nombre: 'CIAR 2m 50×4 a favor de 15m · solo NY', modo: 'ciar', cfg: 'cuentaD2' },
-  { id: 'D3', etiqueta: 'D3', nombre: 'D2 + entrada al alinearse con 15m (sombra)', modo: 'ciar', cfg: 'cuentaD3' },
+  // 16-dic (Guillermo: "no quiero que haya nada de D3 en la bitácora, dejémosla en la sombra"): sombra = se simula, pero info() no
+  // la entrega (ni pantallas, ni libros, ni IA); solo GET /api/fondeo-demo/sombra
+  { id: 'D3', etiqueta: 'D3', nombre: 'D2 + entrada al alinearse con 15m (sombra)', modo: 'ciar', cfg: 'cuentaD3', sombra: true },
 ];
 const VENCE_MIN = 10;
 // ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
@@ -730,7 +732,7 @@ class FondeoDemo {
   async simular(desde, hasta) {
     const clave = desde + '|' + hasta;
     if (this.sim && this.sim.clave === clave && Date.now() - this.sim.t < 6 * 3600000) return this.sim.res;
-    const ctas = CUENTAS.filter((c) => c.modo !== 'validada').map((c) => cuentaNueva(c, desde)), faltan = [];   // C no tiene decisiones pasadas
+    const ctas = CUENTAS.filter((c) => c.modo !== 'validada' && !c.sombra).map((c) => cuentaNueva(c, desde)), faltan = [];   // C no tiene decisiones pasadas
     for (const f of this.diasMercado(desde, hasta)) {
       const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
       if (!velas.length || !previas) { faltan.push(f); continue; }
@@ -750,8 +752,10 @@ class FondeoDemo {
     if (!this._simEnCurso) this._simEnCurso = this.simular(desde, hasta).catch((e) => this.log('[fondeo-demo] simulación: ' + e.message)).finally(() => { this._simEnCurso = null; });
     return null;
   }
-  info() {
-    return { config: { ...CONFIG, venceMin: VENCE_MIN }, creado: this.estado.creado, sesion: this.sesionAhora(), base: this.baseConFuente().base, mes: this.mes ? this.mes.estado() : null, cuentas: this.estado.cuentas.map((c) => resumen(c, this.vivo[c.id])), decisiones: this.decisionesConResultado(), stops: this.stopsActivos() };
+  info({ sombra = false } = {}) {
+    const esSombra = (c) => !!(CUENTAS.find((x) => x.id === c.id) || {}).sombra;
+    const { cuentaD3, ...cfgVisible } = CONFIG;
+    return { config: sombra ? { ...CONFIG, venceMin: VENCE_MIN } : { ...cfgVisible, venceMin: VENCE_MIN }, creado: this.estado.creado, sesion: this.sesionAhora(), base: this.baseConFuente().base, mes: this.mes ? this.mes.estado() : null, cuentas: this.estado.cuentas.filter((c) => esSombra(c) === sombra).map((c) => resumen(c, this.vivo[c.id])), decisiones: this.decisionesConResultado(), stops: this.stopsActivos() };
   }
   // 30-nov: decisión de Guillermo sobre una señal (panel de la hoja Discord data). Se guarda el precio y el minuto del CLIC.
   // 1-dic (Guillermo: "dejemos esa opción libre para meter más contratos cuando yo lo vea viable"): contratos por entrada, 1 a 30 MES
