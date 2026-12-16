@@ -1944,7 +1944,9 @@ function dibujarCurvaLibro() {
   const lineas = [...(D.varias ? D.series : []), { ...D.total, color: D.varias ? '#f8fafc' : D.series[0].color, grueso: true }].filter((s) => !ocultas.includes(s.nombre)).map((s) => ({ ...s, v: valores(s) }));
   const P = porDia ? [...D.dias] : ['inicio', ...D.dias], n = P.length;
   const L = 62, R = 14, T = 10, B = 20, GAP = porDia ? 0 : 10, util = H - T - B - GAP, hBal = porDia ? util : util * 0.72, hBar = util - hBal, yBase = T + hBal;
-  const vals = [0, ...lineas.flatMap((s) => s.v)];
+  // 16-dic (Guillermo): línea de la meta de $3.000 de MFFU, como en /fondeo.html; solo en «Acumulado» (por día no aplica)
+  const META = porDia ? null : 3000;
+  const vals = [0, ...lineas.flatMap((s) => s.v), ...(META != null ? [META] : [])];
   let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.08 || 100; lo -= pad; hi += pad;
   const paso = (W - L - R) / n, X = (i) => L + paso * (i + 0.5), Y = (v) => T + ((hi - v) * hBal) / (hi - lo);
   const fmt = (v) => (v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('es-CO', { maximumFractionDigits: 0 });
@@ -1952,6 +1954,7 @@ function dibujarCurvaLibro() {
   let g = '';
   for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#26262b"/><text x="${L - 6}" y="${Y(v) + 3.5}" text-anchor="end" font-size="10" fill="#8a8a94">${fmt(v)}</text>`;
   g += `<line x1="${L}" x2="${W - R}" y1="${Y(0)}" y2="${Y(0)}" stroke="#6b6b73" stroke-dasharray="3 3"/><text x="${W - R - 2}" y="${Y(0) - 4}" text-anchor="end" font-size="10" fill="#8a8a94">${porDia ? '$0' : 'inicio'}</text>`;
+  if (META != null) g += `<line x1="${L}" x2="${W - R}" y1="${Y(META)}" y2="${Y(META)}" stroke="#22c55e" stroke-dasharray="5 3" stroke-width="1.3"/><text x="${L + 4}" y="${Y(META) - 4}" text-anchor="start" font-size="10" font-weight="600" fill="#22c55e">meta ${fmt(META)}</text>`;
   const id = 'gl' + Math.random().toString(36).slice(2, 8), principal = lineas[lineas.length - 1];
   if (principal && principal.grueso && !porDia) {
     const lin = principal.v.map((v, i) => `${i ? 'L' : 'M'}${X(i)},${Y(v)}`).join(' ');
@@ -1984,14 +1987,15 @@ function dibujarCurvaLibro() {
     let h = `<b>${i ? D.dias[i - 1] : 'Inicio'}</b>`;
     // 16-dic (Guillermo: "el mouse coincide con lo que escoja en el icono"): en «Acumulado» solo lo acumulado hasta ese día, en
     // «Por día» solo el resultado del día, y solo de las curvas marcadas en el desplegable
+    const metaTxt = (v) => `<br><span style="color:#4ade80">${v >= META ? 'meta alcanzada' : 'faltan ' + fmt(META - v) + ' para la meta'}</span>`;
     const dato = (s) => porDia ? sg(s.dia[i]) : `<b>${fmt(s.v[i])}</b>`;
     if (D.varias) {
-      if (!ocultas.includes('Acumulado')) h += `<br>${porDia ? 'Total del día' : 'Acumulado'} ${dato(D.total)}`;
+      if (!ocultas.includes('Acumulado')) h += `<br>${porDia ? 'Total del día' : 'Acumulado'} ${dato(D.total)}` + (META != null ? metaTxt(D.total.v[i]) : '');
       for (const s of D.series) if (!ocultas.includes(s.nombre)) h += `<br><span style="color:${s.color}">■</span> ${escL(s.nombre)}: ${dato(s)}`;
     } else {
       const s = D.series[0];
       h += porDia ? `<br>Resultado del día ${sg(s.dia[i])}${s.n[i] ? ` · ${s.n[i]} trade${s.n[i] === 1 ? '' : 's'}` : ''}`
-        : `<br>Acumulado <b>${fmt(s.v[i])}</b>` + (D.cap ? `<br>Saldo <b>${fmt(D.cap + s.v[i])}</b>` : '');
+        : `<br>Acumulado <b>${fmt(s.v[i])}</b>` + (D.cap ? `<br>Saldo <b>${fmt(D.cap + s.v[i])}</b>` : '') + metaTxt(s.v[i]);
     }
     tipCurvaL.innerHTML = h; tipCurvaL.style.display = 'block';
     const w = tipCurvaL.offsetWidth, hh = tipCurvaL.offsetHeight;
