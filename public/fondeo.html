@@ -135,6 +135,9 @@ $('t-sim').onclick = () => { modo = 'sim'; $('t-sim').classList.add('on'); $('t-
 // paneles de las empresas de fondeo: saldo con área, piso del drawdown escalonado (sube con el máximo de cierre) y su zona roja,
 // meta, P&L de cada día en barras abajo, ejes con valores y fechas, y los datos de cada punto al pasar el mouse.
 // Se dibuja con el tamaño real del recuadro (dibujarCurva), así la letra no se deforma y ocupa todo el alto de la tabla.
+// Capital en riesgo de cada cuenta = el drawdown ($2.000): saldo, piso y rentabilidad se muestran sobre esa base
+const aBase = (cfg, v) => v - cfg.saldoInicial + cfg.drawdown;
+const rentab = (cfg, gan) => (gan >= 0 ? '+' : '−') + Math.abs((100 * gan) / cfg.drawdown).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' %';
 function curva(c, cfg) {
   const P = []; let s = cfg.saldoInicial, maxE = s, fase = 'EVALUACION';
   const piso = () => (fase === 'FONDEADA' ? Math.min(maxE - cfg.drawdown, cfg.saldoInicial + 100) : maxE - cfg.drawdown);
@@ -146,9 +149,13 @@ function curva(c, cfg) {
     P.push({ f: d.fecha, fl: fl(d.fecha), pnl: d.pnl, n: d.n, s, piso: piso() });
   }
   if (c.hoy) P.push({ f: c.hoy.fecha + ' (en curso)', fl: fl(c.hoy.fecha) + '*', pnl: c.hoy.pnl, n: opsDe(c.hoy).length, s: c.saldoVivo, piso: c.piso, vivo: true });
-  const meta = c.fase === 'EVALUACION' ? cfg.saldoInicial + cfg.meta : null;
-  return `<div class="curvaLienzo" data-p="${esc(JSON.stringify({ P, ini: cfg.saldoInicial, meta }))}"></div>
-    <div class="leyCurva"><span><i style="background:#60a5fa"></i>saldo</span>${meta != null ? `<span><i style="background:#22c55e"></i>meta ${usd(meta)}</span>` : ''}<span><i style="background:#ef4444"></i>piso del drawdown</span><span><i style="background:#22c55e;height:8px;width:5px"></i><i style="background:#ef4444;height:8px;width:5px;margin-left:-3px"></i>P&amp;L del día</span></div>`;
+  // 16-dic (Guillermo: "realmente es como si tuviéramos una cuenta con 2000 dólares"): se muestra sobre el capital en riesgo
+  // (el drawdown, $2.000), no sobre los $50.000 nominales. Solo pantalla: la simulación sigue con las reglas de MFFU.
+  const dB = aBase(cfg, 0);
+  for (const p of P) { p.s += dB; p.piso += dB; }
+  const meta = c.fase === 'EVALUACION' ? cfg.drawdown + cfg.meta : null;
+  return `<div class="curvaLienzo" data-p="${esc(JSON.stringify({ P, ini: cfg.drawdown, meta }))}"></div>
+    <div class="leyCurva"><span><i style="background:#60a5fa"></i>saldo</span>${meta != null ? `<span><i style="background:#22c55e"></i>meta ${usd(meta)} (+${usd(cfg.meta)})</span>` : ''}<span><i style="background:#ef4444"></i>piso del drawdown</span><span><i style="background:#22c55e;height:8px;width:5px"></i><i style="background:#ef4444;height:8px;width:5px;margin-left:-3px"></i>P&amp;L del día</span></div>`;
 }
 // 10-dic (Guillermo: "en la cuenta C, la información organízala en un esquema de tabla para que se vea más ordenado"):
 // posición abierta y operaciones de C en tablas (una fila por operación) en vez de líneas de texto
@@ -182,12 +189,12 @@ function tarjeta(c, cfg) {
   const st = modo === 'vivo' ? (datos.stops || []).find((x) => x.cuenta === c.id) : null;
   const bStop = modo !== 'vivo' || c.estado === 'QUEMADA' ? '' : st ? `<button class="bStop reanudar" data-c="${c.id}" data-a="reanudar" title="En STOP desde las ${st.hora} (${st.dia})${st.precio != null ? ' · cerró en ' + p1(st.precio) : ''}">▶ Reanudar</button>` : `<button class="bStop" data-c="${c.id}" data-a="stop" title="Cierra lo abierto de ${c.etiqueta || c.id} al precio de ahora y no abre nada hasta reanudar">⏹ STOP</button>`;
   let html = `<div class="card${st ? ' detenida' : ''}"><div class="titulo"><b>${c.etiqueta || c.id} · ${c.nombre}</b>${st ? `<span class="badge b-mal">EN STOP desde ${st.hora}</span>` : ''}${badge}${bStop}</div>
-    <div class="kpis"><div class="kpi"><div class="l">Saldo${c.hoy ? ' (en vivo)' : ''}</div><div class="v">${usd(c.saldoVivo)}</div></div>
-      <div class="kpi"><div class="l">Ganancia${c.hoy ? ' (con hoy)' : ''}</div><div class="v">${sg(gan)}</div></div>
+    <div class="kpis"><div class="kpi"><div class="l">Saldo sobre ${usd(cfg.drawdown)}${c.hoy ? ' (en vivo)' : ''}</div><div class="v">${usd(aBase(cfg, c.saldoVivo))}</div></div>
+      <div class="kpi"><div class="l">Ganancia${c.hoy ? ' (con hoy)' : ''} · rentabilidad</div><div class="v">${sg(gan)} <span class="${gan >= 0 ? 'pos' : 'neg'}" style="font-size:.8em">${rentab(cfg, gan)}</span></div></div>
       <div class="kpi"><div class="l">Trades · acierto</div><div class="v">${c.trades} · ${c.aciertoPct ?? '—'}%</div></div></div>`;
   if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Meta ${usd(cfg.meta)}</span><b>${c.faltaMeta > 0 ? 'faltan ' + usd(c.faltaMeta) : 'meta alcanzada'}</b></div><div class="barra"><i style="width:${pctMeta}%;background:var(--pos)"></i></div>`;
   else html += `<div class="fila"><span>Retiro disponible (sobre colchón ${usd(cfg.colchon)})</span><b>${usd(c.retiroDisponible)}</b></div><div class="barra"><i style="width:${Math.min(100, (100 * Math.max(0, c.saldo - cfg.saldoInicial)) / (cfg.colchon + cfg.retiroMin))}%;background:var(--vio)"></i></div>`;
-  html += `<div class="fila"><span>Distancia al piso del drawdown (${usd(c.piso)})</span><b class="${c.aPiso < 500 ? 'neg' : ''}">${usd(c.aPiso)}</b></div><div class="barra"><i style="width:${pctPiso}%;background:${c.aPiso < 500 ? 'var(--neg)' : 'var(--amar)'}"></i></div>`;
+  html += `<div class="fila"><span>Distancia al piso del drawdown (${usd(aBase(cfg, c.piso))})</span><b class="${c.aPiso < 500 ? 'neg' : ''}">${usd(c.aPiso)}</b></div><div class="barra"><i style="width:${pctPiso}%;background:${c.aPiso < 500 ? 'var(--neg)' : 'var(--amar)'}"></i></div>`;
   if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Días operados</span><b>${c.diasOperados} / ${c.diasMin}</b></div>
     <div class="fila"><span>Mejor día · máximo permitido (consistencia 30 %)</span><b class="${c.consistenciaOk ? '' : 'neg'}">${usd(c.mejorDia)} · ${usd(c.maxDiaPermitido)}</b></div>`;
   if (c.hoy && c.id === 'C') {
@@ -446,7 +453,8 @@ function dibujarCurva(el) {
   const vals = P.flatMap((p) => [p.s, p.piso]).concat([D.ini], D.meta != null ? [D.meta] : []);
   let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.07 || 100; lo -= pad; hi += pad;
   const paso = (W - L - R) / n, X = (i) => L + paso * (i + 0.5), Y = (v) => T + ((hi - v) * hBal) / (hi - lo);
-  const k = (v) => '$' + (v / 1000).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + 'k';
+  // 16-dic: con la base de $2.000 los valores son chicos: se muestran enteros (y sin el «−0» de la coma flotante)
+  const k = (v) => { const r = Math.round(v); return (r < 0 ? '−' : '') + '$' + Math.abs(r).toLocaleString('es-CO'); };
   // marcas del eje: paso "redondo" (1, 2, 2,5 o 5 × 10^n) para ~4 líneas
   const crudo = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(crudo)));
   const st = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= crudo);

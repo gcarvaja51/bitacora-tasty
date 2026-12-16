@@ -1887,7 +1887,7 @@ function curvasFuturosL(x) {
     v: [0, ...dias.map((d) => (a = r2(a + ((porGD[g] || {})[d] || 0))))], dia: [null, ...dias.map((d) => (porGD[g] || {})[d] ?? null)],
     n: [null, ...dias.map((d) => cer.filter((f) => (f.grupo || '—') === g && f.dia === d).length || null)] }; });
   const varias = series.length > 1;
-  const datos = { dias, series, total: { nombre: varias ? 'Acumulado' : series[0].nombre, v: acumT, dia: [null, ...totalDia] }, varias, cap: capCuenta * series.length };
+  const datos = { dias, series, total: { nombre: varias ? 'Acumulado' : series[0].nombre, v: acumT, dia: [null, ...totalDia] }, varias, cap: capCuenta * series.length, capCuenta };
   LH.curvas = datos;
   const pDia = LH.modoCurva === 'dia';
   const ley = (varias ? [{ nombre: 'Acumulado', color: '#f8fafc', grueso: true }, ...series] : [{ ...series[0], grueso: true }])
@@ -1896,8 +1896,10 @@ function curvasFuturosL(x) {
     + (pDia ? '' : `<span><i style="display:inline-block;width:5px;height:8px;background:var(--green);margin-right:1px;vertical-align:middle"></i><i style="display:inline-block;width:5px;height:8px;background:var(--red);margin-right:5px;vertical-align:middle"></i>resultado del día${varias ? ' (acumulado)' : ''}</span>`);
   const ultimo = (s) => s.v[s.v.length - 1];
   const filasDia = dias.map((d, i) => [d, ...(varias ? series.map((s) => s.dia[i + 1] == null ? '<span style="color:var(--muted)">—</span>' : netoL(s.dia[i + 1])) : []), netoL(totalDia[i]), usdL(acumT[i + 1])]).reverse();
-  return `<div class="kpi-row cols-4">${kpiL('Resultado acumulado', usdL(acum), `${cer.length} cerradas en ${dias.length} día(s)${varias ? ` · ${series.length} cuentas` : ''}`, colorL(acum))}${kpiL('Peor caída', usdL(dd), 'desde un máximo, a cierre de día', dd < 0 ? 'var(--red)' : null)}${kpiL('Mejor día', usdL(Math.max(...totalDia)))}${kpiL('Peor día', usdL(Math.min(...totalDia)))}</div>`
-    + (varias ? `<div class="kpi-row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;">${series.map((s) => kpiL(`<i style="display:inline-block;width:10px;height:3px;background:${s.color};vertical-align:middle;margin-right:5px"></i>${escL(s.nombre)}`, usdL(ultimo(s)), '', colorL(ultimo(s)))).join('')}</div>` : '')
+  // 16-dic: rentabilidad sobre el capital en riesgo ($2.000 por cuenta, el drawdown de MFFU)
+  const rent = (v, cap) => cap ? `${v >= 0 ? '+' : '−'}${Math.abs((100 * v) / cap).toLocaleString('es-CO', { maximumFractionDigits: 1 })} % sobre ${usdL(cap)}` : '';
+  return `<div class="kpi-row cols-4">${kpiL('Resultado acumulado', usdL(acum), `${rent(acum, datos.cap)} · ${cer.length} cerradas en ${dias.length} día(s)${varias ? ` · ${series.length} cuentas` : ''}`, colorL(acum))}${kpiL('Peor caída', usdL(dd), 'desde un máximo, a cierre de día', dd < 0 ? 'var(--red)' : null)}${kpiL('Mejor día', usdL(Math.max(...totalDia)))}${kpiL('Peor día', usdL(Math.min(...totalDia)))}</div>`
+    + (varias ? `<div class="kpi-row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;">${series.map((s) => kpiL(`<i style="display:inline-block;width:10px;height:3px;background:${s.color};vertical-align:middle;margin-right:5px"></i>${escL(s.nombre)}`, usdL(ultimo(s)), rent(ultimo(s), capCuenta), colorL(ultimo(s)))).join('')}</div>` : '')
     + `<div class="card" style="margin-bottom:16px;"><div class="card-header" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${varias ? (pDia ? 'Todas las cuentas y el total del día' : 'Todas las curvas y el acumulado') : (pDia ? 'Resultado por día de ' : 'Curva de ') + escL(series[0].nombre)}
        ${varias ? menuCurvasL(['Acumulado', ...series.map((x) => x.nombre)], { Acumulado: '#f8fafc', ...Object.fromEntries(series.map((x) => [x.nombre, x.color])) }, pDia) : ''}
        <span style="margin-left:auto;display:inline-flex;gap:4px;">${[['acum', 'Acumulado'], ['dia', 'Por día']].map(([k, t]) => { const on = (LH.modoCurva || 'acum') === k; return `<button onclick="lhModoCurva('${k}')" style="cursor:pointer;font-size:11px;padding:3px 11px;border-radius:12px;border:1px solid #ec4899;background:${on ? '#ec4899' : 'transparent'};color:${on ? '#111' : '#f9a8d4'};font-weight:${on ? 700 : 500};">${t}</button>`; }).join('')}</span>
@@ -1988,14 +1990,15 @@ function dibujarCurvaLibro() {
     // 16-dic (Guillermo: "el mouse coincide con lo que escoja en el icono"): en «Acumulado» solo lo acumulado hasta ese día, en
     // «Por día» solo el resultado del día, y solo de las curvas marcadas en el desplegable
     const metaTxt = (v) => `<br><span style="color:#4ade80">${v >= META ? 'meta alcanzada' : 'faltan ' + fmt(META - v) + ' para la meta'}</span>`;
-    const dato = (s) => porDia ? sg(s.dia[i]) : `<b>${fmt(s.v[i])}</b>`;
+    const pct = (v, cap) => cap ? ` <span style="color:#a1a1aa">(${v >= 0 ? '+' : '−'}${Math.abs((100 * v) / cap).toLocaleString('es-CO', { maximumFractionDigits: 1 })} %)</span>` : '';
+    const dato = (s, cap = D.capCuenta) => porDia ? sg(s.dia[i]) : `<b>${fmt(s.v[i])}</b>${pct(s.v[i], cap)}`;
     if (D.varias) {
-      if (!ocultas.includes('Acumulado')) h += `<br>${porDia ? 'Total del día' : 'Acumulado'} ${dato(D.total)}` + (META != null ? metaTxt(D.total.v[i]) : '');
+      if (!ocultas.includes('Acumulado')) h += `<br>${porDia ? 'Total del día' : 'Acumulado'} ${dato(D.total, D.cap)}` + (META != null ? metaTxt(D.total.v[i]) : '');
       for (const s of D.series) if (!ocultas.includes(s.nombre)) h += `<br><span style="color:${s.color}">■</span> ${escL(s.nombre)}: ${dato(s)}`;
     } else {
       const s = D.series[0];
       h += porDia ? `<br>Resultado del día ${sg(s.dia[i])}${s.n[i] ? ` · ${s.n[i]} trade${s.n[i] === 1 ? '' : 's'}` : ''}`
-        : `<br>Acumulado <b>${fmt(s.v[i])}</b>` + (D.cap ? `<br>Saldo <b>${fmt(D.cap + s.v[i])}</b>` : '') + metaTxt(s.v[i]);
+        : `<br>Acumulado <b>${fmt(s.v[i])}</b>${pct(s.v[i], D.cap)}` + (D.cap ? `<br>Saldo <b>${fmt(D.cap + s.v[i])}</b>` : '') + metaTxt(s.v[i]);
     }
     tipCurvaL.innerHTML = h; tipCurvaL.style.display = 'block';
     const w = tipCurvaL.offsetWidth, hh = tipCurvaL.offsetHeight;

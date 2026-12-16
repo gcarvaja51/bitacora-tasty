@@ -71,7 +71,9 @@ function filaAbierta(c, fecha, o, viva) {
 // info = FondeoDemo.info(). Devuelve { capital, saldo, filas } con las cuatro cuentas juntas (grupo = cuenta).
 function filasFondeo(info) {
   const C = (info && info.config) || {};
-  const inicial = C.saldoInicial || 50000, comision = C.comision ?? 1.9;
+  // 16-dic (Guillermo: "en cuenta de fondeo hablar de 50.000 no es tan cierto... es como si tuviéramos una cuenta con 2000"):
+  // el capital de cada cuenta es lo que de verdad se arriesga, el drawdown de MFFU ($2.000), y la rentabilidad se mide sobre eso
+  const inicial = C.drawdown || 2000, comision = C.comision ?? 1.9;
   const cuentas = (info && info.cuentas) || [];
   const filas = [];
   for (const c of cuentas) {
@@ -87,7 +89,7 @@ function filasFondeo(info) {
   }
   const capital = inicial * cuentas.length;
   const realizado = filas.reduce((x, f) => x + (f.estado === 'cerrado' ? f.neto || 0 : 0), 0);
-  return { capital, saldo: r2(capital + realizado), filas };
+  return { capital, capitalCuenta: inicial, saldo: r2(capital + realizado), filas };
 }
 
 module.exports = { filasFondeo, isoSesion, grupoDe };

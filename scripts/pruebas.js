@@ -2631,8 +2631,8 @@ seccion('Libro Futuros fondeo en la Demo Tasty (src/filas_fondeo.js, 2026-12-08)
     { id: 'A', dias: [{ fecha: '2026-12-07', operaciones: [{ hora: '19:00', horaSalida: '19:20', lado: 'V', tt: 15, orden: 1, entrada: 7300, salida: 7290, contratos: 6, contratosCerrados: 6, usd: 288.6, motivo: 'meta' }] }],
       hoy: { fecha: '2026-12-08', operaciones: [], abiertas: [{ hora: '10:30', lado: 'C', tt: 5, orden: 1, entrada: 7250, contratos: 6, usd: 45, stop: 7230, meta: 7260 }] } },
     { id: 'D', dias: [], hoy: null }] });
-  chequear('Fondeo: una fila por operación, grupo = cuenta, día de sesión y capital 50.000 por cuenta',
-    x.filas.length === 2 && x.filas[0].grupo === 'A · principal' && x.filas[0].dia === '2026-12-07' && x.filas[0].comisiones === 11.4 && x.capital === 100000 && x.saldo === 100288.6);
+  chequear('Fondeo: una fila por operación, grupo = cuenta, día de sesión y capital 2.000 por cuenta (el drawdown, 16-dic)',
+    x.filas.length === 2 && x.filas[0].grupo === 'A · principal' && x.filas[0].dia === '2026-12-07' && x.filas[0].comisiones === 11.4 && x.capital === 4000 && x.capitalCuenta === 2000 && x.saldo === 4288.6);
   chequear('Fondeo: la posición abierta sale con latente y sin neto', x.filas[1].estado === 'abierto' && x.filas[1].latente === 45 && x.filas[1].neto === null);
 }
 
