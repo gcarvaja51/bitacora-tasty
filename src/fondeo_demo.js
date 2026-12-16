@@ -130,6 +130,10 @@ const CONFIG = {
   // Estudio (velas de Yahoo 2m, 4-nov → 10-dic, ~18.800 combinaciones): zona estable CIAR 40–60 × 3,5–4,5 con mechas en NY; con
   // el tope, 70 operaciones, 57 %, +$5.345, peor día −$900, peor caída −$1.620. Sin tope: +$3.994, peor día −$1.617.
   cuentaD2: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900, desdeDia: '2026-12-10', desdeMs: 1150 },
+  // 16-dic (Guillermo: "hagamos un D3 en sombra con esta regla... dejemos D2 igual"): D2 + «entrada al alinearse» (si el 2m ya va
+  // en una dirección y la tendencia de 15m pasa a coincidir, entra sin esperar otra vuelta del Chandelier). Backtest 1–16 dic:
+  // +$4.341,90 contra +$3.064,80 de D2, 38 trades contra 30, pero peor día −$900 contra −$176. Arranca la sesión del 17-dic.
+  cuentaD3: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900, alinear: true, desdeDia: '2026-12-17', desdeMs: 0 },
   // 10-dic, 1:25 pm (Guillermo: "mantén la ganancia diaria máxima de 900 dólares y pérdida máxima de 900"): D2 también cierra y
   // deja de operar el día cuando lo cerrado + lo abierto llega a +$900 (`gananciaDiaria`; reemplaza en D2 al tope de +800 de A–D1).
 };
@@ -167,6 +171,7 @@ const CUENTAS = [
   { id: 'C', nombre: 'Validada por Guillermo', modo: 'validada', multiples: true },
   { id: 'D', etiqueta: 'D1', nombre: 'CIAR 5m a favor de la tendencia de 15m', modo: 'ciar', cfg: 'cuentaD' },
   { id: 'D2', etiqueta: 'D2', nombre: 'CIAR 2m 50×4 a favor de 15m · solo NY', modo: 'ciar', cfg: 'cuentaD2' },
+  { id: 'D3', etiqueta: 'D3', nombre: 'D2 + entrada al alinearse con 15m (sombra)', modo: 'ciar', cfg: 'cuentaD3' },
 ];
 const VENCE_MIN = 10;
 // ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
