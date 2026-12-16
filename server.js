@@ -17782,9 +17782,13 @@ const maestro = (() => {
 // se mide con los fills REALES de TradingView: entrada = promedio de las compras (ventas en un corto) y salida = promedio de las
 // ventas; comisión por contrato cerrado. Antes medía todo contra el precio del primer fill y la cantidad original.
 function resultadoMesTv(reg) {
-  // solo los fills desde la apertura de esta fila (el vigilante puede mandar los de la hora previa si no conoce la hora del fill)
-  const t0 = Date.parse(reg.abierto) - 5000, dx = reg.lado === 'C' ? 1 : -1;
-  const fills = ((reg.mes && reg.mes.fills) || []).filter((f) => !f.time || !Number.isFinite(t0) || +f.time >= t0);
+  // el vigilante puede mandar fills de la hora previa (otra operación): se toma el ÚLTIMO tramo completo en que la posición va de
+  // 0 a 0, recorriendo los fills en orden. Sin tramo completo, los fills desde 2 min antes de la apertura de la fila.
+  const dx = reg.lado === 'C' ? 1 : -1, todos = [...((reg.mes && reg.mes.fills) || [])].sort((a, b) => (+a.time || 0) - (+b.time || 0));
+  let neto = 0, ini = 0, tramo = null;
+  todos.forEach((f, i) => { if (Math.abs(neto) < 1e-9) ini = i; neto += f.side * f.qty; if (Math.abs(neto) < 1e-9) tramo = todos.slice(ini, i + 1); });
+  const t0 = Date.parse(reg.abierto) - 120000;
+  const fills = tramo || todos.filter((f) => !f.time || !Number.isFinite(t0) || +f.time >= t0);
   const ent = fills.filter((f) => f.side === dx), sal = fills.filter((f) => f.side === -dx);
   const qE = ent.reduce((a, f) => a + f.qty, 0), qS = sal.reduce((a, f) => a + f.qty, 0);
   if (!(qS > 0)) return {};

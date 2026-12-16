@@ -2689,7 +2689,8 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     // la pata MES del «3 en 1» se mide con los fills reales: entrada promedio de las compras, solo fills desde la apertura de la fila
     const fu = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8'), iM = fu.indexOf('function resultadoMesTv');
     const resultadoMesTv = new Function('CONFIG_FONDEO', 'return (' + fu.slice(iM, fu.indexOf('\n}', iM) + 2) + ')')({ comision: 1.9 });
-    const mt = resultadoMesTv({ lado: 'C', precio: 7016.25, abierto: new Date(1797443211000).toISOString(), mes: { fills: [
+    const mt = resultadoMesTv({ lado: 'C', precio: 7016.25, abierto: new Date(1797443242000).toISOString(), mes: { fills: [   // abierto 31 s después del fill, como pasó
+      { precio: 7000, qty: 6, side: 1, time: 1797440000000 },
       { precio: 7000, qty: 6, side: -1, time: 1797441000000 }, { precio: 7016.25, qty: 6, side: 1, time: 1797443211000 },
       { precio: 7008.75, qty: 6, side: 1, time: 1797444701000 }, { precio: 7030, qty: 12, side: -1, time: 1797446865000 }] } });
     chequear('3 en 1: la compra del 16-dic (6 + 6 agregados, 12 vendidos a 7.030) da +$1.027,20 con entrada promedio 7.012,50',
