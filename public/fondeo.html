@@ -301,10 +301,10 @@ function pintarTablero(cfg) {
     : mc.n < CRIT.n ? `<span style="color:#f5a623">⏳ Juntando muestra: ${mc.n} de ${CRIT.n} operaciones · ${verdes} de ${crit.length} criterios en verde</span>`
     : `<span class="neg">✋ Todavía no: ${verdes} de ${crit.length} criterios en verde</span>`;
   const celdas = (id, f) => { const x = m(id, f); return `<td>${x.n}</td><td>${x.acierto == null ? '—' : x.acierto + '%'}</td><td>${sg(x.neto)}</td><td>${pf(x.pf)}</td><td>${x.medG == null ? '—' : usd(Math.round(x.medG))} / ${x.medP == null ? '—' : usd(Math.round(x.medP))}</td>`; };
-  const seg = [['Todo', () => true], ['Día (9:30–4 pm)', (o) => !o.noche], ['Noche', (o) => o.noche]];
-  let comp = '<div class="scroll"><table><thead><tr><th>Cuenta</th><th>Horario</th><th>Operaciones</th><th>Aciertos</th><th>Neto</th><th>$ por $1 perdido</th><th>Ganancia media / pérdida media</th></tr></thead><tbody>';
+  // 16-dic (Guillermo: "en donde dice horario, solo deja un solo dato, el total, lo demás no es necesario"): una fila por cuenta, sin día / noche
+  let comp = '<div class="scroll"><table><thead><tr><th>Cuenta</th><th>Operaciones</th><th>Aciertos</th><th>Neto</th><th>$ por $1 perdido</th><th>Ganancia media / pérdida media</th></tr></thead><tbody>';
   for (const [id, nom] of [['C', 'C · tú validas'], ['A', 'A · sistema 15m'], ['B', 'B · sistema sombra / 5m'], ['D', 'D1 · CIAR 5m a favor de 15m'], ['D2', 'D2 · CIAR 2m 50×4 · solo NY']].filter(([id]) => cta[id]))
-    seg.forEach(([s, f], i) => { comp += `<tr${i === 0 ? ' class="sepCta"' : ''}><td>${i === 0 ? '<b>' + nom + '</b>' : ''}</td><td class="dim">${s}</td>${celdas(id, f)}</tr>`; });
+    comp += `<tr class="sepCta"><td><b>${nom}</b></td>${celdas(id, () => true)}</tr>`;
   comp += '</tbody></table></div>';
   $('tablero').innerHTML = `<div class="card" style="margin-bottom:14px"><b>Fase 1 · ¿tu entrada es asertiva?</b> <span class="dim">(cuenta C, la que validas tú · desde ${cta.C.inicio})</span>
     <div class="veredicto">${ver}</div>
