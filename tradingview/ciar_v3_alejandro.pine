@@ -284,3 +284,21 @@ if barstate.islast
             array.push(lNE_GC, line.new(x1, v, x2, v, xloc=xloc.bar_index, color=c, style=estiloNE_GC(array.get(ests, i)), width=array.get(gros, i)))
             if etiqNE_GC
                 array.push(eNE_GC, label.new(x2 + derNE_GC, v, array.get(nomb, i) + (precioNE_GC ? " " + str.tostring(v, format.mintick) : ""), xloc=xloc.bar_index, style=label.style_label_right, color=color.new(c, 100), textcolor=c, size=size.small))
+
+// ── VWAP (16-dic-2026; Guillermo: "en el indicador ciar de tv incluye el VWAP como línea para ponerla o no... configúralo") ──
+// Va al final para no correr los in_N de arriba (el clic maestro escribe «Entradas TV» y «Señales DD»). Se reinicia con cada
+// sesión (en el MES, a las 6 pm de NY, con el día de CME); opción de anclarlo a la semana o al mes. Bandas opcionales.
+G_VW = "VWAP"
+verVW_GC = input.bool(true, "Mostrar VWAP", group=G_VW, inline="vw")
+cVW_GC = input.color(#00bcd4, "", group=G_VW, inline="vw")
+gVW_GC = input.int(2, "grosor", minval=1, maxval=4, group=G_VW, inline="vw")
+anclaVW_GC = input.string("Sesión", "Reinicia cada", options=["Sesión", "Semana", "Mes"], group=G_VW)
+fuenteVW_GC = input.source(hlc3, "Fuente", group=G_VW)
+bandasVW_GC = input.bool(false, "Bandas (desviación estándar)", group=G_VW, inline="vwb")
+multVW_GC = input.float(1.0, "×", minval=0.1, step=0.5, group=G_VW, inline="vwb")
+cBandVW_GC = input.color(color.new(#00bcd4, 50), "", group=G_VW, inline="vwb")
+nuevoVW_GC = anclaVW_GC == "Semana" ? timeframe.change("W") : anclaVW_GC == "Mes" ? timeframe.change("M") : timeframe.change("D")
+[vwapVW_GC, supVW_GC, infVW_GC] = ta.vwap(fuenteVW_GC, nuevoVW_GC, multVW_GC)
+plot(verVW_GC and not timeframe.isdwm ? vwapVW_GC : na, "VWAP", color=cVW_GC, linewidth=gVW_GC, style=plot.style_linebr)
+plot(verVW_GC and bandasVW_GC and not timeframe.isdwm ? supVW_GC : na, "VWAP banda superior", color=cBandVW_GC, style=plot.style_linebr)
+plot(verVW_GC and bandasVW_GC and not timeframe.isdwm ? infVW_GC : na, "VWAP banda inferior", color=cBandVW_GC, style=plot.style_linebr)
