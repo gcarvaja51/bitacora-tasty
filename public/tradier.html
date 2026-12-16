@@ -1982,12 +1982,16 @@ function dibujarCurvaLibro() {
     guia.setAttribute('x1', X(ix)); guia.setAttribute('x2', X(ix)); guia.style.display = '';
     const sg = (v) => v == null ? '<span style="color:#8a8a94">sin cierres</span>' : `<b style="color:${v >= 0 ? '#4ade80' : '#f87171'}">${v >= 0 ? '+' : '−'}$${Math.abs(v).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>`;
     let h = `<b>${i ? D.dias[i - 1] : 'Inicio'}</b>`;
+    // 16-dic (Guillermo: "el mouse coincide con lo que escoja en el icono"): en «Acumulado» solo lo acumulado hasta ese día, en
+    // «Por día» solo el resultado del día, y solo de las curvas marcadas en el desplegable
+    const dato = (s) => porDia ? sg(s.dia[i]) : `<b>${fmt(s.v[i])}</b>`;
     if (D.varias) {
-      h += porDia ? `<br>Total del día ${sg(D.total.dia[i])} · acumulado <b>${fmt(D.total.v[i])}</b>` : `<br>Acumulado <b>${fmt(D.total.v[i])}</b>${i ? ` · día ${sg(D.total.dia[i])}` : ''}`;
-      for (const s of D.series) if (!ocultas.includes(s.nombre)) h += `<br><span style="color:${s.color}">■</span> ${escL(s.nombre)}: ${fmt(s.v[i])}${i ? ` · día ${sg(s.dia[i])}` : ''}`;
+      if (!ocultas.includes('Acumulado')) h += `<br>${porDia ? 'Total del día' : 'Acumulado'} ${dato(D.total)}`;
+      for (const s of D.series) if (!ocultas.includes(s.nombre)) h += `<br><span style="color:${s.color}">■</span> ${escL(s.nombre)}: ${dato(s)}`;
     } else {
       const s = D.series[0];
-      h += (i ? `<br>Resultado del día ${sg(s.dia[i])}${s.n[i] ? ` · ${s.n[i]} trade${s.n[i] === 1 ? '' : 's'}` : ''}` : '') + `<br>Acumulado <b>${fmt(s.v[i])}</b>` + (D.cap ? `<br>Saldo <b>${fmt(D.cap + s.v[i])}</b>` : '');
+      h += porDia ? `<br>Resultado del día ${sg(s.dia[i])}${s.n[i] ? ` · ${s.n[i]} trade${s.n[i] === 1 ? '' : 's'}` : ''}`
+        : `<br>Acumulado <b>${fmt(s.v[i])}</b>` + (D.cap ? `<br>Saldo <b>${fmt(D.cap + s.v[i])}</b>` : '');
     }
     tipCurvaL.innerHTML = h; tipCurvaL.style.display = 'block';
     const w = tipCurvaL.offsetWidth, hh = tipCurvaL.offsetHeight;
