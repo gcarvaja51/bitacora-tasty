@@ -1276,8 +1276,9 @@ function pintarSemaforo() {
   // 17-dic (Guillermo): luces tipo Fórmula 1, ordenadas y sin huecos: arriba tantas verdes como plataformas alcistas,
   // abajo tantas rojas como bajistas (de 6). No importa cuál plataforma: el detalle está en la tabla (clic en el botón).
   const fila = (n, c) => '<span style="display:inline-flex;gap:3px">' + [0, 1, 2, 3, 4, 5].map((i) => `<span style="width:6px;height:6px;border-radius:50%;background:${i < n ? c : '#262626'};${i < n ? 'box-shadow:0 0 4px ' + c : ''}"></span>`).join('') + '</span>';
-  el.innerHTML = `<span style="display:inline-flex;flex-direction:column;gap:2px;padding:2px 4px;background:#111;border:1px solid #444;border-radius:4px;margin-right:6px" title="Compra: ${nV} de 6 · Venta: ${nR} de 6">${fila(nV, '#22c55e')}${fila(nR, '#ef4444')}</span>`
-    + `${foco(c)}<span style="color:#ddd">COMPRA</span>${foco(v)}<span style="color:#ddd">VENTA</span>`;
+  // 17-dic (Guillermo): sin el semáforo vertical; COMPRA arriba con sus luces y VENTA abajo con las suyas
+  const lin = (t, n, c) => `<span style="display:grid;grid-template-columns:44px auto;align-items:center;gap:4px"><span style="color:#ddd;font-size:9.5px;line-height:1">${t}</span>${fila(n, c)}</span>`;
+  el.innerHTML = `<span style="display:inline-flex;flex-direction:column;gap:2px;padding:2px 5px;background:#111;border:1px solid #444;border-radius:4px" title="Compra: ${nV} de 6 · Venta: ${nR} de 6">${lin('COMPRA', nV, '#22c55e')}${lin('VENTA', nR, '#ef4444')}</span>`;
   el.parentElement.title = `Semáforo (${ver || 'sin datos'}) · COMPRA: ${txt[c]} · VENTA: ${txt[v]} · clic: ver/ocultar las votaciones`;
 }
 function pintarTTD() {
