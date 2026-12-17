@@ -74,6 +74,10 @@ const CONFIG = {
     // historial de TV: 10:44:56 a 7.196,75 → 10:50:57 a 7.201,50 y 11:14:56 a 7.212,25 → 11:28:31 a 7.217,50.
     { fecha: '2026-12-17', agregar: { lado: 'C', at: 644, precio: 7196.75, contratos: 6 }, fija: true, cierre: { at: 650, precio: 7201.5 } },
     { fecha: '2026-12-17', agregar: { lado: 'C', at: 674, precio: 7212.25, contratos: 6 }, fija: true, cierre: { at: 688, precio: 7217.5 } },
+    // 17-dic (Guillermo: "corrige, que esto esté alineado"): la compra del clic maestro de las 13:00 (6 MES a 7.244). La orden de la
+    // mitad nunca entró en TradingView («orden None») y C cerró 3 a 7.252,25 que en TV no existieron; en TV se cerraron los 6 a 7.247
+    // a las 13:37. C queda con el fill real: sin mitad, los 6 a 7.247 (+$78,60).
+    { fecha: '2026-12-17', fin: 780, sinMitad: true, fija: true, cierre: { at: 817, precio: 7247 } },
   ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
@@ -141,7 +145,7 @@ const CONFIG = {
   // en la espera de NY, y D2 no entró en un rally de ~125 pts. Backtest MES 1–17 dic: +$6.162 / 64 trades contra +$3.065 / 30, peor
   // día −$900 contra −$176 (con filtro de gamma propia positiva daba menos: +$5.337). Rige desde `nuevasDesde`; no es retroactivo.
   cuentaD2: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900, desdeDia: '2026-12-10', desdeMs: 1150,
-    alinear: true, retroceso: true, nuevasDesde: { dia: '2026-12-17', ms: 1180 } },
+    alinear: true, retroceso: true, nuevasDesde: { dia: '2026-12-17', ms: 1205 } },
   // 16-dic (Guillermo: "hagamos un D3 en sombra con esta regla... dejemos D2 igual"): D2 + «entrada al alinearse» (si el 2m ya va
   // en una dirección y la tendencia de 15m pasa a coincidir, entra sin esperar otra vuelta del Chandelier). Backtest 1–16 dic:
   // +$4.341,90 contra +$3.064,80 de D2, 38 trades contra 30, pero peor día −$900 contra −$176. Arranca la sesión del 17-dic.
@@ -264,7 +268,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
     // 16-dic: correcciones con los fills reales de TradingView (CONFIG.correccionesTv)
     const real = (k) => ({ fija: true, manual: { fin: msDeReal(k.cierre.at), m: msDeReal(k.cierre.at), precio: k.cierre.precio, motivo: 'cierre en TV (fill real)' } });
     for (const k of CONFIG.correccionesTv.filter((x) => x.fecha === fecha)) {
-      if (k.fin != null) { const s = lista.find((x) => x.tt === 0 && x.hm === hm(k.fin)); if (s) Object.assign(s, real(k), k.suma ? { suma: k.suma } : {}); }
+      if (k.fin != null) { const s = lista.find((x) => x.tt === 0 && x.hm === hm(k.fin)); if (s) Object.assign(s, real(k), k.suma ? { suma: k.suma } : {}, k.sinMitad ? { sinMitad: true } : {}); }
       if (k.agregar) { const a = k.agregar; lista.push({ fin: msDeReal(a.at) + 1, horaClic: hm(a.at), hm: hm(a.at), c: a.precio, ajustes: [], lado: a.lado, orden: 1, reentrada: false, tt: 0, origen: 'tv', contratos: a.contratos, ses: true, suma: a.suma, sinMitad: true, ...real(k) }); }
     }
     lista.sort((a, b) => a.fin - b.fin);

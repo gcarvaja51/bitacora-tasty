@@ -452,6 +452,15 @@ class Maestro:
         tp = next((o["lim"] for o in ords if o["pt"] == 2 and o["type"] == 1), None)
         sl = next((o["stop"] for o in ords if o["pt"] == 2 and o["type"] in (3, 4)), None)
         mi = next((o for o in ords if o["pt"] != 2 and o["type"] == 1 and o["side"] == sal and o["id"] == self.sis.get("mitad_id")), None)
+        # 17-dic-2026 (Guillermo: "en discord data veo 3 contratos... en trading view sigo viendo los 6"): si no se alcanzó a leer el id
+        # de la mitad al ponerla (orden None), la orden limit suelta de salida ES la mitad: se adopta. Sin esto la mitad de TV y la de
+        # C no se sincronizaban (C cerró 3 a 7.252,25 mientras en TV la mitad estaba en 7.256,75).
+        if mi is None and self.sis.get("mitad") is not None:
+            sueltas = [o for o in ords if o["pt"] != 2 and o.get("pid") is None and o["type"] == 1 and o["side"] == sal]
+            if len(sueltas) == 1:
+                mi = sueltas[0]
+                self.sis["mitad_id"] = mi["id"]
+                log.info("   mitad adoptada en TV: orden %s a %s", mi["id"], mi["lim"])
         return tp, sl, mi
 
     # 13-dic-2026: hora del fill que abrió la posición (la última ejecución del lado de la posición en TV), en ms. Sin esto, C se
@@ -497,7 +506,12 @@ class Maestro:
         if n.get("mitad") is not None and n.get("mitadContratos"):
             antes = {o["id"] for o in self.tv.leer().get("ord", [])}
             res = self.tv.limite(p["sym"], "V" if lado == "C" else "C", n["mitadContratos"], n["mitad"])
-            nuevo = next((o for o in self.tv.leer().get("ord", []) if o["id"] not in antes and o["type"] == 1 and o["pt"] != 2), None)
+            nuevo = None
+            for _ in range(12):   # 17-dic: TV tarda en mostrar la orden nueva; se espera hasta ~3 s en vez de leer una sola vez
+                nuevo = next((o for o in self.tv.leer().get("ord", []) if o["id"] not in antes and o["type"] == 1 and o["pt"] != 2), None)
+                if nuevo:
+                    break
+                time.sleep(0.25)
             self.sis.update({"mitad": n["mitad"], "mitad_id": nuevo["id"] if nuevo else None})
             log.info("   mitad %s MES a %s → %s (orden %s)", n["mitadContratos"], n["mitad"], res, nuevo and nuevo["id"])
 
