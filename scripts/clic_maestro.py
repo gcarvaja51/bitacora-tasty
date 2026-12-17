@@ -744,6 +744,8 @@ class Maestro:
             nom = {"V": "alcista", "R": "bajista", "B": "lateral"}
             det = " · ".join(f"{f['pl']}: {nom.get(f['c'], 'sin dato') if f['vota'] else 'sin dato / viejo'}" for f in o.get("filas") or [])
             d = {"nV": o.get("nV", 0), "nR": o.get("nR", 0), "hora": o.get("hora", ""), "detalle": f"{o.get('veredicto')} · {det}"}
+            if not o.get("vivo"):   # 17-dic: sin Discord en vivo (fuera del horario de NY) → luces apagadas
+                d = {"nV": 0, "nR": 0, "hora": "sin datos de Discord", "detalle": "Fuera del horario de NY: no hay lecturas de Discord en vivo"}
         self.tv.confluencia(d)
 
     def senales(self, ahora):

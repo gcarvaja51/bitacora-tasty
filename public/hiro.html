@@ -1272,7 +1272,11 @@ function pintarSemaforo() {
   const foco = (l) => `<span style="display:inline-flex;flex-direction:column;gap:1px;padding:1px 2px;background:#111;border:1px solid #444;border-radius:3px">`
     + ['R', 'A', 'V'].map((k) => `<span style="width:6px;height:6px;border-radius:50%;background:${k === l ? col[k] : '#2a2a2a'};${k === l ? 'box-shadow:0 0 5px ' + col[k] : ''}"></span>`).join('') + `</span>`;
   const c = luz(1), v = luz(-1);
-  const nV = F.filter((f) => f.vota && f.c === 'V').length, nR = F.filter((f) => f.vota && f.c === 'R').length;
+  // 17-dic (Guillermo: "en MES, cuando no tengamos información de Discord, desactivemos el semáforo"): en MES 24h, fuera del
+  // horario de NY de hoy (sin lecturas de Discord en vivo) las luces quedan todas apagadas. En reproducción se ven normales.
+  const nyAhora = new Date().toLocaleString('en-CA', { timeZone: 'America/New_York', hour12: false }), hmNy = nyAhora.slice(12, 17);
+  const sinDiscord = esMes() && corte == null && !(nyAhora.slice(0, 10) === fecha && hmNy >= '09:30' && hmNy <= '16:00');
+  const nV = sinDiscord ? 0 : F.filter((f) => f.vota && f.c === 'V').length, nR = sinDiscord ? 0 : F.filter((f) => f.vota && f.c === 'R').length;
   // 17-dic (Guillermo): luces tipo Fórmula 1, ordenadas y sin huecos: arriba tantas verdes como plataformas alcistas,
   // abajo tantas rojas como bajistas (de 6). No importa cuál plataforma: el detalle está en la tabla (clic en el botón).
   const fila = (n, c) => '<span style="display:inline-flex;gap:3px">' + [0, 1, 2, 3, 4, 5].map((i) => `<span style="width:6px;height:6px;border-radius:50%;background:${i < n ? c : '#262626'};${i < n ? 'box-shadow:0 0 4px ' + c : ''}"></span>`).join('') + '</span>';

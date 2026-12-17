@@ -17528,7 +17528,9 @@ app.get('/api/semaforo-conf', async (req, res) => {
     const u = capas[capas.length - 1]; if (u && u.at) minRef = Math.max(minRef, mm(u.at.slice(11, 16)));
     if (fecha === calendario.fechaET()) { const m = calendario.minutosET(); if (m >= 570 && m <= 960) minRef = Math.max(minRef, m); }
     const r = require('./src/semaforo_conf').calcular({ fecha, capas, velasDia, velasPrevias: semaforoPrevias.fecha === fecha ? semaforoPrevias.velas : [], minRef });
-    res.json({ ok: true, ...r });
+    // 17-dic: fuera del horario de NY de hoy no hay Discord en vivo: el vigilante deja las luces apagadas en TradingView
+    const m = calendario.minutosET(), vivo = fecha === calendario.fechaET() && m >= 570 && m <= 960;
+    res.json({ ok: true, vivo, ...r });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
