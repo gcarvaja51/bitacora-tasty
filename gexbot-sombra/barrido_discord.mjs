@@ -384,7 +384,26 @@ function otroUsandoPerfil() {
 }
 
 // Cambio de canal SIN recargar. Devuelve el método usado ('ya' | 'push' | 'clic' | 'goto').
+// 17-dic-2026: Discord abrió un anuncio de Nitro ("The Gift of Friendship") que tapaba la página; desde las 15:16 ET el capturador
+// no pudo entrar a GexBot Classic ni State (sí estaban en vivo). Antes de cada canal se cierran los modales que no son el
+// "You sure?" del escenario: botón de cerrar del modal y, si sigue, Escape.
+async function cerrarAnuncios(page) {
+  const n = await page.evaluate(() => {
+    let k = 0;
+    for (const d of document.querySelectorAll('[role="dialog"], [class*="modal_"], [class*="layer_"] [class*="root_"]')) {
+      if (/you sure|are you sure|seguro/i.test(d.innerText || '')) continue;
+      const x = d.querySelector('button[aria-label="Close"], button[aria-label="Cerrar"], [class*="closeButton"], [class*="close_"]');
+      if (x) { x.click(); k++; }
+    }
+    return k;
+  }).catch(() => 0);
+  const queda = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"]')].some((d) => d.offsetParent && !/you sure|are you sure|seguro/i.test(d.innerText || ''))).catch(() => false);
+  if (queda) await page.keyboard.press('Escape').catch(() => {});
+  if (n || queda) log(`anuncio de Discord cerrado (${n} botón${queda ? ' + Escape' : ''})`);
+}
+
 async function irCanal(page, canal) {
+  await cerrarAnuncios(page);
   const ruta = `/channels/${GUILD}/${canal}`;
   try { if (new URL(page.url()).pathname === ruta) return 'ya'; } catch {}
   if (/discord\.com\/channels\//.test(page.url())) {
