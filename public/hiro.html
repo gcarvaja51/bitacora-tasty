@@ -602,7 +602,8 @@ setInterval(() => {
 }
 // 17-dic (Guillermo: "en el eje vertical el valor del SPX y al lado el de MES, para analizarlo al ojo"): en la vista SPX cada
 // precio del eje (y las etiquetas pegadas a él) lleva al lado el MES equivalente con la base MES−SPX en vivo (baseMes)
-const precioEje = (p) => { const s = (p + baseVista()).toFixed(2); return !esMes() && baseMes ? s + ' · ' + (p + baseMes).toFixed(2) : s; };
+// 17-dic (Guillermo: "quítale los dos decimales al eje vertical, tanto MES como SPX"): enteros
+const precioEje = (p) => { const s = (p + baseVista()).toFixed(0); return !esMes() && baseMes ? s + ' · ' + (p + baseMes).toFixed(0) : s; };
 function aplicarFormatoEje() {
   gM.applyOptions({ localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : precioEje(p)) } });
   // 3-dic: las etiquetas de las líneas (POC, VAH, stop, meta…) junto al eje también en precio del MES, no en la escala interna
