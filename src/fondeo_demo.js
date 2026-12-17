@@ -78,6 +78,11 @@ const CONFIG = {
     // mitad nunca entró en TradingView («orden None») y C cerró 3 a 7.252,25 que en TV no existieron; en TV se cerraron los 6 a 7.247
     // a las 13:37. C queda con el fill real: sin mitad, los 6 a 7.247 (+$78,60).
     { fecha: '2026-12-17', fin: 780, sinMitad: true, fija: true, cierre: { at: 817, precio: 7247 } },
+    // 17-dic, tarde (Guillermo: "abrí la posición en TV y la cerré en Discord data... ¿sí la tomó?"): las compras de las 14:42 y
+    // las 14:58 con los fills reales de TV. En las dos C había cerrado la mitad al TOCAR el nivel y en TV la limit no se llenó;
+    // la de las 14:58 se cerró desde Discord data y C tomó 7.257,25 (precio del clic) en vez del fill de TV, 7.257,75.
+    { fecha: '2026-12-17', fin: 882, sinMitad: true, fija: true, cierre: { at: 888, precio: 7249 } },
+    { fecha: '2026-12-17', fin: 898, sinMitad: true, fija: true, cierre: { at: 906, precio: 7257.75 } },
   ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y

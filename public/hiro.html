@@ -791,15 +791,21 @@ let gpPorVela = new Map();   // capa Gamma: tiempo de la vela → lectura unific
 const GB_FRESCO = 10 * 60, GP_FRESCO = 3 * 60;   // segundos: GexBot vale 10 min (la captura rota escenarios); la propia, 3 (es por minuto)
 // Lectura de GexBot Classic (capa de Discord) llevada a la forma de la capa Gamma. Mismo filtro que las líneas GB: niveles
 // > 1000 y a menos de 400 pts del SPX (OCR malo). Barras/sombras están en la escala del gráfico de GexBot (no en $).
-function normGB(r) {
-  const g = r.gexbot_classic; if (!g || !(g.flip > 1000) || (r.spx && Math.abs(g.flip - r.spx) > 400)) return null;
+// 17-dic: con `sinFlip` (solo la capa Gamma, no el puntaje de las señales) se aceptan las barras aunque el OCR no haya leído el
+// flip (ese día no lo leyó en ninguna de las 103 lecturas y la capa mostró todo el día el cálculo propio): flip y régimen null,
+// y gammaPorVela toma el régimen del cálculo propio.
+function normGB(r, sinFlip) {
+  const g = r.gexbot_classic; if (!g) return null;
+  const flipOk = g.flip > 1000 && !(r.spx && Math.abs(g.flip - r.spx) > 400);
+  if (!flipOk && !(sinFlip && g.barras?.length)) return null;
   const ok = (v) => (v > 1000 && !(r.spx && Math.abs(v - r.spx) > 400) ? v : null);
   const sb = new Map(g.sombras || []), perfil = (g.barras || []).map(([k, v]) => [k, v, sb.get(k) || 0]);
   for (const [k, v] of sb) if (!perfil.some((x) => x[0] === k)) perfil.push([k, 0, v]);
   const dom = [];
   for (const x of [...perfil].sort((a, b) => Math.abs(b[1]) + Math.abs(b[2]) - Math.abs(a[1]) - Math.abs(a[2]))) { if (dom.length === 2) break; if (dom.every((k) => Math.abs(k - x[0]) >= 10)) dom.push(x[0]); }
   return { fuente: 'GexBot', at: r.at.slice(0, 16), spot: r.spx, flip: g.flip, pos: ok(g.imanPos), neg: ok(g.imanNeg), posOi: ok(g.imanPosOi), negOi: ok(g.imanNegOi),
-    dom, perfil, puntosGB: puntosGB(g.puntos, g.barras), mcGB: g.cambio || null, regimen: r.spx && r.spx < g.flip ? 'NEGATIVO' : 'POSITIVO' };
+    dom, perfil, puntosGB: puntosGB(g.puntos, g.barras), mcGB: g.cambio || null, ...(flipOk ? {} : { flip: null, sinFlip: true }),
+    regimen: !flipOk ? null : r.spx && r.spx < g.flip ? 'NEGATIVO' : 'POSITIVO' };
 }
 function gammaPorVela(horas) {
   const out = new Map(), fin = ahoraT(), paso = tf * 60;
@@ -808,7 +814,7 @@ function gammaPorVela(horas) {
   let i = 0, j = 0, ultGB = null, ultGP = null;
   for (const t of horas) {
     if (t > fin) break;
-    while (i < gbs.length && gbs[i][0] <= t + paso - 1) { const n = normGB(gbs[i][1]); if (n) ultGB = [gbs[i][0], n]; i++; }
+    while (i < gbs.length && gbs[i][0] <= t + paso - 1) { const n = normGB(gbs[i][1], true); if (n) ultGB = [gbs[i][0], n]; i++; }
     while (j < gps.length && gps[j][0] <= t + paso - 1) { ultGP = gps[j]; j++; }
     const gpOk = ultGP && t - ultGP[0] <= GP_FRESCO ? ultGP[1] : null;
     const gpCerca = ultGP && t - ultGP[0] <= GB_FRESCO ? ultGP[1] : null;   // para completar lo que GexBot no muestra (días cargados de la PC: cada ~3 min)
@@ -816,6 +822,7 @@ function gammaPorVela(horas) {
       const o = { ...ultGB[1] };
       // lo que GexBot no publica (convexidad, GEX neto) y los strikes fuera de SU pantalla (centra el gráfico en el precio
       // y muestra ~±55 pts: el 25-nov 12:45 solo 7060-7170; 7200 no se veía)
+      if (o.sinFlip && gpCerca) Object.assign(o, { regimen: gpCerca.regimen, flip: gpCerca.flip });
       if (gpCerca) Object.assign(o, { conv: gpCerca.conv, convSpot: gpCerca.convSpot, net: gpCerca.net, netOi: gpCerca.netOi, atPropio: gpCerca.at, complemento: gpCerca.perfil });
       out.set(t, o);
     } else if (gpOk) out.set(t, { ...gpOk, fuente: 'propio', gbHasta: ultGB ? ultGB[1].at : null });
@@ -1087,7 +1094,7 @@ function recuadros() {
     const atraso = Math.round((ahoraT() - ts(fecha, g.at.slice(11, 16))) / 60);   // la vela vista ya no tiene dato fresco de ninguna fuente
     const sinDato = atraso > GB_FRESCO / 60 ? ` · <span class="neg">⚠ sin dato fresco de GexBot ni propio hace ${atraso} min</span>` : '';
     gpHtml = (`<div class="rec"><b style="color:#f5c542">Gamma</b> · ${fuente}${sinDato}`
-      + `<br>¿Equilibrio? ${gb ? 'Gamma Flip GB' : 'Flip propio'} <b style="color:#d4d4d4">${g.flip != null ? f0(g.flip) : '—'}</b>${quietoTxt('gpFlip')} · régimen <b class="${neg ? 'neg' : 'pos'}">${neg ? 'negativo' : 'positivo'}</b>${gb ? ' (precio ' + (neg ? 'bajo' : 'sobre') + ' el flip)' : ''}${nt}`
+      + `<br>¿Equilibrio? ${gb && !g.sinFlip ? 'Gamma Flip GB' : g.sinFlip ? 'Flip propio (GexBot sin flip)' : 'Flip propio'} <b style="color:#d4d4d4">${g.flip != null ? f0(g.flip) : '—'}</b>${quietoTxt('gpFlip')} · régimen <b class="${neg ? 'neg' : 'pos'}">${neg ? 'negativo' : 'positivo'}</b>${gb && !g.sinFlip ? ' (precio ' + (neg ? 'bajo' : 'sobre') + ' el flip)' : ''}${nt}`
       + `<br>¿Imanes? Dominantes <b style="color:#f5c542">${(g.dom || []).map(f0).join(' / ') || '—'}</b>${quietoTxt('gpDom1')} · Imán + <b class="pos">${g.pos != null ? f0(g.pos) : '—'}</b>${quietoTxt('gpPos')} · Imán − <b class="neg">${g.neg != null ? f0(g.neg) : '—'}</b>${quietoTxt('gpNeg')}`
       + (cs != null ? `<br>¿Frena o acelera? Convexidad en el precio <b style="color:${cs >= 0 ? 'rgb(45,212,191)' : 'rgb(168,85,247)'}">${fB(cs)}</b> (${cs >= 0 ? 'resorte' : 'tobogán'}; cálculo propio)` : '')
       + (mc ? `<br>Máximo cambio${gb ? ' (tabla de GexBot)' : ''}: ${mc}` : '') + `<br><span style="color:#aaa">${lect}</span></div>`);

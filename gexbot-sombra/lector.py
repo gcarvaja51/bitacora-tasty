@@ -81,7 +81,7 @@ def ajustar_niveles(d, ref):
 
 def gexbot_classic(ruta):
     im = Image.open(ruta).convert("RGB")
-    t = ocr(_prep(_rel(im, 1005, 100, 1270, 480))).lower()
+    t = ocr(_prep(_rel(im, 985, 100, 1270, 480))).lower()   # 17-dic: 1005 cortaba la primera letra con la ventana de 1672x1072 (sin flip desde el 14-dic)
     d = {"texto": t}
 
     def busca(pat):
