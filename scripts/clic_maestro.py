@@ -237,7 +237,17 @@ class TV:
         tabs = [t for t in requests.get(f"http://127.0.0.1:{self.puerto}/json", timeout=5).json()
                 if t.get("type") == "page" and "tradingview.com/chart" in (t.get("url") or "")]
         # primero la pestaña que muestra MES (si hay), después cualquiera cuyo bróker conteste
-        tabs.sort(key=lambda t: 0 if "MES" in (t.get("title") or "") else 1)
+        # 17-dic-2026 (Guillermo: "debería verla en la hoja de TV de MESH... no veo la entrada ahí"): TradingView ya no pone el
+        # símbolo en el título de la pestaña (todas dicen "Live stock, index..."), así que el tablero de opciones caía en la del SPX.
+        # Ahora se pregunta a cada pestaña qué símbolo tiene su gráfico activo.
+        def es_mes(t):
+            self.ws_url = t["webSocketDebuggerUrl"]
+            try:
+                s = self._eval("(() => { try { return TradingViewApi.activeChart().symbol() } catch (e) { return '' } })()") or ""
+                return s.startswith(PREFIJO)
+            except Exception:
+                return "MES" in (t.get("title") or "")
+        tabs.sort(key=lambda t: 0 if es_mes(t) else 1)
         for t in tabs:
             self.ws_url = t["webSocketDebuggerUrl"]
             try:
