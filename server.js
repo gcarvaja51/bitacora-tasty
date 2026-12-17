@@ -17959,6 +17959,25 @@ setTimeout(() => { try {
   const l = maestroReg.leer(), q = l.filter((x) => x.fecha !== '2026-12-10'); if (q.length !== l.length) maestroReg.guardar(q);
   console.log('[MAESTRO] pruebas borradas: registro', l.length - q.length, '· verticales', clicReal.borrarPruebasMaestro('2026-12-10'));
 } catch (e) { console.error('[MAESTRO] borrar pruebas:', e.message); } }, 20000);
+// una sola vez (17-dic, Guillermo: "hice un par de trades en el celular, en MES... inclúyela... en el 3 en 1"): las dos compras de 6
+// MES hechas en Paper Trading desde el celular con el PC apagado entran al registro del 3 en 1 con sus fills reales de TV. La cuenta C
+// las recibe por CONFIG.correccionesTv (src/fondeo_demo.js). Sin vertical: no se abrió ninguno.
+setTimeout(() => { try {
+  const ms = (iso) => Date.parse(iso);
+  const nuevas = [
+    { id: 'cm-cel-20261217-1', at: 644, abierto: '2026-12-17T15:44:56.000Z', precio: 7196.75, salida: 7201.5, cierre: '2026-12-17T15:50:57.000Z' },
+    { id: 'cm-cel-20261217-2', at: 674, abierto: '2026-12-17T16:14:56.000Z', precio: 7212.25, salida: 7217.5, cierre: '2026-12-17T16:28:31.000Z' },
+  ];
+  const l = maestroReg.leer(); let n = 0;
+  for (const x of nuevas) {
+    if (l.some((r) => r.id === x.id)) continue;
+    l.push({ id: x.id, fecha: '2026-12-17', abierto: x.abierto, lado: 'C', contratos: 6, precio: x.precio, senal: null, nota: 'celular (vigilante apagado)',
+      cuentaC: { at: x.at, hora: null }, vertical: { error: 'trade del celular: sin vertical', omitido: true },
+      mes: { fills: [{ precio: x.precio, qty: 6, side: 1, time: ms(x.abierto) }, { precio: x.salida, qty: 6, side: -1, time: ms(x.cierre) }], cerrado: x.cierre } });
+    n++;
+  }
+  if (n) { maestroReg.guardar(l); console.log('[MAESTRO] trades del celular 17-dic agregados:', n); }
+} catch (e) { console.error('[MAESTRO] trades del celular:', e.message); } }, 20000);
 // Tablero de las opciones en TradingView (10-dic, noche; Guillermo: "teníamos antes un tablero en TV que me daba el resumen de la
 // opción... hagámoslo igual. Ahí también teníamos una posibilidad de cierre... solo verticales en spread"). El vigilante del PC lo
 // pide cada 2 s con el TP y el stop que ve en TV (precio del MES) y recibe el vertical del clic maestro (abierto o el último cerrado

@@ -69,6 +69,11 @@ const CONFIG = {
   correccionesTv: [
     { fecha: '2026-12-16', fin: 767, suma: '12:47', fija: true, cierre: { at: 827, precio: 7030 } },
     { fecha: '2026-12-16', agregar: { lado: 'C', at: 791, precio: 7008.75, contratos: 6, suma: '12:47' }, fija: true, cierre: { at: 827, precio: 7030 } },
+    // 17-dic (Guillermo: "hice un par de trades en el celular, en MES... inclúyela como resultado de la prueba de fondeo y en el 3 en 1"):
+    // dos compras de 6 MES en Paper Trading desde el celular con el PC apagado (el vigilante no las vio). Fills reales leídos del
+    // historial de TV: 10:44:56 a 7.196,75 → 10:50:57 a 7.201,50 y 11:14:56 a 7.212,25 → 11:28:31 a 7.217,50.
+    { fecha: '2026-12-17', agregar: { lado: 'C', at: 644, precio: 7196.75, contratos: 6 }, fija: true, cierre: { at: 650, precio: 7201.5 } },
+    { fecha: '2026-12-17', agregar: { lado: 'C', at: 674, precio: 7212.25, contratos: 6 }, fija: true, cierre: { at: 688, precio: 7217.5 } },
   ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
