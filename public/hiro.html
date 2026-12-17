@@ -1264,7 +1264,7 @@ function veredictoTTD(F, spx, gpos, b8) {
 // Medido sobre sus trades de C en NY (30-nov → 17-dic): veredicto a favor +$52/trade (39), sin veredicto +$5/trade (19).
 function pintarSemaforo() {
   const el = $('semConf'); if (!el) return;
-  if (!fecha || esMes()) { el.innerHTML = ''; return; }
+  if (!fecha) { el.innerHTML = ''; return; }   // 17-dic: también en MES 24h (la confluencia sale del SPX y las plataformas)
   let ver = null, F = []; try { const t = filasTTD(); F = t.F; ver = veredictoTTD(t.F, t.spx, t.gpos, t.b8).veredicto; } catch (e) { ver = null; }
   const luz = (lado) => (ver === 'ALCISTA' ? (lado > 0 ? 'V' : 'R') : ver === 'BAJISTA' ? (lado > 0 ? 'R' : 'V') : 'A');
   const col = { V: '#22c55e', A: '#facc15', R: '#ef4444' }, txt = { V: 'entrar', A: 'precaución', R: 'no entrar' };

@@ -218,6 +218,35 @@ JS_SENALES = r"""(() => { try {
 } catch (e) { return {error: String(e)}; } })()"""
 
 
+# Luces de confluencia en TradingView (17-dic-2026; Guillermo: "ponlo también en TradingView"): el mismo cuadro del botón
+# Confluencia de Discord data (COMPRA arriba con una luz verde por plataforma alcista, VENTA abajo con una roja por bajista, de 6),
+# como HTML encima de TradingView, arrastrable por el título (posición guardada en la página). Sale de /api/semaforo-conf.
+JS_CONF = r"""(() => { try {
+  const d = %(d)s;
+  let el = document.getElementById('maestroConf');
+  if (!d) { if (el) el.remove(); return {n: 0}; }
+  if (!el) { el = document.createElement('div'); el.id = 'maestroConf';
+    const pos = JSON.parse(localStorage.getItem('maestroConfPos') || '{"x":70,"y":60}');
+    el.style.cssText = 'position:fixed;z-index:99998;left:' + pos.x + 'px;top:' + pos.y + 'px;background:rgba(19,23,34,.94);border:1px solid #2a2e39;' +
+      'border-radius:6px;padding:4px 8px;font:600 10px -apple-system,Segoe UI,Arial;color:#d1d4dc;box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:move;user-select:none';
+    document.body.appendChild(el);
+    el.addEventListener('mousedown', (ev) => { const x0 = ev.clientX - el.offsetLeft, y0 = ev.clientY - el.offsetTop;
+      const mv = (e) => { el.style.left = (e.clientX - x0) + 'px'; el.style.top = (e.clientY - y0) + 'px'; };
+      const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+        localStorage.setItem('maestroConfPos', JSON.stringify({x: el.offsetLeft, y: el.offsetTop})); };
+      document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
+  }
+  const x = Math.min(Math.max(0, el.offsetLeft), Math.max(0, innerWidth - 120)), y = Math.min(Math.max(0, el.offsetTop), Math.max(0, innerHeight - 40));
+  if (x !== el.offsetLeft || y !== el.offsetTop) { el.style.left = x + 'px'; el.style.top = y + 'px'; }
+  const fila = (t, n, c) => '<div style="display:grid;grid-template-columns:48px auto;align-items:center;gap:4px;line-height:1.5"><span>' + t + '</span><span style="display:inline-flex;gap:3px">' +
+    [0, 1, 2, 3, 4, 5].map((i) => '<span style="width:8px;height:8px;border-radius:50%%;background:' + (i < n ? c + ';box-shadow:0 0 4px ' + c : '#262626') + '"></span>').join('') + '</span></div>';
+  const html = '<div style="color:#a78bfa;font-size:9px;margin-bottom:1px">CONFLUENCIA · ' + d.hora + '</div>' + fila('COMPRA', d.nV, '#22c55e') + fila('VENTA', d.nR, '#ef4444');
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  el.title = d.detalle || '';
+  return {n: 1};
+} catch (e) { return {n: 0}; } })()"""
+
+
 class TV:
     def __init__(self, puerto):
         self.puerto, self.ws_url = puerto, None
@@ -375,6 +404,9 @@ class TV:
         txt = ",".join(f"{s['t']}:{s['lado']}:{s['tt']}:{1 if s['vale'] else 0}" for s in lista)
         return self._eval_todas(JS_SENALES % {"pre": PREFIJO, "txt": json.dumps(txt)})
 
+    def confluencia(self, d):
+        return self._eval_todas(JS_CONF % {"d": json.dumps(d)})   # en todas las pestañas de gráfico
+
     def boton_quitar(self):
         return self._eval("(() => { const f = window.__mQuitarOpc || 0; window.__mQuitarOpc = 0; return f; })()")
 
@@ -443,6 +475,7 @@ class Maestro:
         self.ult_reg = 0
         self.ult_sen = 0           # señales 15m / 5m de Discord data en el gráfico (cada 30 s)
         self.sen_firma = None
+        self.ult_conf = 0          # luces de confluencia en TradingView (cada 30 s)
         self.c_visto = None        # 16-dic: última vez que la Bitácora tenía abierta en C la posición de TV (None = todavía no la vio)
         self.c_vivo = False        # la Bitácora ya simuló la cuenta C (tras un despliegue tarda unos segundos)
 
@@ -700,6 +733,19 @@ class Maestro:
         self.vela_firma, self.ult_vela = firma, ahora
         self.tv.velas_entrada([{"t": t, "lado": v[0], "precio": v[1]} for t, v in sorted(self.entradas.items())])
 
+    def confluencia(self, ahora):
+        # cada 30 s: las luces COMPRA / VENTA de la confluencia (las del botón Confluencia de Discord data) en TradingView
+        if ahora - self.ult_conf < 30:
+            return
+        self.ult_conf = ahora
+        o = requests.get(f"{URL}/api/semaforo-conf", timeout=20).json()
+        d = None
+        if o.get("ok"):
+            nom = {"V": "alcista", "R": "bajista", "B": "lateral"}
+            det = " · ".join(f"{f['pl']}: {nom.get(f['c'], 'sin dato') if f['vota'] else 'sin dato / viejo'}" for f in o.get("filas") or [])
+            d = {"nV": o.get("nV", 0), "nR": o.get("nR", 0), "hora": o.get("hora", ""), "detalle": f"{o.get('veredicto')} · {det}"}
+        self.tv.confluencia(d)
+
     def senales(self, ahora):
         # cada 30 s: las señales de la sesión al campo «Señales DD» del CIAR
         if ahora - self.ult_sen < 30:
@@ -813,6 +859,10 @@ class Maestro:
                 self.senales(ahora)
             except Exception as e:
                 log.debug("señales: %s", e)
+            try:
+                self.confluencia(ahora)
+            except Exception as e:
+                log.debug("confluencia: %s", e)
             try:
                 self.opciones(d)
             except Exception as e:

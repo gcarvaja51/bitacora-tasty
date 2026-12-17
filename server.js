@@ -17511,6 +17511,27 @@ app.get('/api/capas', (req, res) => {
   res.json({ ok: true, fecha, total: todos.length, registros: desde ? todos.filter((r) => String(r.at) > desde) : todos });
 });
 
+// 17-dic (Guillermo: "ponlo también en TradingView"): las luces COMPRA / VENTA de la tabla de plataformas de Discord data,
+// calculadas en el servidor con la misma regla (src/semaforo_conf.js) para que el vigilante del clic maestro las dibuje en TV.
+const semaforoPrevias = { fecha: null, velas: [] };
+app.get('/api/semaforo-conf', async (req, res) => {
+  try {
+    const fecha = fechaValida(req.query.fecha) ? req.query.fecha : calendario.fechaHojaHiro();
+    const capas = capasDelDia(fecha), velasDia = (hiro.serie(fecha).velas || []).filter((v) => v.c != null);
+    if (semaforoPrevias.fecha !== fecha && !MODO_PRUEBAS && process.env.HIRO_APAGADO !== '1') {
+      const v = await hiro.velasPrevias(fecha).catch(() => null);
+      if (v) { semaforoPrevias.fecha = fecha; semaforoPrevias.velas = v; }
+    }
+    const mm = (s) => +String(s).slice(0, 2) * 60 + +String(s).slice(3, 5);
+    let minRef = 0;
+    if (velasDia.length) minRef = mm(velasDia[velasDia.length - 1].hora);
+    const u = capas[capas.length - 1]; if (u && u.at) minRef = Math.max(minRef, mm(u.at.slice(11, 16)));
+    if (fecha === calendario.fechaET()) { const m = calendario.minutosET(); if (m >= 570 && m <= 960) minRef = Math.max(minRef, m); }
+    const r = require('./src/semaforo_conf').calcular({ fecha, capas, velasDia, velasPrevias: semaforoPrevias.fecha === fecha ? semaforoPrevias.velas : [], minRef });
+    res.json({ ok: true, ...r });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+
 // HIRO propio: serie acumulada del día (calls/puts/total en USD de cobertura) + estado del colector
 // Velas de 1 min de los días anteriores (para que las EMA de la hoja Hiro arranquen calientes, como TradingView)
 app.get('/api/hiro/previas', async (req, res) => {
