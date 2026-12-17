@@ -500,7 +500,7 @@ function armarBarra() {
     const b = document.createElement('button'); b.className = 'nom'; b.title = cp.prox ? 'Próximamente' : (e.on ? 'Apagar' : 'Prender') + ' ' + cp.nom;
     b.innerHTML = `<i style="background:${cp.color}"></i>${cp.nom}${cp.prox ? ' · pronto' : ''}`;
     if (cp.id === 'conf') {
-      div.style.gridColumn = 'span 2';
+      div.style.gridColumn = 'span 2'; b.style.padding = '2px 9px'; b.style.overflow = 'visible';
       b.innerHTML += `<span id="semConf" style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600"></span>`;
     }
     b.onclick = () => { if (cp.prox) return; e.on = !e.on; if (cp.id === 'conf' && e.on) e.ttd = true; guardar('hiroCapas', est); armarBarra(); redibujar(); };
@@ -1272,15 +1272,15 @@ function pintarSemaforo() {
   const luz = (lado) => (ver === 'ALCISTA' ? (lado > 0 ? 'V' : 'R') : ver === 'BAJISTA' ? (lado > 0 ? 'R' : 'V') : 'A');
   const col = { V: '#22c55e', A: '#facc15', R: '#ef4444' }, txt = { V: 'entrar', A: 'precaución', R: 'no entrar' };
   // 17-dic (Guillermo: "hacia abajo, como en la carretera"): caja negra con rojo arriba, amarillo al medio y verde abajo; solo se prende uno
-  const foco = (l) => `<span style="display:inline-flex;flex-direction:column;gap:2px;padding:2px 3px;background:#111;border:1px solid #444;border-radius:4px">`
-    + ['R', 'A', 'V'].map((k) => `<span style="width:7px;height:7px;border-radius:50%;background:${k === l ? col[k] : '#2a2a2a'};${k === l ? 'box-shadow:0 0 5px ' + col[k] : ''}"${k === l && k === 'V' ? ' class="semFlash"' : ''}></span>`).join('') + `</span>`;
+  const foco = (l) => `<span style="display:inline-flex;flex-direction:column;gap:1px;padding:1px 2px;background:#111;border:1px solid #444;border-radius:3px">`
+    + ['R', 'A', 'V'].map((k) => `<span style="width:6px;height:6px;border-radius:50%;background:${k === l ? col[k] : '#2a2a2a'};${k === l ? 'box-shadow:0 0 5px ' + col[k] : ''}"${k === l && k === 'V' ? ' class="semFlash"' : ''}></span>`).join('') + `</span>`;
   const c = luz(1), v = luz(-1);
   // 17-dic (Guillermo): luces tipo Fórmula 1, una columna por plataforma (las 6 de la tabla). Arriba verde si vota alcista,
   // abajo rojo si vota bajista; lateral o dato viejo = las dos apagadas. 6 verdes = todo alineado para comprar.
   const f1 = F.map((f) => { const on = f.vota ? f.c : null;
     return `<span title="${f.pl}: ${on === 'V' ? 'alcista' : on === 'R' ? 'bajista' : f.vota ? 'lateral' : 'sin dato / viejo'}" style="display:inline-flex;flex-direction:column;gap:2px">`
-      + `<span style="width:7px;height:7px;border-radius:50%;background:${on === 'V' ? '#22c55e' : '#262626'};${on === 'V' ? 'box-shadow:0 0 4px #22c55e' : ''}"></span>`
-      + `<span style="width:7px;height:7px;border-radius:50%;background:${on === 'R' ? '#ef4444' : '#262626'};${on === 'R' ? 'box-shadow:0 0 4px #ef4444' : ''}"></span></span>`; }).join('');
+      + ` <span style="width:6px;height:6px;border-radius:50%;background:${on === 'V' ? '#22c55e' : '#262626'};${on === 'V' ? 'box-shadow:0 0 4px #22c55e' : ''}"></span>`
+      + ` <span style="width:6px;height:6px;border-radius:50%;background:${on === 'R' ? '#ef4444' : '#262626'};${on === 'R' ? 'box-shadow:0 0 4px #ef4444' : ''}"></span></span>`; }).join('');
   const nV = F.filter((f) => f.vota && f.c === 'V').length, nR = F.filter((f) => f.vota && f.c === 'R').length;
   el.innerHTML = `<span style="display:inline-flex;gap:3px;padding:2px 4px;background:#111;border:1px solid #444;border-radius:4px;margin-right:6px" title="${nV} verdes · ${nR} rojas">${f1}</span>`
     + `${foco(c)}<span style="color:#ddd">COMPRA</span>${foco(v)}<span style="color:#ddd">VENTA</span>`;
