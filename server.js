@@ -17670,7 +17670,7 @@ async function avisarSenalesFondeo() {
     }
     if (nuevos) {
       avisosNtfy[fecha] = [...hechos];
-      for (const f of Object.keys(avisosNtfy).filter((k) => k !== 'quemas').sort().slice(0, -5)) delete avisosNtfy[f];   // guarda los últimos 5 días (14-dic: 'quemas' no es un día)
+      for (const f of Object.keys(avisosNtfy).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().slice(0, -5)) delete avisosNtfy[f];   // guarda los últimos 5 días ('quemas' y 'metas' no son días)
       fs.writeFile(AVISOS_NTFY_FILE, JSON.stringify(avisosNtfy), () => {});
     }
   } catch (e) { console.error('[fondeo-ntfy]', e.message); }
@@ -17706,6 +17706,32 @@ async function avisarQuemaFondeo() {
   } catch (e) { console.error('[fondeo-quema]', e.message); }
 }
 if (!MODO_PRUEBAS) setInterval(avisarQuemaFondeo, 60000);
+// 16-dic (Guillermo: "cuando una de las cuentas llegue a los 3.000 hacemos un informe muy completo... si"): un ntfy (prioridad 5)
+// la primera vez que una cuenta visible de la prueba (no las de sombra) llega a la meta de MFFU (+$3.000 sobre el saldo inicial),
+// contando lo abierto. Una sola vez por cuenta y arranque (avisosNtfy.metas). Lo que lleva el informe: memoria informe-meta-fondeo.
+async function avisarMetaFondeo() {
+  if (MODO_PRUEBAS || !IS_PRODUCTION || process.env.FONDEO_NTFY_APAGADO === '1') return;
+  try {
+    const info = fondeoDemo.info(), meta = info.config.meta || 3000;
+    const hechos = avisosNtfy.metas = avisosNtfy.metas || {};
+    let nuevos = false;
+    for (const c of info.cuentas) {
+      if (c.estado === 'QUEMADA' || c.fase !== 'EVALUACION' || !(c.gananciaViva >= meta)) continue;
+      const clave = `${c.id}|${c.inicio}`;
+      if (hechos[clave]) continue;
+      hechos[clave] = new Date().toISOString(); nuevos = true;
+      const abiertas = (c.hoy && (c.hoy.abiertas || []).length) || 0;
+      await ntfyFondeo({
+        title: `🏆 Cuenta ${c.etiqueta} llego a la meta de +$${meta.toLocaleString('es-CO')} (prueba de fondeo)`,
+        message: `${c.nombre}. Ganancia +$${Math.round(c.gananciaViva).toLocaleString('es-CO')}${abiertas ? ` contando ${abiertas} operacion(es) abierta(s)` : ''} · ${c.trades} operaciones, ${c.aciertoPct} % de acierto · ${c.diasOperados} dias operados.\nPide el informe completo (estrategia, resultados, ajustes) y el video.`,
+        priority: 5, tags: ['trophy'],
+        actions: [{ action: 'view', label: 'Ver la prueba', url: URL_PUBLICA + '/fondeo.html' }],
+      });
+    }
+    if (nuevos) fs.writeFile(AVISOS_NTFY_FILE, JSON.stringify(avisosNtfy), () => {});
+  } catch (e) { console.error('[fondeo-meta]', e.message); }
+}
+if (!MODO_PRUEBAS) setInterval(avisarMetaFondeo, 60000);
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")
 // 3-dic: la respuesta espera el recálculo de la cuenta (un cierre, una aprobación o un ajuste ya se ven al volver)
 // 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): STOP / REANUDAR por cuenta.
