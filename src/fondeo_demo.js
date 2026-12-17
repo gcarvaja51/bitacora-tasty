@@ -134,7 +134,14 @@ const CONFIG = {
   // TOPE DIARIO de $900 (lo cerrado + lo abierto del día): cierra la posición y no abre más ese día (`limiteDiario` de la cuenta).
   // Estudio (velas de Yahoo 2m, 4-nov → 10-dic, ~18.800 combinaciones): zona estable CIAR 40–60 × 3,5–4,5 con mechas en NY; con
   // el tope, 70 operaciones, 57 %, +$5.345, peor día −$900, peor caída −$1.620. Sin tope: +$3.994, peor día −$1.617.
-  cuentaD2: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900, desdeDia: '2026-12-10', desdeMs: 1150 },
+  // 17-dic, 1:35 pm (Guillermo: "haz el cambio ya en D2, empecemos... no hagamos el filtro de gamma"; jueves, excepción a la norma 2
+  // autorizada por él): D2 suma dos entradas a favor de la tendencia, además de la vuelta del Chandelier: «alinear» (el 2m ya va en
+  // una dirección y la de 15m pasa a coincidir) y «retroceso» (2m y 15m van juntos, la vela de 2m anterior tocó la EMA20 de 2m y
+  // esta cierra por encima de su máximo; debajo del mínimo en corto). Nació del 17-dic: la única vuelta del 2m fue a las 9:28, cayó
+  // en la espera de NY, y D2 no entró en un rally de ~125 pts. Backtest MES 1–17 dic: +$6.162 / 64 trades contra +$3.065 / 30, peor
+  // día −$900 contra −$176 (con filtro de gamma propia positiva daba menos: +$5.337). Rige desde `nuevasDesde`; no es retroactivo.
+  cuentaD2: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900, desdeDia: '2026-12-10', desdeMs: 1150,
+    alinear: true, retroceso: true, nuevasDesde: { dia: '2026-12-17', ms: 1180 } },
   // 16-dic (Guillermo: "hagamos un D3 en sombra con esta regla... dejemos D2 igual"): D2 + «entrada al alinearse» (si el 2m ya va
   // en una dirección y la tendencia de 15m pasa a coincidir, entra sin esperar otra vuelta del Chandelier). Backtest 1–16 dic:
   // +$4.341,90 contra +$3.064,80 de D2, 38 trades contra 30, pero peor día −$900 contra −$176. Arranca la sesión del 17-dic.
@@ -206,11 +213,12 @@ function senalesCiar(fecha, mesPrev, mes, cerrada, D = CONFIG.cuentaD) {
   const barras = (tf) => { const g = [], L = tf * 60000; for (const v of todas) { const k = Math.floor(v.t / L), u = g[g.length - 1];
     if (u && u.k === k) { u.h = Math.max(u.h, v.h); u.l = Math.min(u.l, v.l); u.c = v.c; } else g.push({ k, tFin: (k + 1) * L, dia: v.dia, fin: v.ms - (v.t - k * L) / 60000 + tf, o: v.o, h: v.h, l: v.l, c: v.c }); } return g; };
   const b5 = barras(D.tfSenal).filter((b) => b.dia !== fecha || cerrada(b)), b15 = barras(D.tfTendencia);
-  const a10 = 2 / 11, a20 = 2 / 21; let e10 = null, e20 = null, j = 0, tend = 0;
+  const a10 = 2 / 11, a20 = 2 / 21; let e10 = null, e20 = null, j = 0, tend = 0, q20 = null, q20p = null;   // q20: EMA20 del 2m (retroceso)
   const out = []; let atr = null, ls = null, ss = null, dir = 1;
   for (let i = 0; i < b5.length; i++) {
     const x = b5[i], pc = i ? b5[i - 1].c : null, tendAntes = tend;
     while (j < b15.length && b15[j].tFin <= x.tFin) { const c = b15[j++].c; e10 = e10 == null ? c : e10 + a10 * (c - e10); e20 = e20 == null ? c : e20 + a20 * (c - e20); tend = Math.sign(e10 - e20); }
+    q20p = q20; q20 = q20 == null ? x.c : q20 + a20 * (x.c - q20);
     const tr = pc == null ? x.h - x.l : Math.max(x.h - x.l, Math.abs(x.h - pc), Math.abs(x.l - pc));
     atr = atr == null ? tr : atr + (tr - atr) / D.atrLen;
     const win = b5.slice(Math.max(0, i - D.atrLen + 1), i + 1);   // 10-dic: D2 toma máximo y mínimo de las mechas (D.mechas)
@@ -221,11 +229,16 @@ function senalesCiar(fecha, mesPrev, mes, cerrada, D = CONFIG.cuentaD) {
     const antes = dir; dir = x.c > sp ? 1 : x.c < lp ? -1 : dir; ls = L; ss = S;
     // 16-dic (Guillermo, a estudio): «entrada al alinearse» — si el 2m ya va en una dirección y la tendencia de 15m pasa a coincidir,
     // se entra en ese momento aunque no haya vuelta del Chandelier. Apagado (D.alinear) hasta que se decida con el backtest.
-    const alinea = D.alinear && dir === antes && tend !== tendAntes && tend === dir;
-    if (i < 30 || (dir === antes && !alinea) || x.dia !== fecha) continue;
+    // 17-dic: las reglas nuevas de D2 (alinear y retroceso) solo desde D.nuevasDesde, para no reescribir los días anteriores
+    const nd = D.nuevasDesde, nuevas = !nd || fecha > nd.dia || (fecha === nd.dia && x.fin >= nd.ms);
+    const alinea = D.alinear && nuevas && dir === antes && tend !== tendAntes && tend === dir;
+    // 17-dic, D2: «retroceso» — 2m y 15m juntos, la vela anterior tocó la EMA20 del 2m y esta retoma (cierra sobre su máximo / bajo su mínimo)
+    const pv = i ? b5[i - 1] : null;
+    const retro = D.retroceso && nuevas && pv && dir === antes && dir === tend && q20p != null && (dir > 0 ? pv.l <= q20p && x.c > pv.h : pv.h >= q20p && x.c < pv.l);
+    if (i < 30 || (dir === antes && !alinea && !retro) || x.dia !== fecha) continue;
     if (fecha < D.desdeDia || (fecha === D.desdeDia && x.fin < D.desdeMs)) continue;
     if (D.soloNY && x.fin < msDeReal(570)) continue;   // 10-dic, D2: solo entradas en NY (el plano de las 3:55 corta el final)
-    out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, ...(alinea ? { alinea: true } : {}), orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts, ...(D.mitadPts != null ? { mitadPts: D.mitadPts } : {}) });
+    out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, ...(alinea ? { alinea: true } : {}), ...(retro && !alinea ? { retroceso: true } : {}), orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts, ...(D.mitadPts != null ? { mitadPts: D.mitadPts } : {}) });
   }
   return out;
 }
