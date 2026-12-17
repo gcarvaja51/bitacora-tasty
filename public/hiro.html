@@ -1268,7 +1268,9 @@ function pintarSemaforo() {
   let ver = null; try { const t = filasTTD(); ver = veredictoTTD(t.F, t.spx, t.gpos, t.b8).veredicto; } catch (e) { ver = null; }
   const luz = (lado) => (ver === 'ALCISTA' ? (lado > 0 ? 'V' : 'R') : ver === 'BAJISTA' ? (lado > 0 ? 'R' : 'V') : 'A');
   const col = { V: '#22c55e', A: '#facc15', R: '#ef4444' }, txt = { V: 'entrar', A: 'precaución', R: 'no entrar' };
-  const foco = (l) => `<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${col[l]};box-shadow:0 0 5px ${col[l]}"></span>`;
+  // 17-dic (Guillermo: "hacia abajo, como en la carretera"): caja negra con rojo arriba, amarillo al medio y verde abajo; solo se prende uno
+  const foco = (l) => `<span style="display:inline-flex;flex-direction:column;gap:2px;padding:2px 3px;background:#111;border:1px solid #444;border-radius:4px">`
+    + ['R', 'A', 'V'].map((k) => `<span style="width:7px;height:7px;border-radius:50%;background:${k === l ? col[k] : '#2a2a2a'};${k === l ? 'box-shadow:0 0 5px ' + col[k] : ''}"></span>`).join('') + `</span>`;
   const c = luz(1), v = luz(-1);
   el.innerHTML = `${foco(c)}<span style="color:#ddd">COMPRA</span>${foco(v)}<span style="color:#ddd">VENTA</span>`;
   el.parentElement.title = `Semáforo (${ver || 'sin datos'}) · COMPRA: ${txt[c]} · VENTA: ${txt[v]} · clic: ver/ocultar las votaciones`;
