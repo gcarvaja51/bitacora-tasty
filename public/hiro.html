@@ -1264,6 +1264,15 @@ function pintarTTD() {
     veredicto = 'NEUTRAL'; color = '#e5e5e5';
     sug = b8?.objetivo1 && spx && Math.abs(b8.objetivo1 - spx) <= 10 ? `Mariposa en ${f0(b8.objetivo1)} (T1 Bola 8) o Iron Condor fuera de los imanes` : 'Iron Condor fuera de los imanes';
   } else { veredicto = 'ESPERAR'; color = '#9a9a9a'; sug = votos.length < 4 ? 'pocos datos frescos' : 'plataformas divididas'; }
+  // 17-dic (Guillermo): semáforo para decidir el lado. Sale del veredicto de la tabla (todas las plataformas, acción de precio incluida).
+  // Medido sobre sus trades de C en NY (30-nov → 17-dic): veredicto a favor +$52/trade (39), sin veredicto +$5/trade (19).
+  const luz = (lado) => (veredicto === 'ALCISTA' ? (lado > 0 ? 'V' : 'R') : veredicto === 'BAJISTA' ? (lado > 0 ? 'R' : 'V') : 'A');
+  const colLuz = { V: '#22c55e', A: '#facc15', R: '#ef4444' }, txtLuz = { V: 'entrar', A: 'precaución', R: 'no entrar' };
+  const foco = (l) => `<span title="${txtLuz[l]}" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${colLuz[l]};box-shadow:0 0 6px ${colLuz[l]};vertical-align:middle"></span>`;
+  const sc = luz(1), sv = luz(-1);
+  const semaforo = `<div style="display:flex;gap:12px;align-items:center;padding:5px 8px;font-size:11px;font-weight:600;border-bottom:1px solid #333" title="Semáforo: verde = entrar, amarillo = precaución, rojo = no entrar">`
+    + `<span>${foco(sc)} COMPRA${est.conf.mini ? '' : ' <span style="font-weight:400;color:#999">' + txtLuz[sc] + '</span>'}</span>`
+    + `<span>${foco(sv)} VENTA${est.conf.mini ? '' : ' <span style="font-weight:400;color:#999">' + txtLuz[sv] + '</span>'}</span></div>`;
   const mini = !!est.conf.mini;   // clic en el título: versión chica (solo plataforma y punto), para no tapar el gráfico
   const filas = F.map((f) => {
     const cls = f.edad != null && f.edad > TTD_VIEJA ? 'vieja' : f.edad != null && f.edad > TTD_TENUE ? 'tenue' : '';
@@ -1272,7 +1281,7 @@ function pintarTTD() {
       + (mini ? '' : `<td class="ed">${txtEdad(f.edad)}</td>`) + '</tr>';
   }).join('');
   const hora = hmDe(Math.round((ahoraT() % 86400) / 60));   // la hora que se está viendo (reproducción, ahora o última lectura)
-  caja.innerHTML = fasesHtml + `<div><table><tr><th colspan="2" id="ttdTit" style="cursor:pointer" title="Clic: ${mini ? 'ver la tabla completa' : 'achicar la tabla'}">TTD plataformas ${mini ? '▸' : '▾'}</th>`
+  caja.innerHTML = fasesHtml + `<div>${semaforo}<table><tr><th colspan="2" id="ttdTit" style="cursor:pointer" title="Clic: ${mini ? 'ver la tabla completa' : 'achicar la tabla'}">TTD plataformas ${mini ? '▸' : '▾'}</th>`
     + (mini ? '' : `<th title="${hora} ET">Reporte</th>`) + `</tr>${filas}`
     + (mini ? `<tr class="tot"><td colspan="2"><span style="color:${color}">${veredicto}</span></td></tr></table></div>`
       : `<tr class="tot"><td colspan="2"><span style="color:${color}">${veredicto}</span></td>`
