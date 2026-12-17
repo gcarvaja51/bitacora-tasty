@@ -496,7 +496,11 @@ function armarBarra() {
     const div = document.createElement('div'); div.className = 'capa' + (e.on ? ' on' : '') + (cp.prox ? ' prox' : '');
     const b = document.createElement('button'); b.className = 'nom'; b.title = cp.prox ? 'Próximamente' : (e.on ? 'Apagar' : 'Prender') + ' ' + cp.nom;
     b.innerHTML = `<i style="background:${cp.color}"></i>${cp.nom}${cp.prox ? ' · pronto' : ''}`;
-    b.onclick = () => { if (cp.prox) return; e.on = !e.on; guardar('hiroCapas', est); armarBarra(); redibujar(); };
+    if (cp.id === 'conf') {
+      div.style.gridColumn = 'span 2';
+      b.innerHTML += `<span id="semConf" style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600"></span>`;
+    }
+    b.onclick = () => { if (cp.prox) return; e.on = !e.on; if (cp.id === 'conf' && e.on) e.ttd = true; guardar('hiroCapas', est); armarBarra(); redibujar(); };
     div.appendChild(b);
     if (cp.opciones.length) {
       const m = document.createElement('button'); m.className = 'mas'; m.textContent = '▾';
@@ -1244,7 +1248,33 @@ function htmlFases() {
     + `<td class="pl">${x.tf}</td><td><span class="pt ${c}"></span></td></tr>`; }).join('');
   return `<table>${filas}</table>`;
 }
+function veredictoTTD(F, spx, gpos, b8) {
+  const votos = F.filter((f) => f.vota), V = votos.filter((f) => f.c === 'V').length, R = votos.filter((f) => f.c === 'R').length, B = votos.filter((f) => f.c === 'B').length;
+  let veredicto, color, sug;
+  // sin fases: mayoría de las 5 plataformas (al menos 3 de un lado y 2 más que el otro)
+  if (R >= 3 && R - V >= 2) { veredicto = 'BAJISTA'; color = '#ef4444'; sug = ''; }
+  else if (V >= 3 && V - R >= 2) { veredicto = 'ALCISTA'; color = '#22c55e'; sug = ''; }
+  else if ((Math.abs(V - R) <= 1 || B > Math.max(V, R)) && gpos) {
+    veredicto = 'NEUTRAL'; color = '#e5e5e5';
+    sug = b8?.objetivo1 && spx && Math.abs(b8.objetivo1 - spx) <= 10 ? `Mariposa en ${f0(b8.objetivo1)} (T1 Bola 8) o Iron Condor fuera de los imanes` : 'Iron Condor fuera de los imanes';
+  } else { veredicto = 'ESPERAR'; color = '#9a9a9a'; sug = votos.length < 4 ? 'pocos datos frescos' : 'plataformas divididas'; }
+  return { veredicto, color, sug };
+}
+// 17-dic (Guillermo): semáforo COMPRA / VENTA siempre a la vista en el botón Confluencia (todas las plataformas, acción de precio incluida).
+// Medido sobre sus trades de C en NY (30-nov → 17-dic): veredicto a favor +$52/trade (39), sin veredicto +$5/trade (19).
+function pintarSemaforo() {
+  const el = $('semConf'); if (!el) return;
+  if (!fecha || esMes()) { el.innerHTML = ''; return; }
+  let ver = null; try { const t = filasTTD(); ver = veredictoTTD(t.F, t.spx, t.gpos, t.b8).veredicto; } catch (e) { ver = null; }
+  const luz = (lado) => (ver === 'ALCISTA' ? (lado > 0 ? 'V' : 'R') : ver === 'BAJISTA' ? (lado > 0 ? 'R' : 'V') : 'A');
+  const col = { V: '#22c55e', A: '#facc15', R: '#ef4444' }, txt = { V: 'entrar', A: 'precaución', R: 'no entrar' };
+  const foco = (l) => `<span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${col[l]};box-shadow:0 0 5px ${col[l]}"></span>`;
+  const c = luz(1), v = luz(-1);
+  el.innerHTML = `${foco(c)}<span style="color:#ddd">COMPRA</span>${foco(v)}<span style="color:#ddd">VENTA</span>`;
+  el.parentElement.title = `Semáforo (${ver || 'sin datos'}) · COMPRA: ${txt[c]} · VENTA: ${txt[v]} · clic: ver/ocultar las votaciones`;
+}
 function pintarTTD() {
+  pintarSemaforo();
   const caja = $('ttd'), ver = est.conf.on && ((est.conf.ttd && !esMes()) || est.conf.fases) && fecha;
   caja.style.display = ver ? 'flex' : 'none';
   if (!ver) return;
@@ -1256,23 +1286,8 @@ function pintarTTD() {
   // 24-nov (Guillermo): columna "Reporte" con "ahora", "30 min", "2 h 40 min"... sin "hace" ni "no vota" (lo dice el color)
   const txtEdad = (e) => (e == null ? '—' : e < 1 ? 'ahora' : e >= 60 ? `${Math.floor(e / 60)} h ${Math.round(e % 60)} min` : `${Math.round(e)} min`);
   const votos = F.filter((f) => f.vota), V = votos.filter((f) => f.c === 'V').length, R = votos.filter((f) => f.c === 'R').length, B = votos.filter((f) => f.c === 'B').length;
-  let veredicto, color, sug;
-  // sin fases: mayoría de las 5 plataformas (al menos 3 de un lado y 2 más que el otro)
-  if (R >= 3 && R - V >= 2) { veredicto = 'BAJISTA'; color = '#ef4444'; sug = ''; }
-  else if (V >= 3 && V - R >= 2) { veredicto = 'ALCISTA'; color = '#22c55e'; sug = ''; }
-  else if ((Math.abs(V - R) <= 1 || B > Math.max(V, R)) && gpos) {
-    veredicto = 'NEUTRAL'; color = '#e5e5e5';
-    sug = b8?.objetivo1 && spx && Math.abs(b8.objetivo1 - spx) <= 10 ? `Mariposa en ${f0(b8.objetivo1)} (T1 Bola 8) o Iron Condor fuera de los imanes` : 'Iron Condor fuera de los imanes';
-  } else { veredicto = 'ESPERAR'; color = '#9a9a9a'; sug = votos.length < 4 ? 'pocos datos frescos' : 'plataformas divididas'; }
-  // 17-dic (Guillermo): semáforo para decidir el lado. Sale del veredicto de la tabla (todas las plataformas, acción de precio incluida).
-  // Medido sobre sus trades de C en NY (30-nov → 17-dic): veredicto a favor +$52/trade (39), sin veredicto +$5/trade (19).
-  const luz = (lado) => (veredicto === 'ALCISTA' ? (lado > 0 ? 'V' : 'R') : veredicto === 'BAJISTA' ? (lado > 0 ? 'R' : 'V') : 'A');
-  const colLuz = { V: '#22c55e', A: '#facc15', R: '#ef4444' }, txtLuz = { V: 'entrar', A: 'precaución', R: 'no entrar' };
-  const foco = (l) => `<span title="${txtLuz[l]}" style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${colLuz[l]};box-shadow:0 0 6px ${colLuz[l]};vertical-align:middle"></span>`;
-  const sc = luz(1), sv = luz(-1);
-  const semaforo = `<div style="display:flex;gap:12px;align-items:center;padding:5px 8px;font-size:11px;font-weight:600;border-bottom:1px solid #333" title="Semáforo: verde = entrar, amarillo = precaución, rojo = no entrar">`
-    + `<span>${foco(sc)} COMPRA${est.conf.mini ? '' : ' <span style="font-weight:400;color:#999">' + txtLuz[sc] + '</span>'}</span>`
-    + `<span>${foco(sv)} VENTA${est.conf.mini ? '' : ' <span style="font-weight:400;color:#999">' + txtLuz[sv] + '</span>'}</span></div>`;
+  let { veredicto, color, sug } = veredictoTTD(F, spx, gpos, b8);
+
   const mini = !!est.conf.mini;   // clic en el título: versión chica (solo plataforma y punto), para no tapar el gráfico
   const filas = F.map((f) => {
     const cls = f.edad != null && f.edad > TTD_VIEJA ? 'vieja' : f.edad != null && f.edad > TTD_TENUE ? 'tenue' : '';
@@ -1281,7 +1296,7 @@ function pintarTTD() {
       + (mini ? '' : `<td class="ed">${txtEdad(f.edad)}</td>`) + '</tr>';
   }).join('');
   const hora = hmDe(Math.round((ahoraT() % 86400) / 60));   // la hora que se está viendo (reproducción, ahora o última lectura)
-  caja.innerHTML = fasesHtml + `<div>${semaforo}<table><tr><th colspan="2" id="ttdTit" style="cursor:pointer" title="Clic: ${mini ? 'ver la tabla completa' : 'achicar la tabla'}">TTD plataformas ${mini ? '▸' : '▾'}</th>`
+  caja.innerHTML = fasesHtml + `<div><table><tr><th colspan="2" id="ttdTit" style="cursor:pointer" title="Clic: ${mini ? 'ver la tabla completa' : 'achicar la tabla'}">TTD plataformas ${mini ? '▸' : '▾'}</th>`
     + (mini ? '' : `<th title="${hora} ET">Reporte</th>`) + `</tr>${filas}`
     + (mini ? `<tr class="tot"><td colspan="2"><span style="color:${color}">${veredicto}</span></td></tr></table></div>`
       : `<tr class="tot"><td colspan="2"><span style="color:${color}">${veredicto}</span></td>`
