@@ -600,10 +600,13 @@ setInterval(() => {
     $('bolV').textContent = p.toFixed(2); $('bolC').textContent = p.toFixed(2);
   }, 1000);
 }
+// 17-dic (Guillermo: "en el eje vertical el valor del SPX y al lado el de MES, para analizarlo al ojo"): en la vista SPX cada
+// precio del eje (y las etiquetas pegadas a él) lleva al lado el MES equivalente con la base MES−SPX en vivo (baseMes)
+const precioEje = (p) => { const s = (p + baseVista()).toFixed(2); return !esMes() && baseMes ? s + ' · ' + (p + baseMes).toFixed(2) : s; };
 function aplicarFormatoEje() {
-  gM.applyOptions({ localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : (p + baseVista()).toFixed(2)) } });
+  gM.applyOptions({ localization: { priceFormatter: (p) => (Math.abs(p) >= 100000 ? fmtB(p) : precioEje(p)) } });
   // 3-dic: las etiquetas de las líneas (POC, VAH, stop, meta…) junto al eje también en precio del MES, no en la escala interna
-  const pf = { type: 'custom', minMove: 0.01, formatter: (p) => (p + baseVista()).toFixed(2) };
+  const pf = { type: 'custom', minMove: 0.01, formatter: precioEje };
   for (const s of [sBase, sVelas, sLinea]) s.applyOptions({ priceFormat: pf });
 }
 function pintarMercado() {
@@ -2318,7 +2321,8 @@ async function cargarDecisiones() {
   if (!j || !j.ok) return;
   venceMin = (j.config && j.config.venceMin) || 10;
   decisionesHoy = vivo ? new Map((j.decisiones || []).filter((d) => d.fecha === fechaSesion()).map((d) => [claveDec(d.tt, d.lado, d.fin), d])) : new Map();
-  baseMes = j.base || 0;   // 1-dic: la cuenta C opera al precio del MES; en este gráfico (SPX) se dibuja restando la base
+  { const antes = baseMes; baseMes = j.base || 0; if (!antes !== !baseMes) aplicarFormatoEje(); }   // 17-dic: el eje SPX muestra el MES al lado desde que hay base
+  // 1-dic: la cuenta C opera al precio del MES; en este gráfico (SPX) se dibuja restando la base
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
   // 3-dic: en MES se dibujan las ejecuciones de TODOS los días que trae la cuenta (el gráfico muestra días previos): a las 6 pm
   // arranca la sesión siguiente y, leyendo solo la del día, las de la sesión anterior desaparecían de las velas que siguen a la vista
