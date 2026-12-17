@@ -13,7 +13,7 @@ const CDP = require('chrome-remote-interface');
 const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 // Calendario NYSE (única fuente, en la bitácora): feriados sin velas y medios días con cierre a las 13:00.
 let CAL = { feriados: [], mediosDias: [] };
-try { CAL = JSON.parse(fs.readFileSync(new URL('../../Bitacoras/bitacora-tasty/src/calendario_nyse.json', import.meta.url), 'utf8')); } catch { /* sin calendario: L-V 9:30-16:00 */ }
+try { CAL = JSON.parse(fs.readFileSync(new URL('../../Bitacoras/bitacora-tasty-futuros/src/calendario_nyse.json', import.meta.url), 'utf8')); } catch { /* sin calendario: L-V 9:30-16:00 */ }
 
 // TradingView puede tener VARIAS pestañas con el mismo diseño: se dibuja en todas las que tengan SPX de 2 min.
 async function objetivos() {

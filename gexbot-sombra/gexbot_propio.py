@@ -32,7 +32,7 @@ API = "https://web-production-23473.up.railway.app/api/option-chain/SPX"
 # 21-nov (2.ª auditoría): hora de NY con horario de verano (antes -5 fijo: de marzo a noviembre todo 1 h corrido)
 from zoneinfo import ZoneInfo
 NY = ZoneInfo("America/New_York")
-CALENDARIO = BASE.parent.parent / "Bitacoras" / "bitacora-tasty" / "src" / "calendario_nyse.json"
+CALENDARIO = BASE.parent.parent / "Bitacoras" / "bitacora-tasty-futuros" / "src" / "calendario_nyse.json"
 VENTANAS = (1, 5, 10, 15, 30)
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 

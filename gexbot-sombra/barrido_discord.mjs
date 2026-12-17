@@ -366,7 +366,7 @@ const seg = (t0) => ((Date.now() - t0) / 1000).toFixed(1);
 function cierreDelDia(fecha, dia) {
   if (['Sat', 'Sun'].includes(dia)) return null;
   let cal = null;
-  try { cal = JSON.parse(fs.readFileSync(path.join(BASE, '..', '..', 'Bitacoras', 'bitacora-tasty', 'src', 'calendario_nyse.json'), 'utf8')); }
+  try { cal = JSON.parse(fs.readFileSync(path.join(BASE, '..', '..', 'Bitacoras', 'bitacora-tasty-futuros', 'src', 'calendario_nyse.json'), 'utf8')); }
   catch { log('[aviso] sin calendario NYSE: se asume día hábil normal'); return 16 * 60; }
   if ((cal.feriados || []).includes(fecha)) return null;
   return (cal.mediosDias || []).includes(fecha) ? 13 * 60 : 16 * 60;

@@ -1338,7 +1338,7 @@ def _cierre_et(fecha):
     """Minuto del cierre NYSE (960 = 16:00; 780 en media jornada) según la ÚNICA fuente, bitacora-tasty/src/calendario_nyse.json."""
     import json
     try:
-        cal = json.loads((Path(__file__).resolve().parent.parent.parent / "Bitacoras" / "bitacora-tasty" / "src" / "calendario_nyse.json").read_text(encoding="utf-8"))
+        cal = json.loads((Path(__file__).resolve().parent.parent.parent / "Bitacoras" / "bitacora-tasty-futuros" / "src" / "calendario_nyse.json").read_text(encoding="utf-8"))
         return 780 if fecha in (cal.get("mediosDias") or []) else 960
     except Exception:
         return 960

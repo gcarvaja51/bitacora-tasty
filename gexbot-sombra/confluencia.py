@@ -45,7 +45,7 @@ MIN_VOTOS_A = 2         # lectura A: herramientas a favor (neto) para confirmar
 
 
 # Calendario NYSE: se lee la ÚNICA fuente (bitacora-tasty/src/calendario_nyse.json), no se copian las listas.
-CALENDARIO = BASE.parent.parent / "Bitacoras" / "bitacora-tasty" / "src" / "calendario_nyse.json"
+CALENDARIO = BASE.parent.parent / "Bitacoras" / "bitacora-tasty-futuros" / "src" / "calendario_nyse.json"
 
 
 def cierre_del_dia(fecha):
@@ -519,7 +519,9 @@ class Continuo:
         nuevas = []
         for clave, (fut, f, h, t0) in list(self.en_curso.items()):
             if not fut.done():
-                if time.time() - t0 > 180:
+                # 7-dic: option flow (Quant Data, ~22 filas por OCR) tarda 80-110 s con la PC liviana y ~150 s cargada:
+                # con 180 s se abandonaban TODAS (0 de 12 ese día) y el proceso seguía ocupado igual, con el resultado tirado
+                if time.time() - t0 > (330 if clave == "option_flow" else 180):
                     log(f"{clave}: el lector pasó de 3 min con {f.name}; se abandona")
                     self.en_curso.pop(clave)
                 continue
@@ -812,7 +814,17 @@ class Continuo:
             time.sleep(1)
         if getattr(self, "d", None):
             self.enviar(self.d, forzar=True)
+        procs = list(getattr(self.pool, "_processes", {}).values())
         self.pool.shutdown(wait=False, cancel_futures=True)
+        # 4-dic: un lector colgado (Tesseract) sobrevivía al cierre con el log de la tarea heredado y abierto: al día
+        # siguiente cmd no podía escribir en confluencia_tarea.log y la tarea de las 8:15 no arrancaba confluencia
+        for p in procs:
+            try:
+                p.join(timeout=10)
+                if p.is_alive():
+                    p.terminate()
+            except Exception:
+                pass
         for p in (self.tv, self.gp):
             if p is not None and p.poll() is None:
                 try:
