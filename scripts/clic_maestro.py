@@ -553,7 +553,7 @@ class Maestro:
                 if nuevo:
                     break
                 time.sleep(0.25)
-            self.sis.update({"mitad": n["mitad"], "mitad_id": nuevo["id"] if nuevo else None})
+            self.sis.update({"mitad": n["mitad"], "mitad_id": nuevo["id"] if nuevo else None, "mitad_q": n["mitadContratos"]})
             log.info("   mitad %s MES a %s → %s (orden %s)", n["mitadContratos"], n["mitad"], res, nuevo and nuevo["id"])
 
     def sincronizar(self, ords):
@@ -596,10 +596,24 @@ class Maestro:
         toast("Clic maestro: plano en TradingView", "cuenta C " + ("cerrada" if r.get("ok") and not r.get("nada") else "ya estaba cerrada" if r.get("nada") else "NO: " + str(r.get("error"))))
         if self.sis.get("mitad_id"):
             log.info("   cancelar mitad → %s", self.tv.cancelar(self.sis["mitad_id"]))
+        # 18-dic (Guillermo: "hice cierre en discord data... pero siguió abierta la posición en trading view"): los 6 se cerraron a
+        # las 10:25:02 y la limit de la mitad (3 a 7.310,50), que no va atada a la posición, se llenó un segundo después → corto 3.
+        # Si en los 15 s siguientes aparece una posición del lado de la salida y del tamaño de la mitad, es esa orden huérfana.
+        if self.sis.get("mitad_q"):
+            self.huerfana = {"lado": "V" if lado == "C" else "C", "qty": self.sis["mitad_q"], "hasta": time.time() + 15, "cerrando": False}
         self.sis = {}
         self.c_visto = None
         self.barrer()
         self.barrer_hasta = time.time() + 15     # y otra vez en las próximas lecturas planas, por si TV tarda en mostrarla
+
+    def cancelar_sueltas(self, ords, motivo):
+        """18-dic: antes de cerrar la posición se cancelan las órdenes sueltas (la mitad): si no, se llenan después del cierre."""
+        for o in ords or []:
+            if o.get("pid") is None:
+                log.info("   %s: cancelar orden suelta %s %s MES %s → %s", motivo, "compra" if o.get("side", 0) > 0 else "venta", o.get("qty"),
+                         o.get("lim") if o.get("lim") is not None else o.get("stop"), self.tv.cancelar(o["id"]))
+        self.sis.pop("mitad_id", None)
+        self.sis.pop("mitad_q", None)
 
     def barrer(self):
         """11-dic (Guillermo: "cuando cierro la posición en MES, se queda abierta la orden limit de cierre de 3 contratos... al cerrar
@@ -811,6 +825,7 @@ class Maestro:
                     if pd.get("accion") == "cerrar":   # 13-dic: cierre hecho en Discord data / ntfy → plano en TV (y el plano cierra C)
                         pp = d["pos"][0] if d["pos"] else None
                         if pp and ("C" if pp["side"] > 0 else "V") == pd["lado"]:
+                            self.cancelar_sueltas(d.get("ord"), "antes del cierre pedido")
                             res = self.tv.cerrar_posicion(pp.get("id") or pp["sym"], pp["sym"], pd["lado"], pp["qty"])
                             toast(f"Pedido de Discord data / ntfy: CERRAR {int(pp['qty'])} MES", f"en TV → {res}")
                         else:
@@ -829,6 +844,18 @@ class Maestro:
             if not self.pos or self.pos["lado"] != lado:
                 if self.pos:                      # dio vuelta: cierra la anterior
                     self.cerrar()
+                    self.pos = None
+                h = getattr(self, "huerfana", None)
+                pedido_reciente = self.pedido and time.time() - self.pedido.get("puesto", 0) < 15
+                if h and time.time() < h["hasta"] and lado == h["lado"] and abs(p["qty"] - h["qty"]) < 0.5 and not pedido_reciente:
+                    if not h["cerrando"]:
+                        h["cerrando"] = True
+                        self.cancelar_sueltas(d.get("ord"), "mitad huérfana")
+                        res = self.tv.cerrar_posicion(p.get("id") or p["sym"], p["sym"], lado, p["qty"])
+                        log.info("🔔 mitad huérfana: %s %s MES a %s tras el cierre — la cierro en TV y no va a C → %s", lado, int(p["qty"]), p["avg"], res)
+                        toast("Clic maestro: mitad huérfana", f"la orden de la mitad se llenó después del cierre ({int(p['qty'])} MES); cerrada en TV, no cuenta en C")
+                        ntfy("Clic maestro: mitad huérfana", f"Tras el cierre se llenó la orden de la mitad ({int(p['qty'])} MES). La cerré en TradingView; no entra a la cuenta C.", 4)
+                    return
                 self.pos = {"lado": lado, "qty": p["qty"], "sym": p["sym"], "id": p.get("id"), "avg": p["avg"]}
                 self.abrir(p)
             else:
@@ -848,6 +875,7 @@ class Maestro:
                 if any(a.get("lado") == lado for a in (self.abiertas or [])):
                     self.c_visto = ahora
                 elif self.c_visto and self.c_vivo and ahora - self.c_visto > 20 and ahora - self.ult_latido < 3:
+                    self.cancelar_sueltas(d.get("ord"), "antes de cerrar en TV")
                     res = self.tv.cerrar_posicion(self.pos.get("id") or self.pos["sym"], self.pos["sym"], lado, p["qty"])
                     log.info("🔔 la cuenta C cerró sola: plano en TV (%s MES) → %s", int(p["qty"]), res)
                     toast("Clic maestro: la cuenta C cerró sola", f"cierro {int(p['qty'])} MES en TV → {res}")

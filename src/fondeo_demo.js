@@ -83,6 +83,10 @@ const CONFIG = {
     // la de las 14:58 se cerró desde Discord data y C tomó 7.257,25 (precio del clic) en vez del fill de TV, 7.257,75.
     { fecha: '2026-12-17', fin: 882, sinMitad: true, fija: true, cierre: { at: 888, precio: 7249 } },
     { fecha: '2026-12-17', fin: 898, sinMitad: true, fija: true, cierre: { at: 906, precio: 7257.75 } },
+    // 18-dic (Guillermo: "hice cierre en discord data... pero siguió abierta la posición en trading view"): la compra del clic
+    // maestro de las 10:22 (6 MES a 7.302,50) se cerró entera en TV a las 10:25:02 a 7.310; la mitad no alcanzó a llenarse antes
+    // (C había tomado 7.310,50). La limit de la mitad se llenó después (corto 3, excluido aparte como error del sistema).
+    { fecha: '2026-12-18', fin: 622, sinMitad: true, fija: true, cierre: { at: 625, precio: 7310 } },
   ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
