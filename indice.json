@@ -218,5 +218,16 @@
   "sigma_lecturas": 0,
   "volcado_canales": 23,
   "gamma_propia_minutos": 394
+ },
+ "2026-12-18": {
+  "ciclos_confluencia": 362,
+  "capas": 0,
+  "hiro_minutos": 0,
+  "velas_spx": 0,
+  "gexbot_propio": 59,
+  "tradytics_gexz": 33,
+  "sigma_lecturas": 0,
+  "volcado_canales": 0,
+  "gamma_propia_minutos": 0
  }
 }
