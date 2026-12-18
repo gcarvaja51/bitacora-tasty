@@ -28,7 +28,9 @@ function accionPrecio(fecha, velasDia, velasPrevias, tf) {
 }
 
 function calcular({ fecha, capas, velasDia, velasPrevias = [], minRef, tf = 5 }) {
-  capas = (capas || []).filter((x) => x.at && x.at.slice(0, 10) === fecha);
+  // 18-dic: por hora de captura (como hiro.html): una lectura atrasada (la de las 11:01 llegó a las 14:5x) quedaba al final y
+  // el semáforo la tomaba como la última → HIRO y Tradytics con «229 min» y sin votar
+  capas = (capas || []).filter((x) => x.at && x.at.slice(0, 10) === fecha).sort((a, b) => a.at.localeCompare(b.at));
   const ultimo = (f) => { for (let i = capas.length - 1; i >= 0; i--) { const v = f(capas[i]); if (v != null) return { v, at: capas[i].at }; } return null; };
   const edad = (at) => minRef - minDe(at.slice(11, 16));
   const spx = velasDia.length ? velasDia[velasDia.length - 1].c : (ultimo((x) => x.spx) || {}).v || null;

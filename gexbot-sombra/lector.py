@@ -901,7 +901,8 @@ def _hiro_caja(im, azul):
         t = r.stdout.strip()
         if os.environ.get("DEBUG_HIRO"): print("variante", esc, umbral, repr(t))
         # la "B" final se lee muchas veces como "8": "2718" = 2.71B
-        if re.fullmatch(r"-?\d{3,}8", t) or re.fullmatch(r"-?\d+\.\d\d8", t):   # también "-1.498" = -1.49B
+        # 18-dic: también con 1 decimal ("13.48" = 13.4B): HIRO siempre trae la unidad, así que un 8 final sin letra es la B
+        if re.fullmatch(r"-?\d{3,}8", t) or re.fullmatch(r"-?\d+\.\d{1,2}8", t):   # también "-1.498" = -1.49B
             t = t[:-1] + "B"
         # una B EN MEDIO del número es un 8 ("-1B4M" = -184M, "-B06M" = -806M): solo la última letra es la unidad
         if len(t) > 1 and t[-1] in "MBK":
