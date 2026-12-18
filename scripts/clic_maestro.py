@@ -247,6 +247,11 @@ JS_CONF = r"""(() => { try {
 } catch (e) { return {n: 0}; } })()"""
 
 
+# 17-dic: el mismo escritor de JS_SENALES para el campo «Confluencia DD» del CIAR v3 (versión 11, tabla de luces que se ve en el
+# celular): "verdes:rojas:hora:vivo"
+JS_CONF_CIAR = JS_SENALES.replace("startsWith('Señales DD')", "startsWith('Confluencia DD')")
+
+
 class TV:
     def __init__(self, puerto):
         self.puerto, self.ws_url = puerto, None
@@ -406,6 +411,9 @@ class TV:
 
     def confluencia(self, d):
         return self._eval_todas(JS_CONF % {"d": json.dumps(d)})   # en todas las pestañas de gráfico
+
+    def confluencia_ciar(self, txt):
+        return self._eval_todas(JS_CONF_CIAR % {"pre": PREFIJO, "txt": json.dumps(txt)})
 
     def boton_quitar(self):
         return self._eval("(() => { const f = window.__mQuitarOpc || 0; window.__mQuitarOpc = 0; return f; })()")
@@ -744,9 +752,14 @@ class Maestro:
             nom = {"V": "alcista", "R": "bajista", "B": "lateral"}
             det = " · ".join(f"{f['pl']}: {nom.get(f['c'], 'sin dato') if f['vota'] else 'sin dato / viejo'}" for f in o.get("filas") or [])
             d = {"nV": o.get("nV", 0), "nR": o.get("nR", 0), "hora": o.get("hora", ""), "detalle": f"{o.get('veredicto')} · {det}"}
-            if not o.get("vivo"):   # 17-dic: sin Discord en vivo (fuera del horario de NY) → luces apagadas
-                d = {"nV": 0, "nR": 0, "hora": "sin datos de Discord", "detalle": "Fuera del horario de NY: no hay lecturas de Discord en vivo"}
-        self.tv.confluencia(d)
+            # la hora va sin «:» (el CIAR separa los campos con «:»): 16:02 → 16h02
+            txt = f"{o.get('nV', 0)}:{o.get('nR', 0)}:{str(o.get('hora', '')).replace(':', 'h')}:{1 if o.get('vivo') else 0}"
+            r = self.tv.confluencia_ciar(txt)   # la tabla del CIAR (se ve en el PC y en el celular)
+            if txt != getattr(self, "conf_firma", None):
+                log.info("   confluencia → CIAR: %s (%s)", txt, r)
+                self.conf_firma = txt
+        # el cuadro HTML encima de TV queda retirado: las luces van en el CIAR (lo borra si quedó)
+        self.tv.confluencia(None)
 
     def senales(self, ahora):
         # cada 30 s: las señales de la sesión al campo «Señales DD» del CIAR

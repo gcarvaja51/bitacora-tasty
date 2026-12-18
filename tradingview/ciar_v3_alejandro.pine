@@ -302,3 +302,36 @@ nuevoVW_GC = anclaVW_GC == "Semana" ? timeframe.change("W") : anclaVW_GC == "Mes
 plot(verVW_GC and not timeframe.isdwm ? vwapVW_GC : na, "VWAP", color=cVW_GC, linewidth=gVW_GC, style=plot.style_linebr)
 plot(verVW_GC and bandasVW_GC and not timeframe.isdwm ? supVW_GC : na, "VWAP banda superior", color=cBandVW_GC, style=plot.style_linebr)
 plot(verVW_GC and bandasVW_GC and not timeframe.isdwm ? infVW_GC : na, "VWAP banda inferior", color=cBandVW_GC, style=plot.style_linebr)
+
+// ── Luces de confluencia (17-dic-2026; Guillermo: "ponlo también en el CIAR para verlo en el celular") ──
+// Las mismas luces del botón Confluencia de Discord data: COMPRA con una luz verde por plataforma alcista y VENTA con una roja por
+// bajista (de 6: acción de precio, GexBot, HIRO, Tradytics, Option flow, Bola 8). El clic maestro llena el campo con
+// "verdes:rojas:hora:vivo" (de /api/semaforo-conf); fuera del horario de NY (vivo 0) quedan apagadas. Vacío = no dibuja nada.
+// Va al final para no correr los in_N de arriba.
+G_CF = "Luces de confluencia"
+confCF_GC = input.string("", title="Confluencia DD (lo llena el clic maestro)", group=G_CF)
+verCF_GC = input.bool(true, "Mostrar", group=G_CF)
+posCF_GC = input.string("Arriba a la derecha", "Posición", options=["Arriba a la derecha", "Arriba a la izquierda", "Arriba al centro", "Abajo a la derecha", "Abajo a la izquierda"], group=G_CF)
+tamCF_GC = input.string("Pequeño", "Tamaño", options=["Diminuto", "Pequeño", "Normal", "Grande"], group=G_CF)
+cVerdeCF_GC = input.color(#22c55e, "verde", group=G_CF, inline="cfc")
+cRojoCF_GC = input.color(#ef4444, "rojo", group=G_CF, inline="cfc")
+cApagCF_GC = input.color(#3a3a3a, "apagada", group=G_CF, inline="cfc")
+cFondoCF_GC = input.color(color.new(#131722, 10), "fondo", group=G_CF, inline="cfc")
+
+posTCF_GC = posCF_GC == "Arriba a la izquierda" ? position.top_left : posCF_GC == "Arriba al centro" ? position.top_center : posCF_GC == "Abajo a la derecha" ? position.bottom_right : posCF_GC == "Abajo a la izquierda" ? position.bottom_left : position.top_right
+sizeCF_GC = tamCF_GC == "Diminuto" ? size.tiny : tamCF_GC == "Normal" ? size.normal : tamCF_GC == "Grande" ? size.large : size.small
+var table tCF_GC = table.new(posTCF_GC, 7, 3, bgcolor=cFondoCF_GC, frame_color=color.new(#444444, 0), frame_width=1)
+if barstate.isfirst
+    table.merge_cells(tCF_GC, 0, 0, 6, 0)
+if barstate.islast and verCF_GC and str.length(confCF_GC) > 0
+    pCF = str.split(confCF_GC, ":")
+    vivoCF = array.size(pCF) >= 4 and array.get(pCF, 3) == "1"
+    nVCF = array.size(pCF) >= 2 and vivoCF ? int(str.tonumber(array.get(pCF, 0))) : 0
+    nRCF = array.size(pCF) >= 2 and vivoCF ? int(str.tonumber(array.get(pCF, 1))) : 0
+    horaCF = array.size(pCF) >= 3 ? array.get(pCF, 2) : ""
+    table.cell(tCF_GC, 0, 0, "CONFLUENCIA" + (vivoCF ? " · " + horaCF : " · sin datos de Discord"), text_color=#a78bfa, text_size=size.tiny, text_halign=text.align_left)
+    table.cell(tCF_GC, 0, 1, "COMPRA", text_color=#d1d4dc, text_size=sizeCF_GC, text_halign=text.align_left)
+    table.cell(tCF_GC, 0, 2, "VENTA", text_color=#d1d4dc, text_size=sizeCF_GC, text_halign=text.align_left)
+    for i = 1 to 6
+        table.cell(tCF_GC, i, 1, "●", text_color=i <= nVCF ? cVerdeCF_GC : cApagCF_GC, text_size=sizeCF_GC)
+        table.cell(tCF_GC, i, 2, "●", text_color=i <= nRCF ? cRojoCF_GC : cApagCF_GC, text_size=sizeCF_GC)
