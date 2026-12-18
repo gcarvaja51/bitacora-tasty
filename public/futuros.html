@@ -15,6 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script src="/puerta.js"></script>
 <link rel="stylesheet" href="/shared.css">
+<script src="/tema.js"></script>
 <!--
   Bitácora Futuros (10-dic-2026). Guillermo: "vamos a construir la bitácora de futuros, similar a la bitácora de tasty...
   buscar el mejor esquema para hacerle el seguimiento a futuros y estar listos para pasarlo a la cuenta de fondeo".
@@ -39,7 +40,9 @@
 @media (max-width:768px) { .sb-toggle { display:none; } }
 .logo-mark span { color:#f472b6; }
 .panel.marco { padding:0 !important; overflow:hidden; }
-.panel.marco iframe { width:100%; height:100%; border:0; display:block; background:#0b0d12; }
+.panel.marco iframe { width:100%; height:100%; border:0; display:block; background:var(--bg); }
+.btn-tema { margin-top:10px; background:transparent; border:1px solid var(--border2); color:var(--muted); border-radius:14px; padding:5px 11px; font-size:11px; cursor:pointer; }
+.btn-tema:hover { color:var(--bright); }
 @media (max-width:1024px) { .panel.marco { padding-top:calc(48px + env(safe-area-inset-top)) !important; } }
 .ai-msg { display:flex; gap:10px; align-items:flex-start; }
 .ai-msg.user { flex-direction:row-reverse; }
@@ -96,6 +99,7 @@
   <div class="sidebar-footer">
     <div style="line-height:1.5;">Cuentas A, B, C, D1 y D2 en MES (simuladas).<br>Sin dinero real.</div>
     <div style="margin-top:8px;"><a href="/" style="color:var(--muted);">← Bitácora Tasty (real)</a></div>
+    <button class="btn-tema" id="btn-tema" onclick="this.textContent = cambiarTema() === 'claro' ? '🌙 Fondo negro' : '☀️ Fondo blanco'">☀️ Fondo blanco</button>
   </div>
 </aside>
 
@@ -244,5 +248,6 @@ nav((location.hash || '').slice(1) || new URLSearchParams(location.search).get('
 window.addEventListener('hashchange', () => nav(location.hash.slice(1)));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 </script>
+<script>document.getElementById('btn-tema').textContent = document.documentElement.dataset.tema === 'claro' ? '🌙 Fondo negro' : '☀️ Fondo blanco';</script>
 </body>
 </html>

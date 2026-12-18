@@ -938,3 +938,25 @@ input[type="date"]:focus, select:focus { border-color: var(--blue); }
 .c-dd-item:hover { background:rgba(79,142,255,.08); color:var(--blue); }
 .c-dd-chk { color:#13d68f; font-size:12px; width:12px; flex-shrink:0; }
 
+
+/* 18-dic-2026: tema claro de la Bitácora Futuros (tema.js pone data-tema en <html>) */
+html[data-tema="claro"] {
+  --bg:        #f5f6f8;
+  --sidebar:   #ffffff;
+  --card:      #ffffff;
+  --card2:     #eef1f5;
+  --border:    #dde2ea;
+  --border2:   #cfd6e0;
+  --text:      #2a3340;
+  --bright:    #0e1420;
+  --muted:     #5f6b7c;
+  --muted2:    #a9b3c1;
+  --green:     #0a9d68;
+  --green-dim: rgba(10,157,104,.12);
+  --red:       #d92f3b;
+  --red-dim:   rgba(217,47,59,.10);
+  --blue:      #2f6fe0;
+  --blue-dim:  rgba(47,111,224,.10);
+  --gold:      #b8860b;
+  --gold-dim:  rgba(184,134,11,.12);
+}
