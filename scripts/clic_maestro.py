@@ -483,6 +483,8 @@ class Maestro:
         self.ult_reg = 0
         self.ayer_cache = None     # 19-dic: (fecha de hoy, cuándo, señales de la sesión anterior)
         self.ult_sen = 0           # señales 15m / 5m de Discord data en el gráfico (cada 30 s)
+        self.ult_voz = 0           # 19-dic: entradas del bot B dichas en voz alta (cada 15 s)
+        self.voz_dichas = None     # claves ya dichas (None = primera lectura: lo que ya estaba no se dice)
         self.sen_firma = None
         self.ult_conf = 0          # luces de confluencia en TradingView (cada 30 s)
         self.c_visto = None        # 16-dic: última vez que la Bitácora tenía abierta en C la posición de TV (None = todavía no la vio)
@@ -792,6 +794,30 @@ class Maestro:
             log.info("   señales Discord data → CIAR: %s (%s)", len(lista), r)
         self.sen_firma = firma
 
+    def voz_bot_b(self, ahora):
+        # 19-dic (Guillermo: "que me hable y me diga... entrada quince dos / entrada cinco dos... cuando el bot B entre"): cada 15 s
+        # pregunta a la Bitácora las entradas de hoy de la cuenta B (demo) y dice en voz alta las nuevas. Solo aviso: no manda órdenes.
+        # El audio está en scripts/avisos/ (voz en español generada una vez; Windows no trae voz en español instalada).
+        if ahora - self.ult_voz < 15:
+            return
+        self.ult_voz = ahora
+        o = requests.get(f"{URL}/api/fondeo-demo/entradas-b", timeout=15).json()
+        claves = {e["clave"] for e in o.get("entradas") or []}
+        if self.voz_dichas is None:
+            self.voz_dichas = claves
+            return
+        for e in o.get("entradas") or []:
+            if e["clave"] in self.voz_dichas:
+                continue
+            self.voz_dichas.add(e["clave"])
+            log.info("🔊 %s · %s", e["frase"], e.get("texto"))
+            wav = Path(__file__).parent / "avisos" / ("entrada_quince.wav" if e.get("tt") == 15 else "entrada_cinco.wav")
+            try:
+                import winsound
+                winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC)
+            except Exception as ex:
+                log.warning("no pude reproducir %s: %s", wav.name, ex)
+
     def senales_ayer(self, fecha, ahora):
         if not fecha:
             return []
@@ -929,6 +955,10 @@ class Maestro:
                 self.senales(ahora)
             except Exception as e:
                 log.debug("señales: %s", e)
+            try:
+                self.voz_bot_b(ahora)
+            except Exception as e:
+                log.debug("voz bot B: %s", e)
             try:
                 self.confluencia(ahora)
             except Exception as e:

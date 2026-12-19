@@ -17755,6 +17755,47 @@ async function avisarMetaFondeo() {
   } catch (e) { console.error('[fondeo-meta]', e.message); }
 }
 if (!MODO_PRUEBAS) setInterval(avisarMetaFondeo, 60000);
+// 19-dic (Guillermo: "que en bot B diga entrada cinco dos... envía señal cuando el bot B entre" · "sí, arma los avisos"):
+// cada vez que la cuenta B de la demo ENTRA, un ntfy al celular («Entrada quince dos» con la 15/2, «Entrada cinco dos» con la 5/2,
+// de día o de noche) y la lista para el vigilante del PC, que lo dice en voz alta. Solo avisa: no manda ninguna orden ni toca MFFU.
+// Una vez por entrada (avisosNtfy.entradasB); una entrada de hace más de 10 min (p. ej. tras un despliegue) se anota sin avisar.
+function entradasB() {
+  const c = fondeoDemo.info().cuentas.find((x) => x.id === 'B');
+  const h = c && c.hoy; if (!h) return { fecha: null, entradas: [] };
+  const vistas = new Map();
+  for (const t of [...(h.trades || []), ...(h.abiertas || [])]) {
+    const clave = `${h.fecha}|${t.senal}|${t.lado}|${t.orden || 1}`;
+    if (vistas.has(clave) || !t.hora) continue;
+    const quince = +t.tt === 15, frase = `Entrada ${quince ? 'quince' : 'cinco'} dos`;
+    vistas.set(clave, { clave, hora: t.hora, frase, tt: quince ? 15 : 5, lado: t.lado,
+      texto: `Bot B · ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${(t.orden || 1) > 1 ? ' +' + ((t.orden || 1) - 1) : ''} ${quince ? '15/2' : '5/2'}${t.noche ? ' (noche)' : ''} · ${t.hora} NY · MES ${t.entrada ?? t.precio}` });
+  }
+  return { fecha: h.fecha, entradas: [...vistas.values()] };
+}
+app.get('/api/fondeo-demo/entradas-b', (req, res) => { try { res.json(entradasB()); } catch (e) { res.status(500).json({ error: e.message }); } });
+async function avisarEntradasB() {
+  if (MODO_PRUEBAS || !IS_PRODUCTION || process.env.FONDEO_NTFY_APAGADO === '1') return;
+  try {
+    const { fecha, entradas } = entradasB(); if (!fecha) return;
+    const hechos = avisosNtfy.entradasB = avisosNtfy.entradasB || {};
+    const ny = new Date().toLocaleString('en-GB', { timeZone: 'America/New_York', hour12: false, hour: '2-digit', minute: '2-digit' });
+    const minNy = +ny.slice(0, 2) * 60 + +ny.slice(3, 5);
+    let nuevos = false;
+    for (const e of entradas) {
+      if (hechos[e.clave]) continue;
+      hechos[e.clave] = new Date().toISOString(); nuevos = true;
+      const atras = (minNy - (+e.hora.slice(0, 2) * 60 + +e.hora.slice(3, 5)) + 1440) % 1440;
+      if (atras > 10) continue;
+      await ntfyFondeo({ title: `🔔 ${e.frase}`, message: e.texto + '\nSolo aviso de la demo: la cuenta de fondeo no se toca.', priority: 5, tags: ['bell'],
+        actions: [{ action: 'view', label: 'Ver Discord data', url: URL_PUBLICA + '/hiro.html' }] });
+    }
+    if (nuevos) {
+      for (const k of Object.keys(hechos).sort().slice(0, -200)) delete hechos[k];   // guarda las últimas 200
+      fs.writeFile(AVISOS_NTFY_FILE, JSON.stringify(avisosNtfy), () => {});
+    }
+  } catch (e) { console.error('[fondeo-entradas-b]', e.message); }
+}
+if (!MODO_PRUEBAS) setInterval(avisarEntradasB, 20000);
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")
 // 3-dic: la respuesta espera el recálculo de la cuenta (un cierre, una aprobación o un ajuste ya se ven al volver)
 // 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): STOP / REANUDAR por cuenta.
