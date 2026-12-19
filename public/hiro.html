@@ -301,7 +301,7 @@ const CAPAS = [
   // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
   // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
   // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
-  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['todas', 'Señales de entrada'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Mostrar también las entradas de 5m / 2m (etiqueta 5, violeta; en sombra desde el 30-nov)'], ['bot', 'Entradas del bot (cuentas A, B, D1 y D2) en el gráfico']] },
+  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['todas', 'Señales de entrada'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Mostrar también las entradas de 5m / 2m (etiqueta 5, violeta; en sombra desde el 30-nov)'], ['bot', 'Entradas del bot (cuentas A, B, D1 y D2) en el gráfico']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -1860,7 +1860,7 @@ function lienzoSenal(ctx, W, H) {
     const col = esMadura(s) ? '107,114,128' : compra ? '8,153,129' : '242,54,69';
     ctx.globalAlpha = 1;
     // el pullback que armó la señal: aro en su extremo y línea punteada hasta el cierre de la vela del gatillo
-    if (e.pullback && s.det.retroceso != null) {
+    if (s.det.retroceso != null) {   // 19-dic: el pullback que armó la señal se ve siempre
       const xp = gM.timeScale().timeToCoordinate(ts(fecha, balde(s.det.hmRetroceso))), yp = sBase.priceToCoordinate(s.det.retroceso), yc = sBase.priceToCoordinate(s.c);
       if (xp != null && yp != null && yc != null) {
         ctx.strokeStyle = `rgba(${col},.85)`; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
@@ -2006,7 +2006,7 @@ function lienzoEntradasC(ctx, W, H) {
     }
   } else if (fecha) {
     const es = est.senal;
-    if (es && es.on && es.entrada !== false) for (const s of senalesHoy().filter(senalVisible)) {
+    if (es && es.on) for (const s of senalesHoy().filter(senalVisible)) {
       meter(velaSpx(hmDe(s.fin - 1)), { min: s.fin, p: s.c, compra: s.lado === 'C', tipo: 'S', lado: s.lado, txt: fP(s.c.toFixed(2)), ayuda: AY.senal([s]) });
     }
     if (baseMes) for (const e of entradasC) {
