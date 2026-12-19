@@ -17767,7 +17767,7 @@ function entradasB() {
     const clave = `${h.fecha}|${t.senal}|${t.lado}|${t.orden || 1}`;
     if (vistas.has(clave) || !t.hora) continue;
     const quince = +t.tt === 15, frase = `Trade ${t.lado === 'C' ? 'alcista' : 'bajista'}, bot entrando en señal ${quince ? 'quince' : 'cinco'} dos`;
-    vistas.set(clave, { clave, hora: t.hora, frase, tt: quince ? 15 : 5, lado: t.lado,
+    vistas.set(clave, { clave, hora: t.hora, frase, tt: quince ? 15 : 5, lado: t.lado, precio: t.entrada ?? t.precio, activo: contratoMes(h.fecha).nombre,
       texto: `Bot B · ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${(t.orden || 1) > 1 ? ' +' + ((t.orden || 1) - 1) : ''} ${quince ? '15/2' : '5/2'}${t.noche ? ' (noche)' : ''} · ${t.hora} NY · MES ${t.entrada ?? t.precio}` });
   }
   return { fecha: h.fecha, entradas: [...vistas.values()] };
@@ -17786,7 +17786,8 @@ async function avisarEntradasB() {
       hechos[e.clave] = new Date().toISOString(); nuevos = true;
       const atras = (minNy - (+e.hora.slice(0, 2) * 60 + +e.hora.slice(3, 5)) + 1440) % 1440;
       if (atras > 10) continue;
-      await ntfyFondeo({ title: `🔔 ${e.frase}`, message: e.texto + '\nSolo aviso de la demo: la cuenta de fondeo no se toca.', priority: 5, tags: ['bell'],
+      // 19-dic: el título lleva también el activo (contrato) y el precio de entrada
+      await ntfyFondeo({ title: `🔔 ${e.frase} · ${e.activo} ${e.lado === 'C' ? 'compra' : 'venta'} en ${e.precio}`, message: e.texto + '\nSolo aviso de la demo: la cuenta de fondeo no se toca.', priority: 5, tags: ['bell'],
         actions: [{ action: 'view', label: 'Ver Discord data', url: URL_PUBLICA + '/hiro.html' }] });
     }
     if (nuevos) {
