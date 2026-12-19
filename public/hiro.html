@@ -1049,8 +1049,8 @@ function quietoTxt(clave) {
 }
 function recuadros() {
   const r = [];
-  if (est.senal.on && est.senal.recuadro && fecha && !esMes()) {
-    const L = senalesHoy(), es = L.estado;
+  if (est.senal.on && est.senal.recuadro && fecha) {   // 19-dic (Guillermo: "ponlo también en la vista MES 24h"): en MES, precios traducidos con la base MES−SPX
+    const L = senalesHoy(), es = L.estado, bR = esMes() && mesData.base != null ? mesData.base : 0, fP = (v) => FP(+v + bR);
     if (es) {
       const f = es.fase, c = f === 2; let txt;
       if (f !== 2 && f !== 4) txt = `15m en <b>Fase ${f === 1 ? '1 / 3' : f}</b> (EMAs planas o cruzadas): no hay señal direccional`;
@@ -1074,7 +1074,7 @@ function recuadros() {
       const ult = u ? `<br><span class="g">Última: ${u.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${u.reentrada ? ' +' + (u.orden - 1) : ''} ${hmDe(u.fin)} · ${u.pts}/100 · ${vis.length} en el día</span>` : '';
       let som = '';
       if (est.senal.sombra !== false) { const t = temporalidadSombra(), n5 = senalesSombra().filter((s) => !esMadura(s, 5)).length; som = `<br><span style="color:#a78bfa">Entradas de 5m / 2m (etiqueta 5): <b>${n5}</b> hoy · ${t ? `regla de la apertura: rango 9:30–10:00 = ${t.r30.toFixed(0)} pts ${t.r30 >= SOMBRA_RANGO ? '≥' : '<'} ${SOMBRA_RANGO} → hoy vale la de <b>${t.tt}</b>` : 'la regla de la apertura elige a las 10:00'}</span>`; }
-      r.push(`<div class="rec"><b style="color:#089981">Señal 15m / 2m</b> · ${hmDe(es.fin)} · ${txt}${ult}${som}</div>`);
+      r.push(`<div class="rec"><b style="color:#089981">Señal 15m / 2m</b>${bR ? ' <span class="g">(regla del SPX, precios en MES)</span>' : ''} · ${hmDe(es.fin)} · ${txt}${ult}${som}</div>`);
     }
   }
   const nom = (s) => (s === 'bearish' ? ['Bajista', 'neg'] : s === 'bullish' ? ['Alcista', 'pos'] : ['Neutral', '']);
@@ -2163,7 +2163,7 @@ gM.timeScale().subscribeVisibleLogicalRangeChange(pedirLienzo);
 // ── Ayuda memoria (23-nov-2026, pedido de Guillermo): al pasar el mouse por una barra, punto, triángulo o línea se
 // explica qué es, su valor y cómo leerlo. Las barras/puntos dejan su zona al dibujarse (zona()); las líneas se
 // reconocen por su precio en la hora del cursor.
-const fP = (p) => (+p).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const fP = (p) => (+p).toLocaleString('en-US', { maximumFractionDigits: 2 }), FP = fP;
 const hh = (at) => (at ? String(at).slice(11, 16) : '');
 const caja = (titulo, color, cuerpo, pie) => `<b class="t" style="color:${color}">${titulo}</b>${cuerpo}${pie ? `<br><span class="g">${pie}</span>` : ''}`;
 // 8-dic (Guillermo: "cuando pase el mouse por encima del gamma que me diga la cantidad de dinero que hay en cada strike"):
