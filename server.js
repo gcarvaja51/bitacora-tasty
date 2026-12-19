@@ -17766,7 +17766,7 @@ function entradasB() {
   for (const t of [...(h.trades || []), ...(h.abiertas || [])]) {
     const clave = `${h.fecha}|${t.senal}|${t.lado}|${t.orden || 1}`;
     if (vistas.has(clave) || !t.hora) continue;
-    const quince = +t.tt === 15, frase = `Entrada ${quince ? 'quince' : 'cinco'} dos`;
+    const quince = +t.tt === 15, frase = `Trading, bot entrando ${t.lado === 'C' ? 'alcista' : 'bajista'}, señal ${quince ? 'quince' : 'cinco'} dos`;
     vistas.set(clave, { clave, hora: t.hora, frase, tt: quince ? 15 : 5, lado: t.lado,
       texto: `Bot B · ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${(t.orden || 1) > 1 ? ' +' + ((t.orden || 1) - 1) : ''} ${quince ? '15/2' : '5/2'}${t.noche ? ' (noche)' : ''} · ${t.hora} NY · MES ${t.entrada ?? t.precio}` });
   }
