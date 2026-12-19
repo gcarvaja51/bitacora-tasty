@@ -30,7 +30,7 @@ import logging
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import requests
@@ -481,6 +481,7 @@ class Maestro:
         self.cerrada_vista = None  # (id, hasta): tablero del vertical recién cerrado, 15 min
         self.entradas = {}         # hora unix de cada entrada → (lado, precio) (para la vela fucsia del CIAR)
         self.ult_reg = 0
+        self.ayer_cache = None     # 19-dic: (fecha de hoy, cuándo, señales de la sesión anterior)
         self.ult_sen = 0           # señales 15m / 5m de Discord data en el gráfico (cada 30 s)
         self.sen_firma = None
         self.ult_conf = 0          # luces de confluencia en TradingView (cada 30 s)
@@ -781,6 +782,37 @@ class Maestro:
             return
         self.ult_sen = ahora
         o = requests.get(f"{URL}/api/mes", timeout=20).json()
+        # 19-dic (Guillermo: "miremos las señales del día anterior en TV, solo un día atrás"): también las de la última sesión
+        # con señales antes de la de hoy (el sábado/domingo, las del viernes). Se piden cada 10 min: ya no cambian.
+        lista = self.senales_de(o) + self.senales_ayer(o.get("fecha"), ahora)
+        # se escribe cada 30 s aunque no cambie (el JS solo toca el CIAR si el campo es distinto: sobrevive a una recarga de TV)
+        r = self.tv.senales(lista)
+        firma = json.dumps(lista)
+        if firma != self.sen_firma:
+            log.info("   señales Discord data → CIAR: %s (%s)", len(lista), r)
+        self.sen_firma = firma
+
+    def senales_ayer(self, fecha, ahora):
+        if not fecha:
+            return []
+        if self.ayer_cache and self.ayer_cache[0] == fecha and ahora - self.ayer_cache[1] < 600:
+            return self.ayer_cache[2]
+        out = []
+        d = date.fromisoformat(fecha)
+        for _ in range(6):   # hacia atrás hasta dar con una sesión que tenga señales (fines de semana y feriados no tienen)
+            d -= timedelta(days=1)
+            try:
+                o = requests.get(f"{URL}/api/mes", params={"fecha": d.isoformat()}, timeout=20).json()
+            except Exception:
+                return self.ayer_cache[2] if self.ayer_cache else []
+            out = self.senales_de(o)
+            if out:
+                break
+        self.ayer_cache = (fecha, ahora, out)
+        return out
+
+    @staticmethod
+    def senales_de(o):
         velas, lista = o.get("velas") or [], []
         for s in o.get("senales") or []:
             if s.get("madura"):
@@ -791,12 +823,7 @@ class Maestro:
             v = prev[-1]
             vale = not s.get("ventana") and (not s.get("noche") or (s.get("pasaA") if s["tt"] == 15 else s.get("pasaB")))
             lista.append({"t": int(v[0]), "lado": s["lado"], "tt": s["tt"], "vale": bool(vale)})
-        # se escribe cada 30 s aunque no cambie (el JS solo toca el CIAR si el campo es distinto: sobrevive a una recarga de TV)
-        r = self.tv.senales(lista)
-        firma = json.dumps(lista)
-        if firma != self.sen_firma:
-            log.info("   señales Discord data → CIAR: %s (%s)", len(lista), r)
-        self.sen_firma = firma
+        return lista
 
     def vuelta(self):
         ahora = time.time()
