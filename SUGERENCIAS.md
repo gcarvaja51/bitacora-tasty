@@ -1015,6 +1015,53 @@ las aperturas, comisión incluida). Script: `node scripts/estudio_filtro_noche.j
 - Propuesta en espera: quitarle a B la exclusión 20:00–02:00 (mantener ATR ≥ 6 y 08:00–09:30). Guillermo: **"esperemos"**:
   repetir el estudio el viernes 11-dic con una semana más de noches.
 
+### 2026-12-17 (bis) · revisión SEMANAL del jueves, 11 a 17-dic — SIN PROPUESTA
+
+⚠️ **El embudo semanal del motor no sirve como semana**: el log de 5.000 filas arranca el 16-dic 14:35 ET (el motor
+dice 15:35 por el UTC−4 fijo), así que «la semana» son ~1,3 sesiones y `embudoPrevio` viene vacío. La lectura se armó
+con los cinco partes diarios (11, 14, 15, 16 y 17-dic) y con las ejecuciones de producción.
+
+**Propuestas por familia: ninguna.** Ninguna familia tiene un número que aguante una propuesta.
+
+| Familia | Propuesta | Por qué |
+|---|---|---|
+| TENDENCIA | **Ninguna** | La huella `ebdab732` llegó a **n=30 comparables** (13 ganan, −$745; el dinero es del Contador). Pero **30 de 30 entraron con `impulso.aplica: false`**: toda la muestra corrió con la regla del impulso rota (bug abierto desde el 3-dic). La muestra mide una huella que no es la diseñada: primero el bug, después se juzga |
+| REVERSION | **Ninguna** | Apertura: 1 trade en la semana (17-dic, gap +1,23 %, salió por invalidación al minuto). Acumulado comparable n=11, 4 ganan. Media mañana sigue en sombra |
+| NEUTRAL | **Ninguna** | 1 IC 1DTE abierto el 17-dic (sin cierre). 0DTE: `GATE_FAIL` por gamma interno negativo o sin PIN |
+| MEDIODIA | **Ninguna nueva** | 0 trades: `MEDIODIA_SIN_MVS` todos los días (Sigma sin dato desde el 30-nov). MED-1 sigue sin `juzgar_MED_1` |
+
+**Lo que se miró y no alcanzó:**
+
+- **DIR-5 vetando con el Put Wall ya atravesado (aire negativo)**: cuatro días de cinco (11, 14, 15-dic en TENDENCIA y
+  clic). Caso del 15-dic: 10 bajistas vetadas con distancia −3,96 a −21,64 pts; a las 10:11 el Put Wall interno saltó a
+  6900 y la misma idea entró y cerró en TP. **n=1.** Desde el v2 (11-nov) no hay ninguna ejecución bajista con aire < 0
+  (el veto las frena todas), así que el histórico sigue en n=3 (−$91,8/trade). Sin una sombra que valore las vetadas, no
+  hay número.
+- **Entrada alcista con el precio ya sobre el Call Wall** (17-dic 13:13, SPX 7.179,84 contra Call Wall interno 7.165, SL).
+  En `ebdab732`, alcistas con aire < 0: n=4, 2 ganan, −$7,5/trade. Nada que proponer.
+- **Stop técnico por fractal**: en `ebdab732` hay 8 `TECHNICAL_STOP` (−$900), pero 5 son el bug del POC del 3-dic. Por
+  fractal quedan **n=3** (2-dic, 11-dic a 36,6 pts, 16-dic a 29,7 pts). Sin muestra.
+- **Listón tras pérdida**: mordió 3 días (11-dic 44 alcistas a 85/70 %, 14-dic 20, 16-dic 16). Murieron en `SCORE_FAIL`,
+  antes de strikes y prima: no hay resultado que valorar (mismo límite que DIR-3).
+- **Reversión de apertura con gap muy grande** (17-dic, 1,23 %, seis veces el mínimo): n=1. El backtest no tenía gaps así.
+- **Freno del premercado con favorito por 1 punto** (14-dic, 37/36, 12 bajistas frenadas). Sin valoración de las frenadas.
+
+**Calidad del dato:**
+
+- Frescura del spot bien toda la semana: semanal mediana 1 s, p90 1 s, máx 13 s, 0 de 4.774 sobre 120 s. TastyTrade
+  4.546 (1 s), Yahoo 228 (3 s). Sigma 0: muros, gamma y flip salieron del cálculo interno en todas las decisiones (14.ª sesión).
+- Sellos: 128 de 532 sin sello, los mismos de siempre (0 nuevos). Sin libro después del 16-ago: los mismos 5.
+- `CIERRE_PRE_CLOSE_30MIN` sin fuente ni edad de cotización: 18 de 21, sin cambio. Ejecuciones con `entryTime`/`createdAt` en null.
+- **POSIBLE BUG, 15 días abierto: impulsos sin velas de 15m.** 100 % de las lecturas todos los días. Ver arriba: invalida
+  la muestra de `ebdab732` como juez de la huella.
+- **Instrumento**: `calidad_datos.py` con ET fijo en UTC−4 (en invierno da una hora de más), `embudoPrevio` y
+  `senalesQueLleganAOrden` vacíos, y la vista previa del clic (cada ~2,6 s) desalojó la mañana del log el 14 y el 16-dic.
+  Sin arreglar esto la semanal no puede comparar semana contra semana.
+
+**Para la Torre de Control (no es mío):** `paraLaTorre` 0 rechazos y 0 desacuerdos. Sigma / Daemon Muros y Gamma sin
+dato desde el 30-nov. La vista previa del clic escribiendo en el log de estrategias cada ~2,6 s (14 a 16-dic). El 11-dic,
+36 excepciones del IC por el 401 de Tradier en `/positions`.
+
 ### 2026-12-10 (bis) · revisión SEMANAL del jueves, 4 a 10-dic — SIN PROPUESTA
 
 3.922 evaluaciones contra 1.075 en la previa. ⚠️ **La previa está muy recortada** (el log arranca el
@@ -3508,3 +3555,46 @@ con `velasMes(fechaET)`, o sea con el contrato del día de calendario (diciembre
 corridas ~63 pts esa noche. Al día siguiente a las 9:31 se corrige solo. Arreglo: en `base()` pedir las velas del
 contrato de la sesión en curso (`this.mes.sesion(hoy, contratoDe(sesionAhora().dia).simbolo)`). Guillermo: *"¿es
 necesario?"* → se decidió dejarlo anotado.
+
+---
+
+## CONF-1 (13-dic-2026) — no tomar la 2.ª confluencia 15m+5m del día ni las siguientes · DIRECCIONAL (MES/SPX), impacto MEDIO
+
+**Para revisar el viernes 18-dic con el Auditor.** Pedido de Guillermo: *"en algunos momentos veo que en el mismo instante
+o velas muy cerca aparece la señal de venta o de compra de 5 min y de 15 min haciendo confluencia… ¿esos trades terminan
+siendo efectivos?"*
+
+**Qué se midió.** Cada señal 15m de `senalAlejandro` simulada sola con la regla A/B de la prueba de fondeo (6 MES, $5/pt,
+stop 20 que se traslada, mitad en +8 y +12, comisión $11,40). "Confluencia" = la señal 5m en la misma dirección a ≤10 min.
+SPX: 16 días (19-nov a 11-dic). MES: 9 sesiones (1 a 11-dic).
+
+| Señal 15m | SPX | MES |
+|---|---|---|
+| 1.ª confluencia del día | n=13 · gana 69 % · prom +$57 | n=9 · gana 67 % · prom +$41 |
+| 2.ª confluencia del día y siguientes | n=13 · gana 31 % · prom −$182 | n=12 · gana 25 % · prom −$186 |
+| Señal 15m sola (sin 5m a ≤10 min) | n=12 · gana 92 % · prom +$249 | n=5 · gana 100 % · prom +$289 |
+
+- La confluencia **no** es mejor entrada: la 15m sola es la que más gana.
+- La 1.ª confluencia del día gana poco pero gana. Las siguientes pierden ~3 de cada 4.
+- Lectura probable: varias confluencias en un día = mercado de lado, cada señal llega tarde. Caso típico: 11-dic, 4
+  confluencias en SPX, las 4 al stop, −$3.492.
+- Días con ≥3 señales 15m: confluencia gana 42 % (SPX) y 35 % (MES); la sola sigue en 89–100 %.
+
+**Propuesta.** Desde la 2.ª confluencia 15m+5m del día (misma sesión), no entrar con la señal 15m. La 1.ª queda igual.
+
+**Antes de aplicar.** Muestra chica (9–13 por grupo). Correrla en sombra con el Auditor y pedir MEJORA con n suficiente.
+No moverla junto con otro ajuste de impacto ALTO de la misma estrategia.
+
+## FONDEO-B-REENTRADAS (19-dic-2026) — B no toma la re-entrada +2 en adelante · FONDEO (bot B), impacto MEDIO — EN ESPERA
+
+**Anotado por pedido de Guillermo** (*"déjala y anótalo en sugerencias"*), revisando el desplegable de Discord data. **No aplicar todavía:** muestra corta; volver a medirlo con 2–3 semanas más de datos.
+
+Simulación real de B (`simularDia`, 30-nov → 18-dic, esquema de noche viejo), operaciones de **día** por orden de la señal dentro de la tendencia:
+
+| Entrada | Ops | Acierto | Resultado | Factor de ganancia |
+|---|---|---|---|---|
+| 1.ª | 26 | 77 % | +$2.813 | 3,14 |
+| +1 | 10 | 70 % | +$586 | 2,28 |
+| +2 o más | 7 | 57 % | −$105 | 0,87 |
+
+Propuesta a evaluar: tope de re-entradas de B en **+1** (de día). Ahorro en la muestra: ~$105 con 7 operaciones, no concluyente. La opción del desplegable (mostrar las re-entradas) **no cambia**: es solo pantalla.
