@@ -17790,7 +17790,7 @@ async function avisarEntradasB() {
       // 19-dic (Guillermo: "pon 15/2 o 5/2, las letras no tienen sentido. no repitas datos"): título corto con tipo, señal,
       // activo y precio; el cuerpo solo lo que no está en el título (hora, n.º de entrada). La frase hablada queda para el PC.
       // Formato pedido por Guillermo (19-dic), una cosa por línea: TRADE ALCISTA / bot entrando en señal 15/2 / Strike / hora / nota.
-      await ntfyFondeo({ conTildes: true, title: `🔔 TRADE ${e.lado === 'C' ? 'ALCISTA' : 'BAJISTA'}`,
+      await ntfyFondeo({ conTildes: true, title: `🔔 TRADE ${e.lado === 'C' ? 'ALCISTA 🟢⬆️' : 'BAJISTA 🔴⬇️'}`,
         message: `Bot entrando en señal ${e.tt}/2${e.noche ? ' (noche)' : ''}\nStrike: ${e.precio}\n${e.hora} NY\nNota: no genera entrada directa en la cuenta de fondeo`, priority: 5, tags: ['bell'],
         actions: [{ action: 'view', label: 'Ver Discord data', url: URL_PUBLICA + '/hiro.html' }] });
     }
