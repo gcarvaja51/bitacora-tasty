@@ -811,7 +811,7 @@ class Maestro:
                 continue
             self.voz_dichas.add(e["clave"])
             log.info("🔊 %s · %s", e["frase"], e.get("texto"))
-            # 19-dic: voz de hombre, «Trading, bot entrando alcista/bajista, señal quince/cinco dos», con pausas en las comas
+            # 19-dic: voz de hombre, «Trade (treid) alcista/bajista, bot entrando en señal quince/cinco dos», con pausa en la coma
             wav = Path(__file__).parent / "avisos" / f"entrada_{'alcista' if e.get('lado') == 'C' else 'bajista'}_{'quince' if e.get('tt') == 15 else 'cinco'}.wav"
             try:
                 import winsound
