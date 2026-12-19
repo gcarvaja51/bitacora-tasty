@@ -44,7 +44,12 @@ const CONFIG = {
   // OJO: umbrales sacados de esa misma muestra; revisar con 2–3 semanas de datos nuevos.
   noche: { desde: '18:30', hasta: '09:30',
     A: { TT: 15, atrMin: 12, excluir: [] },
-    B: { TT: 5, atrMin: 6, excluir: [['20:00', '02:00'], ['08:00', '09:30']] } },
+    B: { TT: 5, atrMin: 6, excluir: [['20:00', '02:00'], ['08:00', '09:30']],
+      // 19-dic-2026 (Guillermo: "si, aplica el bloqueo amplio desde el domingo"): de noche B solo entra de 6:30 a 6:55 pm (antes de
+      // Asia). Desde la sesión que abre el domingo 20 a las 6 pm (día MFFU 21-dic); no retroactivo. Backtest 30-nov → 18-dic con
+      // simularDia: total +2.763 → +3.444, noche −531 (20 ops, 65 %) → +279 (5 ops, 80 %), factor de ganancia 1,54 → 2,03, peor
+      // día −1.000 → −365. Las pérdidas grandes de noche venían de 7:00–8:00 pm (abre Asia) y 7:00–8:00 am. Muestra de 15 días.
+      excluirDesde: { fecha: '2026-12-21', excluir: [['18:55', '09:30']] } } },
   // 30-nov (Guillermo): "gestionémoslas como scalping, profit muy corto y salimos" · "solo por hoy, después ajustamos" → meta 7 pts SOLO ese día
   metaPorDia: { '2026-11-30': 7 },
   // 3-dic (Guillermo: "hagamos entradas por default de 6 contratos y 10 puntos de tp, mantenemos 20 puntos de stop loss... esto para
@@ -202,12 +207,14 @@ const CUENTAS = [
 ];
 const VENCE_MIN = 10;
 // ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
-function pasaFiltroNoche(id, s) {
+function pasaFiltroNoche(id, s, fecha) {
   const N = CONFIG.noche, f = N[id]; if (!f) return false;
   const msH = (h) => msDeReal(mm(h));
   if (s.fin < msH(N.desde) || s.fin > msH(N.hasta)) return false;
   if (!(s.det && s.det.a15 >= f.atrMin)) return false;
-  return !f.excluir.some(([a, b]) => s.fin > msH(a) && s.fin <= msH(b));
+  const dia = fecha || s.dia;   // día de sesión de MFFU (la noche del domingo es del lunes)
+  const excl = f.excluirDesde && dia && dia >= f.excluirDesde.fecha ? f.excluirDesde.excluir : f.excluir;
+  return !excl.some(([a, b]) => s.fin > msH(a) && s.fin <= msH(b));
 }
 // señales de noche de una cuenta sobre las velas del MES (reloj de sesión: minutos desde las 6 pm)
 function senalesNoche(id, fecha, mesPrev, mes, cerrada) {
@@ -215,7 +222,7 @@ function senalesNoche(id, fecha, mesPrev, mes, cerrada) {
   const reloj = (v) => ({ dia: v.dia, hora: hm(v.ms), o: v.o, h: v.h, l: v.l, c: v.c });
   const N = CONFIG.noche, desde = msDeReal(mm(N.desde)), hasta = msDeReal(mm(N.hasta));
   return senalAlejandro([...(mesPrev || []), ...mes].map(reloj), { dia: fecha, TT: f.TT, ini: 0, fin: 1380, desde, hasta, cerrada })
-    .filter(visible(f.TT)).filter((s) => pasaFiltroNoche(id, s))
+    .filter(visible(f.TT)).filter((s) => pasaFiltroNoche(id, s, fecha))
     .map((s) => ({ ...s, ses: true, noche: true, tt: f.TT, hm: hm(realDeMs(s.fin - 2)) }));
 }
 // 7-dic: señales de la cuenta D sobre las velas de 1 min del MES (las previas calientan las EMAs y el Chandelier). Las velas de 5m y
