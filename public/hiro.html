@@ -301,7 +301,7 @@ const CAPAS = [
   // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
   // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
   // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
-  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['fuertes', 'Señales completas (más de 80/100)'], ['debiles', 'Señales débiles (80/100 o menos, solo borde)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Mostrar también las entradas de 5m / 2m (etiqueta 5, violeta; en sombra desde el 30-nov)'], ['bot', 'Entradas del bot (cuentas A, B, D1 y D2) en el gráfico']] },
+  { id: 'senal', nom: 'Señal 15m / 2m (Alejandro)', color: '#089981', opciones: [['todas', 'Señales de entrada'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['entrada', 'Vela de 2 min de la entrada en fucsia (con su precio)'], ['pullback', 'Marcar el pullback que armó la señal'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Mostrar también las entradas de 5m / 2m (etiqueta 5, violeta; en sombra desde el 30-nov)'], ['bot', 'Entradas del bot (cuentas A, B, D1 y D2) en el gráfico']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -328,7 +328,7 @@ const CAPAS = [
 ];
 const DEFECTO = {
   precio: { on: true, sel: 'velas' },
-  senal: { on: true, fuertes: true, debiles: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: true, bot: false },   // 11-dic: bot = entradas de A, B, D1 y D2 (apagadas)   // 30-nov tarde (Guillermo): "muestra las entradas en 15 min y en 5 min también"   // 30-nov (Guillermo): "dejemos solo entradas en 15 minutos, las de 5 en la sombra"
+  senal: { on: true, todas: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: true, bot: false },   // 11-dic: bot = entradas de A, B, D1 y D2 (apagadas)   // 30-nov tarde (Guillermo): "muestra las entradas en 15 min y en 5 min también"   // 30-nov (Guillermo): "dejemos solo entradas en 15 minutos, las de 5 en la sombra"
   // Medias móviles configurables, como "SMA by KGS" en TradingView: EMA 10/20/50/100/200 (colores de su TV) + 3 casillas libres
   kgs: { on: true, relleno: true, rellA: 0, rellB: 1, medias: [
     { on: true, tipo: 'EMA', p: 10, color: '#FFEB3B', w: 1 }, { on: true, tipo: 'EMA', p: 20, color: '#F23645', w: 3 },
@@ -1777,7 +1777,7 @@ function puntoCambio(ctx, x, y, r, ventana) {
 // Etiquetas de la señal 15m/2m, estilo label de TradingView: COMPRA (verde, bajo la vela, flecha hacia arriba) y VENTA
 // (roja, sobre la vela). Re-entradas = "+1", "+2" más chicas. Débil (≤ 80/100) = tenue. Una etiqueta por vela vista.
 const esMadura = (s, tt = 15) => esMaduraTT(s, tt);   // 1-dic: la regla no la cuenta; se muestra en gris. 2-dic: 15m desde la 4.ª, 5m desde la 6.ª
-function senalVisible(s) { const e = est.senal; return (e.maduras || !esMadura(s)) && (s.fuerte ? e.fuertes : e.debiles) && (!s.reentrada || e.reentradas); }   // máx. 3 operaciones por tendencia
+function senalVisible(s) { const e = est.senal; return (e.maduras || !esMadura(s)) && (e.todas ?? (e.fuertes !== false || e.debiles !== false)) && (!s.reentrada || e.reentradas); }   // máx. 3 operaciones por tendencia
 // 29-nov: la vela de la entrada en FUCSIA. 8-dic (Guillermo: "no quiero velitas angostas... que la vela de 15 min se pinte en dos
 // partes, cuerpo rojo y cuerpo fucsia, marcando el sitio donde hice la entrada... igual para spx y para mes"): ya no hay velita
 // angosta de 2 min; en cualquier temporalidad la vela vista se parte en el precio de entrada (ver pintarVelaEntrada).
@@ -1878,10 +1878,9 @@ function lienzoSenal(ctx, W, H) {
     if (compra) { ctx.moveTo(x, yv + gap); ctx.lineTo(x - fl, yTop + 0.5); ctx.lineTo(x + fl, yTop + 0.5); }
     else { ctx.moveTo(x, yv - gap); ctx.lineTo(x - fl, yTop + h - 0.5); ctx.lineTo(x + fl, yTop + h - 0.5); }
     ctx.closePath(); ctx.fill();
-    // completa = rellena (como el label de TV); débil = fondo oscuro con borde y letra del color
+    // 19-dic (Guillermo: "únelas en una sola, sin el puntaje"): todas rellenas, como el label de TV; el puntaje 60/80/100 ya no cambia el dibujo
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, yTop, w, h, 3); else ctx.rect(x - w / 2, yTop, w, h);
-    if (s.fuerte) { ctx.fill(); ctx.fillStyle = '#fff'; }
-    else { ctx.fillStyle = 'rgba(14,14,18,.92)'; ctx.fill(); ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = `rgb(${col})`; }
+    ctx.fill(); ctx.fillStyle = '#fff';
     ctx.fillText(txt, x, yTop + h / 2 + 0.5);
     zona(x - w / 2, compra ? yv + gap : yTop, w, h + fl, AY.senal(ss) + AY_CLIC, { tt: 15, s });
     marcaDecision(ctx, 15, s, x, yTop, w, h);
@@ -2192,7 +2191,7 @@ const AY = {
       + `EMAs 15m inclinadas y no extendidas (${(d.ext * 100).toFixed(2)} % de la EMA) · <b>${d.ptsA}</b><br>`
       + `<span class="g">Gamma (informativa, no suma): ${d.txtG}${d.txtG.startsWith('sin') ? '' : d.ptsG ? ' · a favor' : ' · en contra'}</span><br>`
       + `Impulso: <b>${s.nTT ?? s.n}º</b> (contado en la temporalidad de la señal: un retroceso cada vez que una de sus velas toca su EMA 10; A y B toman hasta el 5.º en 5 min y el 3.º en 15 min) · Stop sugerido: ${d.stop ? fP(d.stop.toFixed(2)) + ' (último fractal de 15m)' : '—'}`,
-      s.fuerte ? 'Más de 80/100: señal completa. Objetivo: la siguiente zona de liquidez (Call/Put Wall, POC, máximo o mínimo anterior). Sin pullback no hay entrada.' : '80/100 o menos: señal débil (solo borde). Falta la estructura de 15m o EMAs sanas (inclinadas y no extendidas).');
+      'Objetivo: la siguiente zona de liquidez (Call/Put Wall, POC, máximo o mínimo anterior). Sin pullback no hay entrada. El puntaje es informativo: A, B y C toman las de 60, 80 y 100.');
   }).join(SEP_AY),
   rey: (k, v, at) => caja('👑 Rey · strike más fuerte de GexBot Classic', v < 0 ? '#ef4444' : '#22c55e',
     `Strike <span class="v">${fP(k)}</span> · barra <b>${Math.round(v)}</b> (${v < 0 ? 'roja: acelera' : 'verde: frena'})<br>La barra más larga, verde o roja, de la última lectura de GexBot Classic (Discord).`,
@@ -2631,7 +2630,7 @@ function pintarDer() {
   try { ss = senalesSombra().filter((s) => !esMadura(s, 5)); } catch { ss = []; }
   const marcas = ss.map((s) => { const compra = s.lado === 'C';
     return { time: ts(fecha, baldeD(hmDe(s.fin - 1))), position: compra ? 'belowBar' : 'aboveBar', shape: compra ? 'arrowUp' : 'arrowDown',
-      color: s.fuerte ? (compra ? '#089981' : '#f23645') : '#a78bfa', text: s.reentrada ? `5 +${s.orden - 1}` : `${compra ? 'COMPRA' : 'VENTA'} 5`, size: s.reentrada ? 1 : 1.4 }; });
+      color: compra ? '#089981' : '#f23645', text: s.reentrada ? `5 +${s.orden - 1}` : `${compra ? 'COMPRA' : 'VENTA'} 5`, size: s.reentrada ? 1 : 1.4 }; });
   // 30-nov tarde (Guillermo: "muestra las entradas en 15 min y en 5 min también"): la derecha también lleva las de 15
   let s15 = [];
   try { s15 = senalesHoy().filter(senalVisible); } catch { s15 = []; }
