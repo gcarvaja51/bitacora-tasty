@@ -17659,7 +17659,8 @@ const AVISOS_NTFY_FILE = path.join(DATA_DIR, 'fondeo_avisos_ntfy.json');
 let avisosNtfy = (() => { try { return JSON.parse(fs.readFileSync(AVISOS_NTFY_FILE, 'utf8')); } catch { return {}; } })();
 // 7-dic (Guillermo: "cuando trata de escribir la ñ sale algo raro, pongamos solo la n"): título y texto sin ñ ni tildes (señal → senal)
 const sinTildes = (t) => typeof t === 'string' ? t.normalize('NFD').replace(/[̀-ͯ]/g, '') : t;
-const ntfyFondeo = (cuerpo) => fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: 'bitacora_gcarvaja51', ...cuerpo, title: sinTildes(cuerpo.title), message: sinTildes(cuerpo.message), actions: cuerpo.actions && cuerpo.actions.map((a) => ({ ...a, label: sinTildes(a.label) })) }) }).catch(() => {});
+// 19-dic: con conTildes el aviso va con ñ y tildes (Guillermo comprobó en el iPhone que «señal» se ve bien en el aviso de entrada de B)
+const ntfyFondeo = ({ conTildes, ...cuerpo }) => fetch('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify({ topic: 'bitacora_gcarvaja51', ...cuerpo, title: conTildes ? cuerpo.title : sinTildes(cuerpo.title), message: conTildes ? cuerpo.message : sinTildes(cuerpo.message), actions: cuerpo.actions && cuerpo.actions.map((a) => ({ ...a, label: sinTildes(a.label) })) }) }).catch(() => {});
 async function avisarSenalesFondeo() {
   if (MODO_PRUEBAS || !IS_PRODUCTION || process.env.FONDEO_NTFY_APAGADO === '1') return;
   try {
@@ -17789,7 +17790,7 @@ async function avisarEntradasB() {
       // 19-dic (Guillermo: "pon 15/2 o 5/2, las letras no tienen sentido. no repitas datos"): título corto con tipo, señal,
       // activo y precio; el cuerpo solo lo que no está en el título (hora, n.º de entrada). La frase hablada queda para el PC.
       // Formato pedido por Guillermo (19-dic), una cosa por línea: TRADE ALCISTA / bot entrando en señal 15/2 / Strike / hora / nota.
-      await ntfyFondeo({ title: `🔔 TRADE ${e.lado === 'C' ? 'ALCISTA' : 'BAJISTA'}`,
+      await ntfyFondeo({ conTildes: true, title: `🔔 TRADE ${e.lado === 'C' ? 'ALCISTA' : 'BAJISTA'}`,
         message: `Bot entrando en señal ${e.tt}/2${e.noche ? ' (noche)' : ''}\nStrike: ${e.precio}\n${e.hora} NY\nNota: no genera entrada directa en la cuenta de fondeo`, priority: 5, tags: ['bell'],
         actions: [{ action: 'view', label: 'Ver Discord data', url: URL_PUBLICA + '/hiro.html' }] });
     }
