@@ -4724,3 +4724,4 @@ Histórico § *Los apagones del sandbox de Tradier*.
 ### Nombres por familia (20-dic-2026)
 
 Guillermo: «cuáles son padre y cuáles son hijas… para ver cómo las renombramos». Dos padres: el Pullback de EMAs (señal de Alejandro de Discord data) y el CIAR (Chandelier). A → PB-15 (solo señal 15/2), B → PB-15+5 (15/2 y 5/2; en diciembre 20 piernas de 15 y 78 de 5), C → PB-Manual, D1 → CIAR-5, D2 → CIAR-2, D3 → CIAR-2 Alinear, D4 → CIAR-2 Filtro. Solo pantalla, libros, avisos ntfy (usan `etiqueta`) y la IA de futuros; los id A/B/C/D/D2/D3/D4, el estado guardado y las reglas no cambian. Las casillas de `hiro.html` conservan sus claves (`botA`, `botB15`…), solo cambia el texto.
+- 20-dic, más tarde: Guillermo «ponle los dos nombres» → se muestran juntos: «A · PB-15», «B · PB-15+5», «C · PB-Manual», «D1 · CIAR-5», «D2 · CIAR-2», «D3 · CIAR-2 Alinear», «D4 · CIAR-2 Filtro». La etiqueta chica sobre la vela en Discord data sigue corta.

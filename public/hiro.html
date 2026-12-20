@@ -301,7 +301,7 @@ const CAPAS = [
   // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
   // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
   // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
-  { id: 'senal', nom: 'Señales', color: '#089981', opciones: [['todas', 'Señales sugeridas (COMPRA / VENTA)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Entradas de 5 min / 2 min (las que usa B en días de rango corto y de noche)'], ['bots', 'Operaciones del bot (lo que se ejecutó)'], ['botA', 'Bot PB-15', 'bots'], ['botB15', 'Bot PB-15+5 · 15/2', 'bots'], ['botB5', 'Bot PB-15+5 · 5/2', 'bots'], ['botD1', 'Bot CIAR-5', 'bots'], ['botD2', 'Bot CIAR-2', 'bots'], ['botD4', 'Bot CIAR-2 Filtro', 'bots']] },
+  { id: 'senal', nom: 'Señales', color: '#089981', opciones: [['todas', 'Señales sugeridas (COMPRA / VENTA)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Entradas de 5 min / 2 min (las que usa B en días de rango corto y de noche)'], ['bots', 'Operaciones del bot (lo que se ejecutó)'], ['botA', 'Bot A · PB-15', 'bots'], ['botB15', 'Bot B · PB-15+5 · 15/2', 'bots'], ['botB5', 'Bot B · PB-15+5 · 5/2', 'bots'], ['botD1', 'Bot D1 · CIAR-5', 'bots'], ['botD2', 'Bot D2 · CIAR-2', 'bots'], ['botD4', 'Bot D4 · CIAR-2 Filtro', 'bots']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -2037,7 +2037,8 @@ function lienzoEntradasC(ctx, W, H) {
 // operaciones que de verdad hicieron las cuentas A y B, al precio del MES: etiqueta en la vela de entrada, ✕ en la de salida y una
 // raya entre las dos. De día la señal salió del SPX (está en su gráfico); de noche, del propio MES.
 const COLOR_CTA = { A: '56,189,248', B: '245,158,11', D: '163,230,53', D2: '45,212,191', D4: '129,140,248' };   // 19-dic: D4 índigo   // celeste, ámbar, lima, turquesa (C es fucsia)
-const ETQ_CTA = { A: 'PB-15', B: 'PB-15+5', C: 'PB-Manual', D: 'CIAR-5', D2: 'CIAR-2', D4: 'CIAR-2 Filtro' };   // 20-dic: nombres por familia   // 10-dic: D pasa a llamarse D1 en pantalla; D2 = CIAR 2m solo NY
+const ETQ_CTA = { A: 'A · PB-15', B: 'B · PB-15+5', C: 'C · PB-Manual', D: 'D1 · CIAR-5', D2: 'D2 · CIAR-2', D4: 'D4 · CIAR-2 Filtro' };
+const ETQ_MINI = { D: 'D1', D2: 'D2', D4: 'D4' };   // etiqueta chica sobre la vela (como antes del 20-dic)   // 20-dic: nombres por familia   // 10-dic: D pasa a llamarse D1 en pantalla; D2 = CIAR 2m solo NY
 function lienzoEjecucionesAB(ctx, W, H) {
   if (!esMes() || esLargo() || !ejecucionesAB.length || !(capaOn('senal') && BOT_CASILLA.some((k) => est.senal[k]))) return;   // 11-dic: solo si se piden en la capa 15m / 2m
   // vela por (día de sesión de MFFU, minuto de sesión): el día de sesión = fecha de NY 7 h después de su arranque (6 pm → 1 am)
@@ -2065,7 +2066,7 @@ function lienzoEjecucionesAB(ctx, W, H) {
       if (xa != null && ya != null) { ctx.strokeStyle = `rgba(${col},.8)`; ctx.lineWidth = 1.2; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(xe, ye); ctx.lineTo(xa, ya); ctx.stroke(); ctx.setLineDash([]); }
     }
     if (xe < 0 || xe > ancho) continue;
-    const txt = `${ETQ_CTA[g.cuenta] ? ETQ_CTA[g.cuenta] + '·' : g.cuenta}${g.tt}${g.reentrada ? ' +' + (g.orden - 1) : ''} ${compra ? '▲' : '▼'} ${g.entrada}`;
+    const txt = `${ETQ_MINI[g.cuenta] ? ETQ_MINI[g.cuenta] + '·' : g.cuenta}${g.tt}${g.reentrada ? ' +' + (g.orden - 1) : ''} ${compra ? '▲' : '▼'} ${g.entrada}`;
     const tw = ctx.measureText(txt).width + 10, th = 14, yt = compra ? ye + 8 : ye - 8 - th;
     ctx.fillStyle = `rgb(${col})`; ctx.beginPath(); ctx.arc(xe, ye, 3, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(xe - tw / 2, yt, tw, th, 3); else ctx.rect(xe - tw / 2, yt, tw, th); ctx.fill();

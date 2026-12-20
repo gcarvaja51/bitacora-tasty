@@ -154,7 +154,7 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
     <!-- 8-dic-2026: futuros de la prueba de fondeo (A, B, C y D) como libro de la Demo Tasty. El detalle vive en /fondeo.html -->
     <div id="panel-libro-fondeo" class="panel">
       <div class="kpi-row cols-4" id="fd-kpis"></div>
-      <div class="card"><div class="card-header">Cómo leerlo</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Las cuentas de la prueba de fondeo (PB-15, PB-15+5, PB-Manual, CIAR-5, CIAR-2 y CIAR-2 Filtro) (MES, $5 por punto, reglas de MyFundedFutures) están en todas las hojas del menú: Calendario, Posiciones, Historial, Reportes, Curvas y Hoy. Arriba de cada hoja marcas una cuenta, varias o todas para verlas juntas o separadas. El día es el de la sesión de MFFU (6 pm de la víspera a 5 pm). Reglas, saldos y aprobación: <a href="/fondeo.html" style="color:#f472b6">Prueba de fondeo</a>.</div></div>
+      <div class="card"><div class="card-header">Cómo leerlo</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Las cuentas de la prueba de fondeo (A · PB-15, B · PB-15+5, C · PB-Manual, D1 · CIAR-5, D2 · CIAR-2 y D4 · CIAR-2 Filtro) (MES, $5 por punto, reglas de MyFundedFutures) están en todas las hojas del menú: Calendario, Posiciones, Historial, Reportes, Curvas y Hoy. Arriba de cada hoja marcas una cuenta, varias o todas para verlas juntas o separadas. El día es el de la sesión de MFFU (6 pm de la víspera a 5 pm). Reglas, saldos y aprobación: <a href="/fondeo.html" style="color:#f472b6">Prueba de fondeo</a>.</div></div>
     </div>
     <div id="panel-libro-fondeosim" class="panel">
       <div class="card"><div class="card-header">Futuros simulados · noviembre</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Del 2 al 27 de noviembre, antes de que arrancara la prueba de fondeo, simulados con las reglas de hoy sobre las mismas señales: cuenta A (15m) y B (sombra). La C no tiene decisiones tuyas en esas fechas y la D no tiene precio del MES de noviembre, por eso no salen. En noviembre no había precio del MES guardado: se simula sobre el SPX. Es un ensayo, no plata ni la prueba real; la prueba real (desde el 30-nov) está en 🏁 Futuros fondeo. Usa el menú: Calendario, Historial, Reportes, Curvas.</div></div>
@@ -2212,7 +2212,7 @@ async function cargarLibroFondeo() {
   const k = $('fd-kpis'); if (!k) return;
   try {
     const d = await (await fetch('/api/fondeo-demo')).json(), ini = d.config?.saldoInicial || 50000;
-    const corto = { A: 'PB-15', B: 'PB-15+5', C: 'PB-Manual', D: 'CIAR-5', D2: 'CIAR-2', D4: 'CIAR-2 Filtro' };
+    const corto = { A: 'A · PB-15', B: 'B · PB-15+5', C: 'C · PB-Manual', D: 'D1 · CIAR-5', D2: 'D2 · CIAR-2', D4: 'D4 · CIAR-2 Filtro' };
     k.innerHTML = (d.cuentas || []).map((c) => { const g = corto[c.id] || c.id, v = c.saldoVivo ?? c.saldo;
       const cfg = d.config || {}, hoyPnl = (c.hoy?.pnl || 0) + (c.hoy?.abiertas || []).reduce((a, x) => a + (x.usd || 0), 0);
       const barra = (txt, val, tope, malo) => { const pct = tope ? Math.max(0, Math.min(100, 100 * val / tope)) : 0, col = malo ? (pct > 80 ? 'var(--red)' : pct > 50 ? '#f59e0b' : 'var(--green)') : (pct >= 100 ? 'var(--green)' : '#60a5fa');

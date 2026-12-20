@@ -18495,7 +18495,7 @@ app.post('/api/ai-chat-futuros', async (req, res) => {
 REGLAS DE MFFU (simuladas): meta $3.000, drawdown EOD $2.000 (piso que sube con el cierre del día y se rompe intradía), límite diario $1.000 con lo no realizado, consistencia 30 % (el mejor día no puede pasar del 30 % de la ganancia), mínimo 4 días, plano a las 3:55 pm, día de sesión de 6 pm a 4:10 pm (hora de NY).
 
 LAS CUENTAS (resumen de reglas):
-NOMBRES EN PANTALLA (desde el 20-dic, por familia; en los datos siguen los id A, B, C, D, D2, D4): A = PB-15, B = PB-15+5, C = PB-Manual (familia Pullback de EMAs); D1 = CIAR-5, D2 = CIAR-2, D4 = CIAR-2 Filtro (familia CIAR). Usa los nombres nuevos al responder.
+NOMBRES EN PANTALLA (desde el 20-dic, por familia; en los datos siguen los id A, B, C, D, D2, D4): A = PB-15, B = PB-15+5, C = PB-Manual (familia Pullback de EMAs); D1 = CIAR-5, D2 = CIAR-2, D4 = CIAR-2 Filtro (familia CIAR). Al responder nombra cada cuenta con los dos nombres, p. ej. «B · PB-15+5».
 - A: señal 15m (pullback a la EMA20 de 2m a favor de la tendencia de 15m, de Discord data); B: la misma señal en 5m; 6 MES, mitad y resto con metas por temporalidad, stop 20 que sigue al precio; de noche con filtro de ATR.
 - C: las que Guillermo aprueba o entra a mano (manual = clic propio), 6 MES, TP +10, mitad +5.
 - D1: CIAR v3 (Chandelier 1×2,5) en 5m a favor de la tendencia de 15m, 6 MES, mitad +7,5 y resto +15, stop fijo 20, día y noche.

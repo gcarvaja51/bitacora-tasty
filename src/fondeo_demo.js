@@ -203,19 +203,19 @@ const rigeReglaAB = (fecha, ms) => fecha > CONFIG.reglaAB.desdeDia || (fecha ===
 const metaDe = (fecha) => CONFIG.metaPorDia[fecha] ?? CONFIG.metaPts;   // null = sin meta (runner)
 const CUENTAS = [
   // 20-dic (Guillermo: "cambia los nombres así"): nombres por familia. Padre Pullback de EMAs (PB): A = PB-15, B = PB-15+5, C = PB-Manual.
-  // Padre CIAR: D1 = CIAR-5, D2 = CIAR-2, D3 = CIAR-2 Alinear, D4 = CIAR-2 Filtro. Solo cambia lo que se ve: los id internos siguen.
-  { id: 'A', etiqueta: 'PB-15', nombre: 'Pullback EMAs · señal 15m / 2m', modo: 'principal' },
-  { id: 'B', etiqueta: 'PB-15+5', nombre: 'Pullback EMAs · señales 15/2 y 5/2', modo: 'sombra' },
+  // Padre CIAR: D1 = CIAR-5, D2 = CIAR-2, D3 = CIAR-2 Alinear, D4 = CIAR-2 Filtro. Solo cambia lo que se ve: los id internos siguen. Se muestran los dos ("ponle los dos nombres"): «A · PB-15».
+  { id: 'A', etiqueta: 'A · PB-15', nombre: 'Pullback EMAs · señal 15m / 2m', modo: 'principal' },
+  { id: 'B', etiqueta: 'B · PB-15+5', nombre: 'Pullback EMAs · señales 15/2 y 5/2', modo: 'sombra' },
   // 30-nov (Guillermo: "gestionar las entradas con una validación mía... clic sobre la señal y un panel de aprobación; ejecutar en
   // la sombra todas las señales y después comparamos quién es más asertivo"): C solo opera lo que él aprueba, al precio del
   // minuto en que aprueba; la aprobación vence a los 10 min de la señal. A y B siguen tomando todo.
-  { id: 'C', etiqueta: 'PB-Manual', nombre: 'Pullback EMAs · validada por Guillermo', modo: 'validada', multiples: true },
-  { id: 'D', etiqueta: 'CIAR-5', nombre: 'CIAR 5m a favor de la tendencia de 15m', modo: 'ciar', cfg: 'cuentaD' },
-  { id: 'D2', etiqueta: 'CIAR-2', nombre: 'CIAR 2m 50×4 a favor de 15m · solo NY', modo: 'ciar', cfg: 'cuentaD2' },
+  { id: 'C', etiqueta: 'C · PB-Manual', nombre: 'Pullback EMAs · validada por Guillermo', modo: 'validada', multiples: true },
+  { id: 'D', etiqueta: 'D1 · CIAR-5', nombre: 'CIAR 5m a favor de la tendencia de 15m', modo: 'ciar', cfg: 'cuentaD' },
+  { id: 'D2', etiqueta: 'D2 · CIAR-2', nombre: 'CIAR 2m 50×4 a favor de 15m · solo NY', modo: 'ciar', cfg: 'cuentaD2' },
   // 16-dic (Guillermo: "no quiero que haya nada de D3 en la bitácora, dejémosla en la sombra"): sombra = se simula, pero info() no
   // la entrega (ni pantallas, ni libros, ni IA); solo GET /api/fondeo-demo/sombra
-  { id: 'D3', etiqueta: 'CIAR-2 Alinear', nombre: 'CIAR-2 + entrada al alinearse con 15m (sombra)', modo: 'ciar', cfg: 'cuentaD3', sombra: true },
-  { id: 'D4', etiqueta: 'CIAR-2 Filtro', nombre: 'CIAR-2 + reloj 90 + ADX 5m > 15 · solo NY', modo: 'ciar', cfg: 'cuentaD4', inicio: '2026-12-21' },
+  { id: 'D3', etiqueta: 'D3 · CIAR-2 Alinear', nombre: 'CIAR-2 + entrada al alinearse con 15m (sombra)', modo: 'ciar', cfg: 'cuentaD3', sombra: true },
+  { id: 'D4', etiqueta: 'D4 · CIAR-2 Filtro', nombre: 'CIAR-2 + reloj 90 + ADX 5m > 15 · solo NY', modo: 'ciar', cfg: 'cuentaD4', inicio: '2026-12-21' },
 ];
 const VENCE_MIN = 10;
 // ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
