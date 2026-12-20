@@ -97,7 +97,7 @@
     <div class="nav-item" onclick="nav('today',this)"><span class="icon">◎</span> Hoy</div>
   </nav>
   <div class="sidebar-footer">
-    <div style="line-height:1.5;">Cuentas A, B, C, D1 y D2 en MES (simuladas).<br>Sin dinero real.</div>
+    <div style="line-height:1.5;">Cuentas PB-15, PB-15+5, PB-Manual, CIAR-5, CIAR-2 y CIAR-2 Filtro en MES (simuladas).<br>Sin dinero real.</div>
     <div style="margin-top:8px;"><a href="/" style="color:var(--muted);">← Bitácora Tasty (real)</a></div>
     <button class="btn-tema" id="btn-tema" onclick="this.textContent = cambiarTema() === 'claro' ? '🌙 Fondo negro' : '☀️ Fondo blanco'">☀️ Fondo blanco</button>
   </div>
@@ -129,12 +129,12 @@
       </div>
       <div id="ai-area" style="height:calc(100vh - 250px);overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:4px 2px;margin-bottom:12px;"></div>
       <div style="display:flex;gap:10px;align-items:flex-end;">
-        <textarea id="ai-input" rows="2" placeholder="Pregunta lo que quieras sobre las cuentas de futuros… (ej: ¿por qué D1 va perdiendo? / ¿conviene subir el TP de D2?)"
+        <textarea id="ai-input" rows="2" placeholder="Pregunta lo que quieras sobre las cuentas de futuros… (ej: ¿por qué CIAR-5 va perdiendo? / ¿conviene subir el TP de CIAR-2?)"
           style="flex:1;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 16px;color:var(--bright);font-size:13px;resize:none;min-height:50px;max-height:120px;font-family:inherit;line-height:1.5;"
           onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviarIA();}"></textarea>
         <button id="ai-send" class="btn btn-primary" style="padding:12px 20px;height:50px;" onclick="enviarIA()">➤ Enviar</button>
       </div>
-      <div style="font-size:10px;color:var(--muted);margin-top:6px;">Enter para enviar · Shift+Enter para nueva línea · Lee todas las cuentas de la prueba de fondeo (A, B, C, D1, D2), sus reglas, cada operación y tus comentarios. Solo analiza: no cambia nada.</div>
+      <div style="font-size:10px;color:var(--muted);margin-top:6px;">Enter para enviar · Shift+Enter para nueva línea · Lee todas las cuentas de la prueba de fondeo (PB-15, PB-15+5, PB-Manual, CIAR-5, CIAR-2, CIAR-2 Filtro), sus reglas, cada operación y tus comentarios. Solo analiza: no cambia nada.</div>
     </div>
   </div>
 </div>
@@ -165,7 +165,7 @@ function msgIA(rol, texto, cargando) {
   d.innerHTML = `<div class="ai-avatar">${rol === 'bot' ? '🤖' : '👤'}</div><div><div class="ai-bubble">${cargando ? 'Pensando…' : mdIA(texto)}</div>${cargando ? '' : `<div class="ai-ts">${horaIA()}</div>`}</div>`;
   area.appendChild(d); area.scrollTop = area.scrollHeight; return d;
 }
-function iniciarIA() { if (!histIA.length && !document.getElementById('ai-area').children.length) msgIA('bot', '¡Hola! Soy tu coach de futuros. Tengo todas las cuentas de la prueba de fondeo (A, B, C, D1 y D2), sus reglas, cada operación y tus comentarios.\n\nPregúntame lo que quieras o toca **⚡ ¿Qué esquema llevo a la real?** para una comparación completa.'); }
+function iniciarIA() { if (!histIA.length && !document.getElementById('ai-area').children.length) msgIA('bot', '¡Hola! Soy tu coach de futuros. Tengo todas las cuentas de la prueba de fondeo (PB-15, PB-15+5, PB-Manual, CIAR-5, CIAR-2 y CIAR-2 Filtro), sus reglas, cada operación y tus comentarios.\n\nPregúntame lo que quieras o toca **⚡ ¿Qué esquema llevo a la real?** para una comparación completa.'); }
 function limpiarIA() { histIA.length = 0; document.getElementById('ai-area').innerHTML = ''; iniciarIA(); }
 function preguntar(t) { document.getElementById('ai-input').value = t; enviarIA(); }
 async function enviarIA() {
