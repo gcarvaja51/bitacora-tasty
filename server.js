@@ -18499,7 +18499,7 @@ LAS CUENTAS (resumen de reglas):
 - C: las que Guillermo aprueba o entra a mano (manual = clic propio), 6 MES, TP +10, mitad +5.
 - D1: CIAR v3 (Chandelier 1×2,5) en 5m a favor de la tendencia de 15m, 6 MES, mitad +7,5 y resto +15, stop fijo 20, día y noche.
 - D2 (desde el 10-dic 1:10 pm): CIAR 50×4 con mechas en 2m a favor de 15m, solo NY (10:00–3:55), 6 MES todo a +12, stop fijo 20, topes diarios −$900 / +$900.
-Configuración completa: ${JSON.stringify({ trailingPts: C.trailingPts, reglaAB: C.reglaAB, cuentaC: C.cuentaC, cuentaD: C.cuentaD, cuentaD2: C.cuentaD2, noche: C.noche, extraReentrada: C.extraReentrada })}
+Configuración completa: ${JSON.stringify({ trailingPts: C.trailingPts, reglaAB: C.reglaAB, cuentaC: C.cuentaC, cuentaD: C.cuentaD, cuentaD2: C.cuentaD2, cuentaD4: C.cuentaD4, noche: C.noche, extraReentrada: C.extraReentrada })}
 
 DATOS (hora de NY; "mitad + resto" ya vienen juntos como una operación):
 ${bloques.join('\n\n')}

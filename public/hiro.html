@@ -301,7 +301,7 @@ const CAPAS = [
   // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
   // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
   // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
-  { id: 'senal', nom: 'Señales', color: '#089981', opciones: [['todas', 'Señales sugeridas (COMPRA / VENTA)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Entradas de 5 min / 2 min (las que usa B en días de rango corto y de noche)'], ['bots', 'Operaciones del bot (lo que se ejecutó)'], ['botA', 'Bot A', 'bots'], ['botB15', 'Bot B 15/2', 'bots'], ['botB5', 'Bot B 5/2', 'bots'], ['botD1', 'Bot D1', 'bots'], ['botD2', 'Bot D2', 'bots']] },
+  { id: 'senal', nom: 'Señales', color: '#089981', opciones: [['todas', 'Señales sugeridas (COMPRA / VENTA)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Entradas de 5 min / 2 min (las que usa B en días de rango corto y de noche)'], ['bots', 'Operaciones del bot (lo que se ejecutó)'], ['botA', 'Bot A', 'bots'], ['botB15', 'Bot B 15/2', 'bots'], ['botB5', 'Bot B 5/2', 'bots'], ['botD1', 'Bot D1', 'bots'], ['botD2', 'Bot D2', 'bots'], ['botD4', 'Bot D4', 'bots']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -328,7 +328,7 @@ const CAPAS = [
 ];
 const DEFECTO = {
   precio: { on: true, sel: 'velas' },
-  senal: { on: true, todas: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: true, bots: false, botA: false, botB15: false, botB5: false, botD1: false, botD2: false },   // 19-dic: «Entradas del bot (todas)» y dentro una casilla por cuenta (B separada en 15/2 y 5/2)   // 11-dic: bot = entradas de A, B, D1 y D2 (apagadas)   // 30-nov tarde (Guillermo): "muestra las entradas en 15 min y en 5 min también"   // 30-nov (Guillermo): "dejemos solo entradas en 15 minutos, las de 5 en la sombra"
+  senal: { on: true, todas: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: true, bots: false, botA: false, botB15: false, botB5: false, botD1: false, botD2: false, botD4: false },   // 19-dic: «Entradas del bot (todas)» y dentro una casilla por cuenta (B separada en 15/2 y 5/2)   // 11-dic: bot = entradas de A, B, D1 y D2 (apagadas)   // 30-nov tarde (Guillermo): "muestra las entradas en 15 min y en 5 min también"   // 30-nov (Guillermo): "dejemos solo entradas en 15 minutos, las de 5 en la sombra"
   // Medias móviles configurables, como "SMA by KGS" en TradingView: EMA 10/20/50/100/200 (colores de su TV) + 3 casillas libres
   kgs: { on: true, relleno: true, rellA: 0, rellB: 1, medias: [
     { on: true, tipo: 'EMA', p: 10, color: '#FFEB3B', w: 1 }, { on: true, tipo: 'EMA', p: 20, color: '#F23645', w: 3 },
@@ -2036,8 +2036,8 @@ function lienzoEntradasC(ctx, W, H) {
 // 3-dic (Guillermo: "las entradas también serían separadas... sugerencia en SPX y ejecución en MES (A y B)"): en MES 24h, las
 // operaciones que de verdad hicieron las cuentas A y B, al precio del MES: etiqueta en la vela de entrada, ✕ en la de salida y una
 // raya entre las dos. De día la señal salió del SPX (está en su gráfico); de noche, del propio MES.
-const COLOR_CTA = { A: '56,189,248', B: '245,158,11', D: '163,230,53', D2: '45,212,191' };   // celeste, ámbar, lima, turquesa (C es fucsia)
-const ETQ_CTA = { D: 'D1', D2: 'D2' };   // 10-dic: D pasa a llamarse D1 en pantalla; D2 = CIAR 2m solo NY
+const COLOR_CTA = { A: '56,189,248', B: '245,158,11', D: '163,230,53', D2: '45,212,191', D4: '129,140,248' };   // 19-dic: D4 índigo   // celeste, ámbar, lima, turquesa (C es fucsia)
+const ETQ_CTA = { D: 'D1', D2: 'D2', D4: 'D4' };   // 10-dic: D pasa a llamarse D1 en pantalla; D2 = CIAR 2m solo NY
 function lienzoEjecucionesAB(ctx, W, H) {
   if (!esMes() || esLargo() || !ejecucionesAB.length || !(capaOn('senal') && BOT_CASILLA.some((k) => est.senal[k]))) return;   // 11-dic: solo si se piden en la capa 15m / 2m
   // vela por (día de sesión de MFFU, minuto de sesión): el día de sesión = fecha de NY 7 h después de su arranque (6 pm → 1 am)
@@ -2368,7 +2368,7 @@ async function cargarDecisiones() {
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
   // 3-dic: en MES se dibujan las ejecuciones de TODOS los días que trae la cuenta (el gráfico muestra días previos): a las 6 pm
   // arranca la sesión siguiente y, leyendo solo la del día, las de la sesión anterior desaparecían de las velas que siguen a la vista
-  ejecucionesAB = ['A', 'B', 'D', 'D2'].flatMap((id) => {
+  ejecucionesAB = ['A', 'B', 'D', 'D2', 'D4'].flatMap((id) => {
     const c = (j.cuentas || []).find((x) => x.id === id); if (!c) return [];
     const dias = [...(c.dias || [])]; if (c.hoy && !dias.some((d) => d.fecha === c.hoy.fecha)) dias.push(c.hoy);
     return dias.flatMap((h) => [...(h.trades || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha })), ...(h.abiertas || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha, abierta: true }))]);
@@ -2376,8 +2376,8 @@ async function cargarDecisiones() {
   pedirLienzo();
 }
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
-const BOT_CASILLA = ['botA', 'botB15', 'botB5', 'botD1', 'botD2'];   // 19-dic: entradas del bot por cuenta (B por temporalidad)
-const botCasilla = (t) => (t.cuenta === 'B' ? (+t.tt === 15 ? 'botB15' : 'botB5') : { A: 'botA', D: 'botD1', D2: 'botD2' }[t.cuenta]);
+const BOT_CASILLA = ['botA', 'botB15', 'botB5', 'botD1', 'botD2', 'botD4'];   // 19-dic: entradas del bot por cuenta (B por temporalidad)
+const botCasilla = (t) => (t.cuenta === 'B' ? (+t.tt === 15 ? 'botB15' : 'botB5') : { A: 'botA', D: 'botD1', D2: 'botD2', D4: 'botD4' }[t.cuenta]);
 let hayAbiertasC = false, lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC = [], ejecucionesAB = [];
 function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;

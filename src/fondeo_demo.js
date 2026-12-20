@@ -164,6 +164,15 @@ const CONFIG = {
   // en una dirección y la tendencia de 15m pasa a coincidir, entra sin esperar otra vuelta del Chandelier). Backtest 1–16 dic:
   // +$4.341,90 contra +$3.064,80 de D2, 38 trades contra 30, pero peor día −$900 contra −$176. Arranca la sesión del 17-dic.
   cuentaD3: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900, alinear: true, desdeDia: '2026-12-17', desdeMs: 0 },
+  // 19-dic (sábado; Guillermo: "sí, arma la D4 y deja la D3 en sombra"): D4 = D2 tal cual (CIAR 2m 50×4 con mechas a favor de 15m,
+  // alinear y retroceso, 6 MES, stop 20, meta 12, topes ±890, solo NY) + dos filtros de entrada sobre velas de 5 min del MES:
+  // «reloj» (las EMA 10/20 de 5m se cruzaron en los últimos `relojMin` minutos: no entrar tarde en una tendencia vieja) y ADX 14 de
+  // 5m mayor que `adxMin` (no entrar en serrucho). Una señal que no pasa igual cierra la posición contraria (como en el backtest),
+  // solo no abre. Backtest 2 años (Dukascopy USA500 1 min, 19-dic-2024 → 18-dic-2026): D2 −$20.572 → D4 +$19.003, los 4 semestres
+  // en positivo, peor caída −$6.570 (D2 −$25.889), 52 entradas/mes. Detalle: `01. prueba de fondeo/backtesting/
+  // INFORME_D2_RELOJ90_ADX15_2026-12-19.pdf`. Visible; arranca la sesión del lunes 21-dic (no retroactivo).
+  cuentaD4: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900,
+    alinear: true, retroceso: true, relojMin: 90, adxMin: 15, desdeDia: '2026-12-21', desdeMs: 0 },
   // 10-dic, 1:25 pm (Guillermo: "mantén la ganancia diaria máxima de 900 dólares y pérdida máxima de 900"): D2 también cierra y
   // deja de operar el día cuando lo cerrado + lo abierto llega a +$900 (`gananciaDiaria`; reemplaza en D2 al tope de +800 de A–D1).
 };
@@ -204,6 +213,7 @@ const CUENTAS = [
   // 16-dic (Guillermo: "no quiero que haya nada de D3 en la bitácora, dejémosla en la sombra"): sombra = se simula, pero info() no
   // la entrega (ni pantallas, ni libros, ni IA); solo GET /api/fondeo-demo/sombra
   { id: 'D3', etiqueta: 'D3', nombre: 'D2 + entrada al alinearse con 15m (sombra)', modo: 'ciar', cfg: 'cuentaD3', sombra: true },
+  { id: 'D4', etiqueta: 'D4', nombre: 'D2 + reloj 90 + ADX 5m > 15 · solo NY', modo: 'ciar', cfg: 'cuentaD4', inicio: '2026-12-21' },
 ];
 const VENCE_MIN = 10;
 // ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
@@ -235,6 +245,22 @@ function senalesCiar(fecha, mesPrev, mes, cerrada, D = CONFIG.cuentaD) {
   const b5 = barras(D.tfSenal).filter((b) => b.dia !== fecha || cerrada(b)), b15 = barras(D.tfTendencia);
   const a10 = 2 / 11, a20 = 2 / 21; let e10 = null, e20 = null, j = 0, tend = 0, q20 = null, q20p = null;   // q20: EMA20 del 2m (retroceso)
   const out = []; let atr = null, ls = null, ss = null, dir = 1;
+  // 19-dic, D4: reloj (cruces de la EMA 10/20 de 5m, 24 h) y ADX 14 de 5m (solo velas de 9:30 a 4 pm, encadenadas entre días, como
+  // en el backtest), sobre velas de 5m cerradas antes de la señal
+  let f5 = null, k5 = 0;
+  if (D.relojMin || D.adxMin) {
+    f5 = barras(5); let p10 = null, p20 = null, sg = 0, prev = null, trs = 0, pdm = 0, ndm = 0, adx = null;
+    for (const y of f5) {
+      p10 = p10 == null ? y.c : p10 + a10 * (y.c - p10); p20 = p20 == null ? y.c : p20 + a20 * (y.c - p20);
+      const s2 = Math.sign(p10 - p20); y.cruce = !!(sg && s2 && s2 !== sg); if (s2) sg = s2;
+      const rth = y.fin - 5 >= msDeReal(570) && y.fin - 5 < msDeReal(960);
+      if (rth && prev) { const tr = Math.max(y.h - y.l, Math.abs(y.h - prev.c), Math.abs(y.l - prev.c)), up = y.h - prev.h, dn = prev.l - y.l;
+        trs = trs - trs / 14 + tr; pdm = pdm - pdm / 14 + (up > dn && up > 0 ? up : 0); ndm = ndm - ndm / 14 + (dn > up && dn > 0 ? dn : 0);
+        const pdi = trs ? 100 * pdm / trs : 0, ndi = trs ? 100 * ndm / trs : 0, dx = pdi + ndi ? 100 * Math.abs(pdi - ndi) / (pdi + ndi) : 0;
+        adx = adx == null ? dx : adx + (dx - adx) / 14; }
+      y.adx = adx; if (rth) prev = y;
+    }
+  }
   for (let i = 0; i < b5.length; i++) {
     const x = b5[i], pc = i ? b5[i - 1].c : null, tendAntes = tend;
     while (j < b15.length && b15[j].tFin <= x.tFin) { const c = b15[j++].c; e10 = e10 == null ? c : e10 + a10 * (c - e10); e20 = e20 == null ? c : e20 + a20 * (c - e20); tend = Math.sign(e10 - e20); }
@@ -258,7 +284,15 @@ function senalesCiar(fecha, mesPrev, mes, cerrada, D = CONFIG.cuentaD) {
     if (i < 30 || (dir === antes && !alinea && !retro) || x.dia !== fecha) continue;
     if (fecha < D.desdeDia || (fecha === D.desdeDia && x.fin < D.desdeMs)) continue;
     if (D.soloNY && x.fin < msDeReal(570)) continue;   // 10-dic, D2: solo entradas en NY (el plano de las 3:55 corta el final)
-    out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, ...(alinea ? { alinea: true } : {}), ...(retro && !alinea ? { retroceso: true } : {}), orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts, ...(D.mitadPts != null ? { mitadPts: D.mitadPts } : {}) });
+    let filtro = null;
+    if (f5) {   // 19-dic, D4: última vela de 5m cerrada a la hora de la señal
+      while (k5 < f5.length && f5[k5].tFin <= x.tFin) k5++;
+      const u = k5 - 1, W = Math.round((D.relojMin || 0) / 5);
+      if (u < 30) filtro = 'sin historia de 5m';
+      else if (D.relojMin && !f5.slice(Math.max(0, u - W + 1), u + 1).some((y) => y.cruce)) filtro = `reloj: sin cruce de EMA 10/20 de 5m en ${D.relojMin} min`;
+      else if (D.adxMin && !(f5[u].adx > D.adxMin)) filtro = `ADX 5m ${r2(f5[u].adx)} ≤ ${D.adxMin}`;
+    }
+    out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, ...(filtro ? { filtro } : {}), hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, ...(alinea ? { alinea: true } : {}), ...(retro && !alinea ? { retroceso: true } : {}), orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts, ...(D.mitadPts != null ? { mitadPts: D.mitadPts } : {}) });
   }
   return out;
 }
@@ -480,6 +514,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     { const ap = enApertura(s.fin); if (ap) { res.saltadas.push({ ...key, motivo: `5 min antes de la apertura de ${ap[2]}` }); continue; } }
     { const ep = enEspera(s.fin); if (ep) { res.saltadas.push({ ...key, motivo: `primeros ${ep[1] - ep[0]} min de ${ep[2]}` }); continue; } }
+    if (s.filtro) { res.saltadas.push({ ...key, motivo: s.filtro }); continue; }   // 19-dic, D4: reloj / ADX (la contraria ya cerró)
     if (pos.length && !multiples) {
       // 6-dic (Guillermo: "si tenemos un 15 +1 ... vamos a meter contratos adicionales aunque ya esté abierta la señal anterior,
       // porque la tendencia inicial se mantiene"; "2 contratos más pero con un take profit más corto"; "hagámoslo solo en 15 min"):
@@ -621,7 +656,7 @@ class FondeoDemo {
   leer() {
     try {
       const e = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      for (const c of CUENTAS) if (!e.cuentas.some((x) => x.id === c.id)) e.cuentas.push(cuentaNueva(c, this.cal.fechaET()));   // 30-nov: C
+      for (const c of CUENTAS) if (!e.cuentas.some((x) => x.id === c.id)) e.cuentas.push(cuentaNueva(c, c.inicio || this.cal.fechaET()));   // 30-nov: C
       e.decisiones = e.decisiones || [];
       return e;
     } catch { /* primera vez */ }
