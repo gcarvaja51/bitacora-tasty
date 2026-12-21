@@ -17900,7 +17900,9 @@ app.post('/api/maestro/evento', async (req, res) => {
   if (!claveClicOk(req)) return res.status(401).json({ ok: false, error: 'clave inválida' });
   const b = req.body || {}, t0 = Date.now(), lado = String(b.lado || '');
   try {
-    if (b.tipo === 'latido') return res.json({ ok: true, pedidos: maestro.latir(b.info), abiertas: fondeoDemo.abiertasTv(), cVivo: !!fondeoDemo.vivo.C });
+    if (b.tipo === 'latido') { maestroDestino.estadoTv = null; return res.json({ ok: true, pedidos: maestro.latir(b.info), abiertas: fondeoDemo.abiertasTv(), cVivo: !!fondeoDemo.vivo.C, destino: maestroDestino.leer().destino }); }
+    // 20-dic: el vigilante no encuentra una pestaña con el bróker elegido (p. ej. REAL sin Tradovate conectado): solo se anota, no consume pedidos
+    if (b.tipo === 'estado_tv') { maestroDestino.estadoTv = { error: String((b.info || {}).error || '').slice(0, 200), cuando: Date.now() }; return res.json({ ok: true, destino: maestroDestino.leer().destino }); }
     const fecha = fondeoDemo.sesionAhora().dia;
     if (b.tipo === 'abrir') {
       const contratos = Math.round(+b.contratos), precio = +b.precio, sen = b.senal || null;
@@ -18109,10 +18111,29 @@ app.post('/api/maestro/prueba', (req, res) => {
   clicReal.MAESTRO.prueba = !!(req.body || {}).activo;
   res.json({ ok: true, prueba: clicReal.MAESTRO.prueba });
 });
+// 20-dic-2026 (Guillermo: "que en discord data pudiera dar un click y eso me cambiara de paper a tradovate"): a qué bróker manda el
+// clic maestro sus órdenes. 'paper' = la pestaña de MES en Paper Trading · 'real' = la de MES conectada a Tradovate (MFFU). Lo elige el
+// botón del aviso de cuenta en Discord data; el vigilante lo lee y cambia de pestaña. No se cambia con una posición abierta.
+const MAESTRO_DESTINO = path.join(DATA_DIR, 'maestro_destino.json');
+const maestroDestino = {
+  estadoTv: null,
+  leer: () => { try { return JSON.parse(fs.readFileSync(MAESTRO_DESTINO, 'utf8')); } catch (e) { return { destino: 'real', cuando: null }; } },
+};
+app.get('/api/maestro/destino', (req, res) => res.json({ ok: true, ...maestroDestino.leer() }));
+app.post('/api/maestro/destino', (req, res) => {
+  const d = String((req.body || {}).destino || '');
+  if (!['paper', 'real'].includes(d)) return res.status(400).json({ ok: false, error: 'destino debe ser paper o real' });
+  const inf = maestro.info() || {};
+  if (fondeoDemo.abiertasTv().length || inf.posicion) return res.status(409).json({ ok: false, error: 'hay una operación abierta: ciérrala antes de cambiar de cuenta' });
+  const v = { destino: d, cuando: new Date().toISOString() };
+  fs.writeFileSync(MAESTRO_DESTINO, JSON.stringify(v));
+  maestroDestino.estadoTv = null;
+  res.json({ ok: true, ...v });
+});
 app.get('/api/maestro/estado', async (req, res) => {
   try {
     let vertical = null; try { vertical = (await clicReal.estado()).trade; } catch (e) { /* sin vertical */ }
-    res.json({ ok: true, vigilanteVivo: maestro.vivo(), vigilante: maestro.info(), abiertas: fondeoDemo.abiertasTv(), vertical, reglaVertical: clicReal.MAESTRO, eventos: maestro.eventos() });
+    res.json({ ok: true, vigilanteVivo: maestro.vivo(), vigilante: maestro.info(), destino: maestroDestino.leer().destino, estadoTv: maestroDestino.estadoTv && Date.now() - maestroDestino.estadoTv.cuando < 30000 ? maestroDestino.estadoTv.error : null, abiertas: fondeoDemo.abiertasTv(), vertical, reglaVertical: clicReal.MAESTRO, eventos: maestro.eventos() });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // 6-dic (Guillermo: "hice un trade manual, cometí un error y salí por stop loss, quiero poner comentarios al trade... en este

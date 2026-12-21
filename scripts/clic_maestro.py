@@ -289,12 +289,19 @@ class TV:
                 return self._eval("(() => { try { const t = TradingViewApi.trading(); let b = t.activeBroker(); if (b && b.value) b = b.value(); return b && b.metainfo ? b.metainfo().title : '' } catch (e) { return '' } })()") or ""
             except Exception:
                 return ""
-        def clave(t):
-            m, b = es_mes(t), broker(t)
+        # 20-dic (botón de Discord data): solo las pestañas cuyo bróker es el elegido — 'real' = cualquiera que no sea Paper
+        # (Tradovate), 'paper' = Paper Trading. Si no hay ninguna, el vigilante queda sin pestaña y no manda nada
+        dest = self.leer_destino()
+        info = []
+        for t in tabs:
+            b = broker(t)
             real = bool(b) and "paper" not in b.lower()
-            return (0 if m else 2) + (0 if real else 1)
-        tabs.sort(key=clave)
+            if (dest == "real" and real) or (dest == "paper" and b and not real):
+                info.append((0 if es_mes(t) else 1, t))
+        tabs = [t for _, t in sorted(info, key=lambda x: x[0])]
         self.revisado = time.time()
+        self.motivo_sin = None if tabs else ("REAL elegido, pero ninguna pestaña de TradingView tiene Tradovate conectado" if dest == "real"
+                                             else "PAPER elegido, pero ninguna pestaña de TradingView está en Paper Trading")
         for t in tabs:
             self.ws_url = t["webSocketDebuggerUrl"]
             try:
@@ -306,12 +313,26 @@ class TV:
         self.ws_url = None
         return False
 
+    def leer_destino(self):
+        """'paper' | 'real': lo elige el botón del aviso de cuenta en Discord data (GET /api/maestro/destino). Se pregunta cada 5 s."""
+        if time.time() - getattr(self, "destino_t", 0) > 5:
+            self.destino_t = time.time()
+            try:
+                d = requests.get(f"{URL}/api/maestro/destino", timeout=5).json().get("destino")
+                if d in ("paper", "real"):
+                    self.destino = d
+            except Exception:
+                pass
+        return getattr(self, "destino", "real")
+
     def leer(self):
-        # 20-dic: cada 30 s se vuelve a elegir la pestaña, por si Guillermo cambió de bróker (Paper ↔ Tradovate) en otra
-        if self.ws_url and time.time() - getattr(self, "revisado", 0) > 30:
+        # 20-dic: cada 30 s se vuelve a elegir la pestaña, por si Guillermo cambió de bróker (Paper ↔ Tradovate) en otra; y al instante
+        # si cambió el destino en Discord data
+        antes = getattr(self, "destino", None)
+        if self.ws_url and (time.time() - getattr(self, "revisado", 0) > 30 or self.leer_destino() != antes):
             self.ws_url = None
         if not self.ws_url and not self._buscar():
-            return {"error": "TradingView sin bróker que conteste (¿abierto con el puerto de depuración y Paper Trading conectado?)"}
+            return {"error": getattr(self, "motivo_sin", None) or "TradingView sin bróker que conteste (¿abierto con el puerto de depuración?)"}
         try:
             r = self._eval(JS_LEER % (BROKER, PREFIJO))
         except Exception as e:
@@ -876,6 +897,12 @@ class Maestro:
                 log.warning("TradingView: %s", d["error"])
             self.err_tv = d["error"]
             self.sin_tv(d["error"])
+            if ahora - getattr(self, "ult_estado_tv", 0) >= 5:   # 20-dic: que Discord data diga por qué (no consume pedidos)
+                self.ult_estado_tv = ahora
+                try:
+                    bitacora({"tipo": "estado_tv", "info": {"error": d["error"]}}, timeout=5)
+                except Exception:
+                    pass
             return
         if self.err_tv:
             log.info("TradingView conectado (%s)", d.get("cuenta"))

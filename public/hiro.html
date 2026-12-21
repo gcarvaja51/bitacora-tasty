@@ -238,7 +238,7 @@
     <button data-tf="120">2h</button><button data-tf="240">4h</button><span id="tfLargos" title="Solo en MES 24h: velas del MES continuo (TastyTrade), con medias"><button data-tf="1440">1D</button><button data-tf="10080">1S</button><button data-tf="43200">1M</button></span>
   </div>
   <div class="seg" id="segMercado" title="SPX: el día de la bolsa (9:30–4 pm) con todo lo de Discord y las sugerencias de entrada. MES 24h: el futuro MES con la sesión completa de MFFU (desde las 6 pm), solo con lo que calculamos sobre el MES y las ejecuciones de las cuentas A, B y C"><button data-m="SPX">SPX</button><button data-m="MES">MES 24h</button></div>
-  <span id="cuentaTV" title="Dónde entran las órdenes del clic maestro: la cuenta conectada en TradingView del PC" style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;border:1px solid #444;background:#111;color:#aaa;white-space:nowrap">⚪ sin vigilante</span>
+  <span id="cuentaTV" title="Dónde entran las órdenes del clic maestro: la cuenta conectada en TradingView del PC" style="cursor:pointer;position:relative;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;border:1px solid #444;background:#111;color:#aaa;white-space:nowrap">⚪ sin vigilante</span>
   <button class="bRepro" id="bDiv" title="Partir el gráfico en dos, como TradingView: izquierda la temporalidad mayor con todas las capas; derecha la menor, solo precio, EMAs y las entradas de 5m">▥ 2 pantallas</button>
   <div class="seg tf" id="tfsDer" title="Temporalidad de la pantalla derecha">
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
@@ -1136,20 +1136,49 @@ function recuadros() {
 
 // 20-dic (Guillermo: "¿cómo saber si estoy en la cuenta real o en demo?"): aviso fijo de la cuenta conectada en TradingView del PC,
 // que es donde el clic maestro manda las órdenes. PAPER (verde) · REAL · MFFU (rojo) · sin vigilante (gris). Solo pantalla.
+let cuentaTVd = null;
 async function pintarCuentaTV() {
   const el = $('cuentaTV'); if (!el) return;
   try {
-    const d = await fetch('/api/maestro/estado', { cache: 'no-store' }).then((r) => r.json());
+    const d = cuentaTVd = await fetch('/api/maestro/estado', { cache: 'no-store' }).then((r) => r.json());
     const v = d && d.vigilante, edad = v && v.latido ? (Date.now() - Date.parse(v.latido)) / 1000 : 1e9, cta = (v && v.cuenta) || '';
+    const dest = d.destino || 'real', esPaper = /paper/i.test(cta);
     let t = '⚪ sin vigilante', bg = '#111', co = '#aaa', bo = '#444';
-    if (edad <= 60 && cta) {
-      if (/paper/i.test(cta)) { t = '🟢 PAPER'; bg = '#052e16'; co = '#4ade80'; bo = '#16a34a'; }
+    if (d.estadoTv) { t = '⚠ ' + (dest === 'real' ? 'REAL elegido · sin Tradovate en TV' : 'PAPER elegido · sin Paper en TV'); bg = '#422006'; co = '#fbbf24'; bo = '#d97706'; }
+    else if (edad <= 60 && cta) {
+      if ((dest === 'real') === esPaper) { t = '⏳ cambiando a ' + (dest === 'real' ? 'REAL…' : 'PAPER…'); bg = '#1e1b4b'; co = '#c7d2fe'; bo = '#6366f1'; }
+      else if (esPaper) { t = '🟢 PAPER'; bg = '#052e16'; co = '#4ade80'; bo = '#16a34a'; }
       else { t = '🔴 REAL · MFFU'; bg = '#450a0a'; co = '#fca5a5'; bo = '#dc2626'; }
     } else if (edad <= 60) t = '⚪ vigilante sin cuenta';
-    el.textContent = t; Object.assign(el.style, { background: bg, color: co, borderColor: bo });
-    el.title = `Órdenes del clic maestro → ${cta || 'ninguna cuenta'}${v && v.posicion ? ' · posición en TV: ' + v.posicion : ''}${edad <= 60 ? '' : ' · el vigilante del PC no responde'}`;
+    el.firstChild ? (el.firstChild.nodeValue = t) : el.appendChild(document.createTextNode(t));
+    Object.assign(el.style, { background: bg, color: co, borderColor: bo });
+    el.title = `Órdenes del clic maestro → ${cta || 'ninguna cuenta'} (elegido: ${dest === 'real' ? 'REAL · MFFU' : 'PAPER'})${v && v.posicion ? ' · posición en TV: ' + v.posicion : ''}${d.estadoTv ? ' · ' + d.estadoTv : edad <= 60 ? '' : ' · el vigilante del PC no responde'} · clic: cambiar de cuenta`;
   } catch (e) { /* sin red: deja el último */ }
 }
+// 20-dic (Guillermo: "dar un click y que me cambie de paper a tradovate"): clic en el aviso → elegir PAPER o REAL. REAL pide
+// confirmar. El servidor no deja cambiar con una operación abierta. Tradovate tiene que estar conectado en una pestaña de MES de TV.
+function menuCuentaTV(ev) {
+  ev.stopPropagation();
+  let m = $('menuCuentaTV'); if (m) { m.remove(); return; }
+  const dest = (cuentaTVd && cuentaTVd.destino) || 'real';
+  m = document.createElement('div'); m.id = 'menuCuentaTV';
+  m.style.cssText = 'position:absolute;top:120%;left:0;z-index:99;background:#111;border:1px solid #444;border-radius:6px;padding:8px;min-width:250px;font-weight:400;color:#ddd;box-shadow:0 4px 14px #000a;white-space:normal';
+  const b = (k, txt, col) => `<button data-d="${k}" style="display:block;width:100%;margin:3px 0;padding:6px;border-radius:4px;border:1px solid ${col};background:${dest === k ? col : 'transparent'};color:${dest === k ? '#fff' : col};font-weight:700;cursor:pointer">${txt}${dest === k ? ' ✔' : ''}</button>`;
+  m.innerHTML = '<div style="font-size:11px;margin-bottom:4px">¿A qué cuenta manda las órdenes el clic maestro?</div>' + b('paper', '🟢 PAPER (práctica)', '#16a34a') + b('real', '🔴 REAL · MFFU (Tradovate)', '#dc2626') + '<div id="menuCuentaMsg" style="font-size:11px;margin-top:4px;color:#fbbf24"></div>';
+  m.onclick = async (e) => {
+    e.stopPropagation();
+    const k = e.target.dataset && e.target.dataset.d; if (!k) return;
+    const msg = $('menuCuentaMsg');
+    if (k === dest) { m.remove(); return; }
+    if (k === 'real' && !m.dataset.ok) { m.dataset.ok = '1'; msg.textContent = 'Las aprobaciones, entradas y cierres de C irán a la cuenta REAL de MFFU. Clic otra vez en REAL para confirmar.'; return; }
+    const r = await fetch('/api/maestro/destino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ destino: k }) }).then((x) => x.json()).catch((x) => ({ ok: false, error: x.message }));
+    if (!r.ok) { msg.textContent = r.error; return; }
+    m.remove(); pintarCuentaTV();
+  };
+  $('cuentaTV').appendChild(m);
+}
+$('cuentaTV').onclick = menuCuentaTV;
+document.addEventListener('click', () => { const m = $('menuCuentaTV'); if (m) m.remove(); });
 pintarCuentaTV(); setInterval(pintarCuentaTV, 15000);
 
 // ── TTD de plataformas (24-nov-2026, pedido de Guillermo) ─────────────────────────────────────────────────────────
