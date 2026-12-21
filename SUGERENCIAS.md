@@ -3379,6 +3379,16 @@ B) la versión SPX contra la versión "todo MES". Separar días con gap/movimien
 sin él. Con tan pocos días es probable que salga MUESTRA INSUFICIENTE: decidir igual si se junta
 muestra en sombra (calcular las dos y operar una).
 
+### REV-APERTURA-15 (21-dic-2026) — Reversión de apertura: spread de 15 puntos y salida a +$55 o al toque de la EMA 10 de 2m · REVERSION, impacto MEDIO — APROBADA, aplicar el viernes 25 o sábado 26-dic
+
+**Decisión de Guillermo (lunes 21-dic):** *"si, dejemosla asi, unica diferencia: hacemos spreads de 15 puntos con salida de 55 dolares o el toque a la ema 10 en 2 minutos, lo primero que ocurra"*.
+
+- Hoy: credit spread de 10 pts (`smaReversion.spreadWidth` 10, delta 0,50), sale solo al tocar la EMA 10 de 2m, al pasar el stop (extremo de 5 velas ± 2) o a los 30 min.
+- Cambio: ancho **15** pts y una salida más: **cerrar en cuanto la posición gane +$55** (1 contrato; supuesto: neto de comisiones, ≈ $62 bruto), o al tocar la EMA 10 de 2m, lo primero. Stop y time stop no cambian.
+- Contexto: 12 trades −$86 (sin el error del 2-oct, 9 trades +$207); 25 señales de Tradier nunca se llenaron. Revisar a los 30 trades.
+- Ojo: `spreadWidth` vive en `spx_config.json` del volumen (gotcha 1 y 2: leer la config completa y mandarla entera). Ver si el ancho es propio de la apertura o compartido con la media mañana (sombra).
+- No retroactivo; nueva huella de versión.
+
 ## Decisiones pendientes (no son sugerencias, son cosas sin responder)
 
 - ~~**¿Por qué el `minScore` de REVERSION cambia entre 37.8%, 54.5% y 75% en el log?**~~
