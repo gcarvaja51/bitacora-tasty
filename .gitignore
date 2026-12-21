@@ -166,3 +166,4 @@ scripts/clic_maestro.STOP
 
 # Archivos sueltos movidos al ordenar la carpeta (no se versionan)
 _viejos/
+mffu_real.json

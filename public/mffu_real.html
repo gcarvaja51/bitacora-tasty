@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MFFU real · Tradovate</title>
+<script src="/tema.js"></script>
+<!--
+  20-dic-2026 (Guillermo: "tenemos que abrir un espacio en la bitácora de futuros para la prueba real de tradovate"): la cuenta REAL
+  de MFFU (Rapid EOD 50K, MFFUEVREOD775382001). Solo registro: los números salen de los reportes CSV de Tradovate (Informes de
+  cuenta → Desempeño y Cash History), cargados con el botón. GET /api/mffu-real · POST /api/mffu-real/cargar. Nunca se mezcla con
+  las cuentas simuladas A, B, C, D.
+-->
+<style>
+:root { --bg:#0d0f14; --card:#151922; --border:#262c3a; --text:#d6dbe6; --muted:#8891a5; --bright:#fff; --verde:#4ade80; --rojo:#f87171; --azul:#60a5fa; }
+html[data-tema="claro"] { --bg:#f6f7fa; --card:#fff; --border:#dde1ea; --text:#232a36; --muted:#6b7385; --bright:#0b0f17; --verde:#15803d; --rojo:#dc2626; --azul:#2563eb; }
+* { box-sizing:border-box; }
+body { margin:0; padding:16px; background:var(--bg); color:var(--text); font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+h1 { font-size:18px; color:var(--bright); margin:0; }
+.top { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+.real { font-size:11px; font-weight:700; padding:3px 9px; border-radius:4px; background:#450a0a; color:#fca5a5; border:1px solid #dc2626; }
+.btn { background:var(--azul); color:#fff; border:0; border-radius:6px; padding:7px 14px; font-weight:600; cursor:pointer; }
+.btn2 { background:transparent; color:var(--muted); border:1px solid var(--border); border-radius:6px; padding:6px 12px; cursor:pointer; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:12px; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+.card h4 { margin:0 0 4px; font-size:11px; color:var(--muted); font-weight:600; letter-spacing:.3px; text-transform:uppercase; }
+.big { font-size:21px; font-weight:700; color:var(--bright); }
+.sub { font-size:11px; color:var(--muted); margin-top:3px; }
+.pos { color:var(--verde); } .neg { color:var(--rojo); } .dim { color:var(--muted); font-size:11px; }
+.barra { height:6px; background:var(--border); border-radius:3px; margin-top:6px; overflow:hidden; } .barra i { display:block; height:100%; }
+table { width:100%; border-collapse:collapse; font-size:12px; }
+th { text-align:left; color:var(--muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+td { padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+td.n, th.n { text-align:right; }
+.sec { font-size:13px; font-weight:700; color:var(--bright); margin:16px 0 8px; }
+.x { background:none; border:0; color:var(--muted); cursor:pointer; font-size:13px; }
+.x:hover { color:var(--rojo); }
+#msg { font-size:12px; }
+svg text { fill:var(--muted); font-size:10px; }
+.ayuda { font-size:12px; color:var(--muted); line-height:1.55; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>🏦 MFFU real · Tradovate</h1>
+  <span class="real">DINERO DE LA PRUEBA REAL</span>
+  <span class="dim" id="cta"></span>
+  <span style="flex:1"></span>
+  <input type="file" id="arch" accept=".csv,text/csv" multiple style="display:none">
+  <button class="btn" onclick="document.getElementById('arch').click()">⬆ Cargar reporte de Tradovate</button>
+  <button class="btn2" onclick="cargar()">↻</button>
+</div>
+<div id="msg"></div>
+<div class="kpis" id="kpis"></div>
+<div class="card" style="margin-bottom:12px"><div class="dim" style="margin-bottom:4px">Saldo al cierre de cada sesión · meta y piso del drawdown EOD</div><div id="curva"></div></div>
+<div class="sec">Por día de sesión (6 pm → 4:10 pm NY)</div>
+<div class="card" style="overflow-x:auto"><table id="tDias"></table></div>
+<div class="sec">Operaciones</div>
+<div class="card" style="overflow-x:auto"><table id="tOps"></table></div>
+<div class="sec">Cómo se cargan los datos</div>
+<div class="card ayuda">
+  En Tradovate: barra derecha, ícono <b>III</b> → <b>Informes de cuenta</b>. Elige las fechas y baja dos CSV:
+  <b>Desempeño</b> (Performance: cada operación con su resultado bruto) y <b>Cash History</b> (las comisiones y costos reales).
+  Súbelos aquí con <b>⬆ Cargar reporte de Tradovate</b> (puedes elegir los dos juntos). Una operación ya cargada no se repite.
+  Mientras falte el Cash History de un día, su comisión se <b>estima</b> en $<span id="cl">0,94</span> por contrato y lado (la medida del 20-dic) y sale con <b>≈</b>.
+  <div id="cargas" style="margin-top:8px"></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const us = (x, est) => x == null ? '<span class="dim">—</span>' : `<span class="${x >= 0 ? 'pos' : 'neg'}">${est ? '≈' : ''}${x >= 0 ? '+' : '−'}$${Math.abs(x).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>`;
+const plano = (x) => '$' + x.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let D = null;
+async function cargar() {
+  try {
+    D = await fetch('/api/mffu-real', { cache: 'no-store' }).then((r) => r.json());
+    if (!D.ok) throw new Error(D.error);
+    pintar();
+  } catch (e) { $('msg').innerHTML = `<span class="neg">Error: ${e.message}</span>`; }
+}
+function pintar() {
+  const R = D.reglas, g = D.ganancia;
+  $('cta').textContent = `${R.cuenta} · Rapid EOD 50K`;
+  $('cl').textContent = String(D.comisionLado).replace('.', ',');
+  const pctMeta = Math.max(0, Math.min(100, g / R.meta * 100)), pctPiso = Math.max(0, Math.min(100, D.aPiso / R.drawdown * 100));
+  const estado = D.quemada ? '<span class="neg">QUEMADA</span>' : D.aprobada ? '<span class="pos">APROBADA ✔</span>' : 'En evaluación';
+  $('kpis').innerHTML = [
+    ['Saldo', plano(D.saldo), `${estado} · inicial ${plano(R.saldoInicial)}`],
+    ['Ganancia neta', us(g), `${D.operaciones} operaciones · ${D.ganadas} ganadas (netas)<div class="barra"><i style="width:${pctMeta}%;background:var(--verde)"></i></div>`],
+    ['Falta para la meta', D.faltaMeta ? plano(D.faltaMeta) : '<span class="pos">meta ✔</span>', `meta +${plano(R.meta)}`],
+    ['Distancia al piso', plano(D.aPiso), `piso EOD ${plano(D.piso)} (máximo de cierre ${plano(D.maxEOD)} − ${plano(R.drawdown)})<div class="barra"><i style="width:${pctPiso}%;background:${pctPiso < 30 ? 'var(--rojo)' : 'var(--azul)'}"></i></div>`],
+    ['Consistencia 30 %', D.consistenciaOk ? '<span class="pos">OK</span>' : '<span class="neg">no cumple</span>', `mejor día ${us(D.mejorDia)} · tope por día ${plano(D.maxDiaPermitido)}${!D.consistenciaOk ? `<br>hace falta llegar a ${plano(D.minimoParaConsistencia)}` : ''}`],
+    ['Días operados', `${D.diasOperados} / ${R.diasMin}`, `límite diario ${plano(R.limiteDiario)}`],
+  ].map(([t, b, s]) => `<div class="card"><h4>${t}</h4><div class="big">${b}</div><div class="sub">${s}</div></div>`).join('');
+  $('tDias').innerHTML = '<tr><th>Sesión</th><th class="n">Oper.</th><th class="n">Contratos</th><th class="n">Bruto</th><th class="n">Comisiones</th><th class="n">Neto</th><th class="n">Saldo</th><th class="n">Piso</th></tr>'
+    + (D.dias.length ? [...D.dias].reverse().map((d) => `<tr><td>${d.dia}</td><td class="n">${d.n} <span class="dim">(${d.ganadas}✔)</span></td><td class="n">${d.contratos}</td><td class="n">${us(d.bruto)}</td><td class="n">${us(d.comision, d.comisionEstimada)}</td><td class="n"><b>${us(d.neto, d.comisionEstimada)}</b></td><td class="n">${plano(d.saldo)}</td><td class="n dim">${plano(d.piso)}</td></tr>`).join('')
+      : '<tr><td colspan="8" class="dim" style="padding:16px 8px">Todavía no hay datos. Carga el reporte de Tradovate.</td></tr>');
+  $('tOps').innerHTML = '<tr><th>Sesión</th><th>Entrada</th><th>Salida</th><th>Lado</th><th class="n">Ctr.</th><th class="n">Precio entrada</th><th class="n">Precio salida</th><th class="n">Puntos</th><th class="n">Bruto</th><th class="n">Comisión</th><th class="n">Neto</th><th></th></tr>'
+    + (D.trades.length ? D.trades.map((t) => `<tr><td>${t.dia}</td><td>${t.fechaEntrada.slice(5)} ${t.horaEntrada.slice(0, 5)}</td><td>${t.horaSalida.slice(0, 5)}</td>
+      <td>${t.lado === 'C' ? '<span class="pos">▲ compra</span>' : '<span class="neg">▼ venta</span>'}</td><td class="n">${t.contratos}</td><td class="n">${t.entrada}</td><td class="n">${t.salida}</td>
+      <td class="n">${t.puntos > 0 ? '+' : ''}${t.puntos}</td><td class="n">${us(t.bruto)}</td><td class="n">${us(t.comision, t.comisionEstimada)}</td><td class="n"><b>${us(t.neto, t.comisionEstimada)}</b></td>
+      <td><button class="x" title="Quitar esta operación (si se cargó mal)" onclick="quitar('${encodeURIComponent(t.id)}')">✕</button></td></tr>`).join('')
+      : '<tr><td colspan="12" class="dim" style="padding:16px 8px">Sin operaciones.</td></tr>');
+  $('cargas').innerHTML = D.cargas.length ? 'Últimas cargas: ' + D.cargas.map((c) => `<span class="dim">${c.cuando.slice(0, 16).replace('T', ' ')} UTC · ${c.tipo === 'caja' ? 'Cash History' : 'Desempeño'}${c.nombre ? ' (' + c.nombre + ')' : ''} · ${c.nuevos} nuevas${c.repetidos ? ', ' + c.repetidos + ' repetidas' : ''}</span>`).join(' · ') : '';
+  curva();
+}
+function curva() {
+  const R = D.reglas, W = Math.max(320, $('curva').clientWidth || 600), H = 180, p = { l: 64, r: 12, t: 10, b: 22 };
+  const pts = [{ dia: 'inicio', saldo: R.saldoInicial, piso: R.saldoInicial - R.drawdown }, ...D.dias];
+  const vals = pts.flatMap((x) => [x.saldo, x.piso]).concat([R.saldoInicial + R.meta]);
+  const lo = Math.min(...vals) - 100, hi = Math.max(...vals) + 100;
+  const X = (i) => p.l + (pts.length < 2 ? 0 : i * (W - p.l - p.r) / (pts.length - 1)), Y = (v) => p.t + (hi - v) * (H - p.t - p.b) / (hi - lo);
+  const lin = (k) => pts.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(x[k]).toFixed(1)}`).join('');
+  const piso = pts.map((x, i) => `${i ? `L${X(i).toFixed(1)},${Y(pts[i - 1].piso).toFixed(1)}L` : 'M'}${X(i).toFixed(1)},${Y(x.piso).toFixed(1)}`).join('');
+  const marcas = [lo + 100, R.saldoInicial, R.saldoInicial + R.meta, hi - 100].filter((v, i, a) => a.indexOf(v) === i);
+  $('curva').innerHTML = `<svg width="${W}" height="${H}">
+    ${marcas.map((v) => `<line x1="${p.l}" x2="${W - p.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)" stroke-width="1"/><text x="4" y="${Y(v) + 3}">${Math.round(v).toLocaleString('es-CO')}</text>`).join('')}
+    <line x1="${p.l}" x2="${W - p.r}" y1="${Y(R.saldoInicial + R.meta)}" y2="${Y(R.saldoInicial + R.meta)}" stroke="var(--verde)" stroke-dasharray="4 4"/>
+    <text x="${W - p.r - 70}" y="${Y(R.saldoInicial + R.meta) - 4}" style="fill:var(--verde)">meta +3.000</text>
+    <path d="${piso}" fill="none" stroke="var(--rojo)" stroke-width="1.5" stroke-dasharray="3 3"/>
+    <path d="${lin('saldo')}" fill="none" stroke="var(--azul)" stroke-width="2"/>
+    ${pts.map((x, i) => `<circle cx="${X(i)}" cy="${Y(x.saldo)}" r="3" fill="var(--azul)"><title>${x.dia}: ${plano(x.saldo)}</title></circle>`).join('')}
+    ${pts.map((x, i) => (pts.length <= 12 || i % Math.ceil(pts.length / 12) === 0) ? `<text x="${X(i) - 14}" y="${H - 6}">${x.dia === 'inicio' ? 'inicio' : x.dia.slice(5)}</text>` : '').join('')}
+  </svg>`;
+}
+async function quitar(id) {
+  const r = await fetch('/api/mffu-real/quitar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: decodeURIComponent(id) }) }).then((x) => x.json());
+  $('msg').innerHTML = r.ok ? '<span class="dim">Operación quitada.</span>' : `<span class="neg">${r.error}</span>`;
+  cargar();
+}
+$('arch').onchange = async (ev) => {
+  const out = [];
+  for (const f of ev.target.files) {
+    const texto = await f.text();
+    const r = await fetch('/api/mffu-real/cargar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto, nombre: f.name }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+    out.push(r.ok ? `<span class="pos">✔ ${f.name}: ${r.tipo === 'caja' ? 'comisiones de ' + r.nuevos + ' día(s)' : r.nuevos + ' operación(es) nuevas'}${r.repetidos ? ', ' + r.repetidos + ' ya estaban' : ''}</span>` : `<span class="neg">✗ ${f.name}: ${r.error}</span>`);
+  }
+  $('msg').innerHTML = out.join('<br>'); ev.target.value = ''; cargar();
+};
+window.addEventListener('resize', () => D && curva());
+cargar(); setInterval(cargar, 60000);
+</script>
+</body>
+</html>

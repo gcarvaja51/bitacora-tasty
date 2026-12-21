@@ -17998,6 +17998,22 @@ app.post('/api/maestro/evento', async (req, res) => {
 // Hoja «3 en 1» de la Bitácora Futuros (10-dic, Guillermo: "una hoja que se llame 3 en 1, donde llevemos el registro de las 3
 // estrategias y hacerles seguimiento"): cada clic maestro con sus tres patas — MES en TradingView (fills reales), la cuenta C de la
 // prueba de fondeo (la operación nacida en TV) y el vertical del SPX (demo) — y el acumulado de cada una.
+// 20-dic-2026: cuenta REAL de MFFU en Tradovate (hoja «🏦 MFFU real» de la Bitácora Futuros). Solo registro: los datos entran con
+// los CSV de Tradovate (Desempeño y Cash History). No manda órdenes. src/mffu_real.js
+const mffuReal = require('./src/mffu_real');
+app.get('/api/mffu-real', (req, res) => {
+  try { res.json({ ok: true, ...mffuReal.resumen(DATA_DIR) }); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+app.post('/api/mffu-real/cargar', (req, res) => {
+  try {
+    const b = req.body || {}, texto = String(b.texto || '');
+    if (!texto || texto.length > 2 * 1024 * 1024) return res.status(400).json({ ok: false, error: 'falta el CSV o pesa más de 2 MB' });
+    res.json({ ok: true, ...mffuReal.cargar(DATA_DIR, texto, b.nombre) });
+  } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
+app.post('/api/mffu-real/quitar', (req, res) => {
+  try { mffuReal.quitar(DATA_DIR, String((req.body || {}).id || '')); res.json({ ok: true }); } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
 app.get('/api/maestro/registro', (req, res) => {
   try {
     const info = fondeoDemo.info(), cC = info.cuentas.find((x) => x.id === 'C');
