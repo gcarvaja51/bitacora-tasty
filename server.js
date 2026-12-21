@@ -14349,7 +14349,11 @@ async function velasApertura() {
   if (!v2) { try { v2 = await velasYahooConTiempo('2m', '5d'); f2 = 'yahoo'; } catch (e) { v2 = null; } }
   let v15 = velasSigmaConTiempo(SIGMA_VELAS15M_FILE, 15 * 60 * 1000, 1800), f15 = 'sigma';
   if (!v15) { try { v15 = await velasYahooConTiempo('15m', '10d'); f15 = 'yahoo'; } catch (e) { v15 = null; } }
-  return { v2: v2 ? v2.slice(-150) : null, v15: v15 ? v15.slice(-100) : null, fuente2m: f2, fuente15m: f15 };
+  // 21-dic: el gatillo va en velas de 1m (reversion_apertura.gatilloTfMin). Sigma no tiene 1m: Yahoo.
+  let v1 = null;
+  try { v1 = await velasYahooConTiempo('1m', '1d'); } catch (e) { v1 = null; }
+  return { v2: v2 ? v2.slice(-150) : null, v15: v15 ? v15.slice(-100) : null, v1: v1 && v1.length ? v1.slice(-120) : null,
+    fuente2m: f2, fuente15m: f15 };
 }
 
 // El filtro del dia se decide una vez (con la primera vela de 15m de hoy) y se
@@ -14390,12 +14394,12 @@ async function checkReversionAperturaVuelta() {
     if (hoyYa.length >= ap.maxTradesDia) return;
 
     const ahora = Date.now();
-    const { v2, v15, fuente2m, fuente15m } = await velasApertura();
-    if (!v15 || !v2) {
+    const { v2, v15, v1, fuente2m, fuente15m } = await velasApertura();
+    if (!v15 || !v2 || (ap.gatilloTfMin === 1 && !v1)) {
       if (aperturaUltimaVelaLog !== 'sin-velas') {
         aperturaUltimaVelaLog = 'sin-velas';
         logStrategyEvent({ strategyFamily: 'REVERSION', etTime, stage: 'APERTURA_SIN_VELAS', passed: false,
-          reason: `Sin velas utilizables (2m: ${v2 ? 'ok' : 'no'}, 15m: ${v15 ? 'ok' : 'no'}) ni en Sigma ni en Yahoo` });
+          reason: `Sin velas utilizables (2m: ${v2 ? 'ok' : 'no'}, 15m: ${v15 ? 'ok' : 'no'}, 1m: ${v1 ? 'ok' : 'no'}) ni en Sigma ni en Yahoo` });
       }
       return;
     }
@@ -14411,7 +14415,7 @@ async function checkReversionAperturaVuelta() {
     const dia = aperturaDiaMemo.dia;
     if (!dia.apto) return;
 
-    const ent = reversionApertura.evaluarEntrada(v2, dia, ahora, ap);
+    const ent = reversionApertura.evaluarEntrada(v2, dia, ahora, ap, ap.gatilloTfMin === 1 ? v1 : undefined);
     if (!ent.entra) {
       if (ent.velaT && ent.velaT !== aperturaUltimaVelaLog) {
         aperturaUltimaVelaLog = ent.velaT;
@@ -14445,7 +14449,8 @@ async function checkReversionAperturaVuelta() {
     const strategy = direction === 'BULLISH' ? 'BULL_PUT_SPREAD' : 'BEAR_CALL_SPREAD';
     const chainRes = await fetch(`http://localhost:${process.env.PORT||3000}/api/option-chain/SPX`);
     const chainData = await chainRes.json();
-    const strikes = findStrikesByDelta(chainData.expirations || [], strategy, ctx.spxPrice, '0DTE', cfg.targetDelta, cfg.spreadWidth);
+    const anchoAp = ap.spreadWidth || cfg.spreadWidth;   // 21-dic: 15 pts propios de la apertura
+    const strikes = findStrikesByDelta(chainData.expirations || [], strategy, ctx.spxPrice, '0DTE', cfg.targetDelta, anchoAp);
     if (!strikes || !strikes.shortStrike) {
       logStrategyEvent({ strategyFamily: 'REVERSION', etTime, stage: 'NO_STRIKES', passed: false,
         reason: `Apertura: no se encontraron strikes con delta ${cfg.targetDelta}`, snapshot: { ...ent } });
@@ -14453,7 +14458,7 @@ async function checkReversionAperturaVuelta() {
     }
     const contracts = 1;
     const signal = buildSignalSummary(strategy, strikes, {
-      valid: true, strategy, isCredit: true, expType: '0DTE', spreadWidth: cfg.spreadWidth, contracts,
+      valid: true, strategy, isCredit: true, expType: '0DTE', spreadWidth: anchoAp, contracts,
     }, {
       direction, spxPrice: ctx.spxPrice, vix: ctx.vix, ivRank: ctx.ivRank,
       gammaRegime: ctx.gex?.regime, callWall: ctx.gex?.callWall, putWall: ctx.gex?.putWall,

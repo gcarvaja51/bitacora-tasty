@@ -3379,7 +3379,9 @@ B) la versión SPX contra la versión "todo MES". Separar días con gap/movimien
 sin él. Con tan pocos días es probable que salga MUESTRA INSUFICIENTE: decidir igual si se junta
 muestra en sombra (calcular las dos y operar una).
 
-### REV-APERTURA-15 (21-dic-2026) — Reversión de apertura: spread de 15 puntos y salida a +$55 o al toque de la EMA 10 de 2m · REVERSION, impacto MEDIO — APROBADA, aplicar el viernes 25 o sábado 26-dic
+### REV-APERTURA-15 (21-dic-2026) — Reversión de apertura: spread de 15 puntos y gatillo en velas de 1 min · REVERSION, impacto MEDIO — ✅ APLICADA el 21-dic, rige desde el martes 22-dic (Guillermo: "programala ya, que empiece manana")
+
+> Tras el backtest se cambió lo aprobado: la salida a +$55 (antes de comisiones) se descartó porque cortaba las ganadoras (entrada de hoy + 15 pts: +$546 solo EMA contra +$196 con $55) y el gatillo pasó a velas de 1 min (24-nov→21-dic: +$206 en 2m contra +$520 en 1m). Salida: solo el toque de la EMA 10 de 2m, stop y time stop sin cambios. Ver CLAUDE.md § 3a.
 
 **Decisión de Guillermo (lunes 21-dic):** *"si, dejemosla asi, unica diferencia: hacemos spreads de 15 puntos con salida de 55 dolares o el toque a la ema 10 en 2 minutos, lo primero que ocurra"*.
 

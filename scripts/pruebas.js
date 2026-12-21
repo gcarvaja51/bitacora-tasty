@@ -715,6 +715,16 @@ seccion('La reversion de apertura (src/reversion_apertura.js)');
   chequear('sin spot no se entra a ciegas', RA.validarPrecioVivo(oct2, null).ok === false && RA.validarPrecioVivo(oct2, NaN).ok === false);
   chequear('la entrada real del backtest (largo 7678 vs EMA ~7690) sigue entrando con su propio cierre como spot',
     e.entra && RA.validarPrecioVivo(e, e.entrada).ok === true, JSON.stringify(e));
+  // 21-dic: gatillo en velas de 1m (la primera de 1m que rompe a la anterior), objetivo la EMA 10 de 2m, spread 15.
+  chequear('la apertura opera con gatillo de 1m y spread de 15 por defecto', RA.DEFAULTS.gatilloTfMin === 1 && RA.DEFAULTS.spreadWidth === 15);
+  const v1 = [[7680, 7681, 7676, 7677], [7677, 7678, 7672, 7673], [7673, 7674, 7671, 7672], [7672, 7676, 7671, 7675]]
+    .map(([o, h, l, c], i) => ({ t: T(28, 9, 30 + i), o, h, l, c }));
+  const a1 = T(28, 9, 34);   // la vela de 1m de las 9:33 cierra a las 9:34
+  const e1 = RA.evaluarEntrada(v2, dia, a1, {}, v1);
+  chequear('1m: cierre sobre el maximo de la vela de 1m anterior: entra LARGO al minuto', e1.entra === true && e1.lado === 'LARGO' && e1.gatilloTf === '1m' && e1.entrada === 7675, JSON.stringify(e1));
+  chequear('1m: stop en el extremo de las ultimas 10 velas de 1m menos 2', e1.entra && e1.stop === 7669);
+  chequear('1m: la vela de 1m en formacion NO cuenta', RA.evaluarEntrada(v2, dia, a1 - 1000, {}, v1).entra === false);
+  chequear('con gatilloTfMin 2 se ignoran las velas de 1m', RA.evaluarEntrada(v2, dia, a1, { gatilloTfMin: 2 }, v1).gatilloTf === '2m');
 }
 
 // El candado de una-vuelta-a-la-vez de la apertura. No se puede importar

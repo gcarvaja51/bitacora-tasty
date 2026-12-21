@@ -1077,7 +1077,8 @@ las EMAs de 15m, el precio se estira y vuelve a buscar la **EMA 10 de 2m**.
 | **Objetivo** | Tocar la EMA10 de 2m, **recalculada en vivo** por el monitor (`objetivoMovilEma10_2m`); si la serie no está fresca, la EMA congelada al entrar (`smaTarget`). `earlyExitPct` 1,0 en la ejecución |
 | **Stop** | Extremo de esas 5 velas ± 2 pts (`entryCandleLow`/`High`, nombres históricos) |
 | **Time stop** | 30 min (`timeStopVelas` 15 en la ejecución) |
-| **Instrumento** | El mismo: credit spread 0DTE, `smaReversion.targetDelta` 0,50 / `spreadWidth` 10, 1 contrato |
+| **Instrumento** | Credit spread 0DTE, `smaReversion.targetDelta` 0,50, **ancho 15** (`apertura.spreadWidth`, desde el 22-dic; antes heredaba el 10 de `smaReversion.spreadWidth`), 1 contrato |
+| **Gatillo en 1m (desde el 22-dic)** | `apertura.gatilloTfMin: 1`: la primera vela de **1 minuto** cerrada que rompe a la anterior, con el alejamiento medido en las últimas 10 velas de 1m (= 5 de 2m) contra la EMA10 de 2m; el objetivo sigue siendo la EMA10 de 2m. Velas de 1m de Yahoo (`velasApertura().v1`); sin ellas no entra. Decisión de Guillermo del 21-dic (*"programala ya, que empiece manana"*, excepción a la norma 2). Backtest 24-nov→21-dic (11 días, Black-Scholes con el VIX): gatillo 2m +$206 → 1m +$520; ancho 10 → 15 en 2m (14-ago→21-dic, 28 trades) +$299 → +$546. La salida a +$55 se descartó (cortaba las ganadoras). Scripts y datos en `gap_apertura_ema10_2m/backtest_2026-12-21/` |
 | **Cupo** | 1 trade por día (las `canceled` no cuentan: una orden que el sandbox no llenó no gasta el día) |
 | **Confirmación en vivo** | Antes de mandar la orden, `validarPrecioVivo`: si el spot ya tocó la EMA10 de 2m o ya pasó el stop, **no se entra** (`APERTURA_PRECIO_VIVO`). La vela cerrada decide el gatillo; el spot decide si todavía queda trade |
 | **Una vuelta a la vez** | `checkReversionApertura` tiene candado (`aperturaEnCurso`): sin él, tras un apagón la vuelta siguiente veía el cupo libre y apilaba entradas (3 en 1 min el 2-oct). Histórico § *La señal vieja y las 3 entradas apiladas* |
@@ -1133,6 +1134,8 @@ apertura.timeStopMin: 30
 apertura.ventanaDesdeMin: 570
 apertura.ventanaHastaMin: 614
 apertura.maxTradesDia: 1
+apertura.gatilloTfMin: 1
+apertura.spreadWidth: 15
 extBandMinPct: 0.10
 extBandMaxPct: 0.30
 requiereGammaPositivo: false

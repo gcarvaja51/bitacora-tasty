@@ -21,6 +21,7 @@
 // Todo lo de aca es puro (sin red, sin disco, sin reloj salvo el `ahoraMs` que
 // se pasa) para poder probarlo en scripts/pruebas.js.
 
+const PASO_1M = 60 * 1000;
 const PASO_2M = 2 * 60 * 1000;
 const PASO_15M = 15 * 60 * 1000;
 
@@ -38,6 +39,13 @@ const DEFAULTS = {
   ventanaDesdeMin: 9 * 60 + 30,   // inicio (ET) de la vela de 2m que puede gatillar
   ventanaHastaMin: 10 * 60 + 14,  // ultima vela de 2m (por su hora de inicio) que puede gatillar
   maxTradesDia: 1,
+  // 2026-12-21 (Guillermo, "programala ya, que empiece mañana"; excepción a la norma 2 autorizada por él):
+  // gatillo en velas de 1 min (la primera de 1m que cierra rompiendo a la anterior, alejamiento medido en las
+  // últimas 2 × velasAlejamiento velas de 1m) y spread de 15 pts. El objetivo sigue siendo la EMA 10 de 2m.
+  // Backtest 24-nov a 21-dic (11 días, Black-Scholes con el VIX): 2m +$206 → 1m +$520; ancho 10 → 15 en 2m
+  // (14-ago a 21-dic, 28 trades) +$299 → +$546. La salida a +$55 se descartó (cortaba las ganadoras).
+  gatilloTfMin: 1,          // 1 = velas de 1m para el gatillo (hace falta pasarle velas1); 2 = como antes
+  spreadWidth: 15,          // ancho propio de la apertura (antes heredaba smaReversion.spreadWidth = 10)
 };
 
 function conDefaults(cfg) {
@@ -131,14 +139,19 @@ function ema10_2m(velas2, ahoraMs) {
 
 // El gatillo, evaluado sobre la ULTIMA vela cerrada — igual que el backtest,
 // que recorria las velas y se quedaba con la primera que cumplia.
-function evaluarEntrada(velas2, dia, ahoraMs, cfgIn) {
+function evaluarEntrada(velas2, dia, ahoraMs, cfgIn, velas1) {
   const cfg = conDefaults(cfgIn);
-  const cerradas = velasCerradas(velas2, ahoraMs);
-  if (cerradas.length < 30) return { entra: false, motivo: `solo ${cerradas.length} velas de 2m cerradas (minimo 30 para la EMA10)` };
-  const e10 = ema(cerradas.map(x => x.c), 10);
+  const cerradas2 = velasCerradas(velas2, ahoraMs);
+  if (cerradas2.length < 30) return { entra: false, motivo: `solo ${cerradas2.length} velas de 2m cerradas (minimo 30 para la EMA10)` };
+  const e10_2 = ema(cerradas2.map(x => x.c), 10);
+  // Velas del gatillo: las de 1m si la regla lo pide y vienen (21-dic); si no, las de 2m como antes.
+  const en1m = cfg.gatilloTfMin === 1 && Array.isArray(velas1);
+  const cerradas = en1m ? velasDeSesion(velas1).filter(x => x.t + PASO_1M <= ahoraMs) : cerradas2;
+  const tf = en1m ? '1m' : '2m';
+  const nAlej = en1m ? cfg.velasAlejamiento * 2 : cfg.velasAlejamiento;
   const hoy = fechaET(ahoraMs);
   const iHoy = cerradas.findIndex(x => fechaET(x.t) === hoy);
-  if (iHoy < 0) return { entra: false, motivo: 'sin velas de 2m cerradas de hoy' };
+  if (iHoy < 0) return { entra: false, motivo: `sin velas de ${tf} cerradas de hoy` };
   const j = cerradas.length - 1;
   if (j - iHoy < 1) return { entra: false, motivo: 'hace falta una vela de hoy previa a la del gatillo' };
   const b = cerradas[j], pv = cerradas[j - 1];
@@ -147,16 +160,16 @@ function evaluarEntrada(velas2, dia, ahoraMs, cfgIn) {
   if (mIni < cfg.ventanaDesdeMin || mIni > cfg.ventanaHastaMin) {
     return { entra: false, fuera: true, motivo: `vela de las ${horaVela} fuera de la ventana` };
   }
-  const ema10 = e10[j];
+  const ema10 = e10_2.at(-1);              // la EMA 10 de 2m de la última vela de 2m cerrada (en 2m es la misma vela)
   const lado = b.c < ema10 ? 'LARGO' : 'CORTO';
-  const base = { velaT: b.t, horaVela, ema10: +ema10.toFixed(2), lado };
+  const base = { velaT: b.t, horaVela, ema10: +ema10.toFixed(2), lado, gatilloTf: tf };
   if (cfg.soloContraGap && dia) {
     const quiere = dia.direccionGap === 'ABAJO' ? 'LARGO' : dia.direccionGap === 'ARRIBA' ? 'CORTO' : null;
     if (quiere && lado !== quiere) {
       return { ...base, entra: false, motivo: `precio del lado ${lado} de la EMA10 de 2m; con gap ${dia.direccionGap} solo se opera ${quiere}` };
     }
   }
-  const desde = Math.max(iHoy, j - (cfg.velasAlejamiento - 1));
+  const desde = Math.max(iHoy, j - (nAlej - 1));
   const tramo = cerradas.slice(desde, j + 1);
   const minBajo = Math.min(...tramo.map(x => x.l));
   const maxAlto = Math.max(...tramo.map(x => x.h));
@@ -178,7 +191,7 @@ function evaluarEntrada(velas2, dia, ahoraMs, cfgIn) {
     stop: +stop.toFixed(2),
     riesgoPts: +Math.abs(entrada - stop).toFixed(2),
     objetivoPts: +Math.abs(ema10 - entrada).toFixed(2),
-    motivo: `alejamiento ${base.alejamiento} pts + giro en la vela de las ${horaVela}`,
+    motivo: `alejamiento ${base.alejamiento} pts + giro en la vela de ${tf} de las ${horaVela}`,
   };
 }
 
@@ -204,5 +217,5 @@ function validarPrecioVivo(ent, spot) {
 
 module.exports = {
   DEFAULTS, conDefaults, ema, fechaET, minutosET, velasDeSesion,
-  evaluarDia, evaluarEntrada, velasCerradas, ema10_2m, validarPrecioVivo, PASO_2M, PASO_15M,
+  evaluarDia, evaluarEntrada, velasCerradas, ema10_2m, validarPrecioVivo, PASO_1M, PASO_2M, PASO_15M,
 };
