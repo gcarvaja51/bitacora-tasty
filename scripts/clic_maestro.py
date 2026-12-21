@@ -281,7 +281,20 @@ class TV:
                 return s.startswith(PREFIJO)
             except Exception:
                 return "MES" in (t.get("title") or "")
-        tabs.sort(key=lambda t: 0 if es_mes(t) else 1)
+        # 20-dic-2026 (Guillermo pasó TradingView a Tradovate y Discord data seguía en PAPER): cada pestaña tiene su propio bróker y
+        # el vigilante se quedaba en una de Paper. Primero la de MES con un bróker real (no Paper), después MES con Paper, después el resto
+        def broker(t):
+            self.ws_url = t["webSocketDebuggerUrl"]
+            try:
+                return self._eval("(() => { try { const t = TradingViewApi.trading(); let b = t.activeBroker(); if (b && b.value) b = b.value(); return b && b.metainfo ? b.metainfo().title : '' } catch (e) { return '' } })()") or ""
+            except Exception:
+                return ""
+        def clave(t):
+            m, b = es_mes(t), broker(t)
+            real = bool(b) and "paper" not in b.lower()
+            return (0 if m else 2) + (0 if real else 1)
+        tabs.sort(key=clave)
+        self.revisado = time.time()
         for t in tabs:
             self.ws_url = t["webSocketDebuggerUrl"]
             try:
@@ -294,6 +307,9 @@ class TV:
         return False
 
     def leer(self):
+        # 20-dic: cada 30 s se vuelve a elegir la pestaña, por si Guillermo cambió de bróker (Paper ↔ Tradovate) en otra
+        if self.ws_url and time.time() - getattr(self, "revisado", 0) > 30:
+            self.ws_url = None
         if not self.ws_url and not self._buscar():
             return {"error": "TradingView sin bróker que conteste (¿abierto con el puerto de depuración y Paper Trading conectado?)"}
         try:
