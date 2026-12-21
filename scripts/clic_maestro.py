@@ -419,6 +419,45 @@ class TV:
         txt = ",".join(f"{int(e['t'] * 1000)}:{e['precio']}:{e['lado']}" for e in entradas if e.get("precio"))
         return self._eval_todas(JS_VELA % {"pre": PREFIJO, "txt": json.dumps(txt)})
 
+    # 21-dic-2026 (Guillermo: "haz tú todo el proceso de cargar desde tradovate"): las ejecuciones de MES de cada pestaña conectada a
+    # un bróker que no sea Paper (Tradovate), sin importar el destino elegido en Discord data. Van a la hoja «MFFU real».
+    JS_FILLS = """(async () => { try {
+      const t = TradingViewApi.trading(); let b = t.activeBroker(); if (b && b.value) b = b.value();
+      if (!b || !b.metainfo) return null; const tit = b.metainfo().title || ''; if (!tit || /paper/i.test(tit)) return null;
+      let acc = null; try { acc = String(b.currentAccount()) } catch (e) {}
+      const syms = new Set(['%s']); try { (await b.positions() || []).forEach((p) => p.symbol && syms.add(p.symbol)) } catch (e) {}
+      try { const s = TradingViewApi.activeChart().symbol(); if (/MES/.test(s) && !/1!$/.test(s)) syms.add(s) } catch (e) {}
+      const out = [];
+      for (const s of syms) { if (!/MES/.test(s)) continue; try { (await b.executions(s) || []).forEach((x) => out.push({ id: String(x.id), sim: x.symbolDisplayName || s.split(':').pop(), precio: x.price, qty: x.qty, side: x.side, time: x.time })) } catch (e) {} }
+      return JSON.stringify({ broker: tit, cuenta: acc, fills: out });
+    } catch (e) { return null } })()"""
+
+    def fills_reales(self):
+        sim = os.environ.get("MAESTRO_SIMBOLO_ORDEN", "CME_MINI:MESH2027")
+        out = {}
+        for t in requests.get(f"http://127.0.0.1:{self.puerto}/json", timeout=5).json():
+            if t.get("type") != "page" or "tradingview.com/chart" not in (t.get("url") or ""):
+                continue
+            try:
+                ws = websocket.create_connection(t["webSocketDebuggerUrl"], timeout=10, suppress_origin=True)
+                try:
+                    ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": self.JS_FILLS % sim, "returnByValue": True, "awaitPromise": True}}))
+                    while True:
+                        r = json.loads(ws.recv())
+                        if r.get("id") == 1:
+                            break
+                finally:
+                    ws.close()
+                v = r.get("result", {}).get("result", {}).get("value")
+                if v:
+                    j = json.loads(v)
+                    o = out.setdefault(j.get("cuenta") or "", {"broker": j.get("broker"), "fills": {}})
+                    for f in j.get("fills") or []:
+                        o["fills"][f["id"]] = f
+            except Exception:
+                continue
+        return out
+
     def _eval_todas(self, js):
         """Corre `js` en TODAS las pestañas de gráfico (11-dic: la del bróker no siempre es la que tiene los gráficos de MES)."""
         out = []
@@ -891,6 +930,17 @@ class Maestro:
 
     def vuelta(self):
         ahora = time.time()
+        # 21-dic: cada 60 s, las ejecuciones de Tradovate → hoja «MFFU real» (no depende del destino ni de la pestaña elegida)
+        if ahora - getattr(self, "ult_fills_real", 0) >= 60:
+            self.ult_fills_real = ahora
+            try:
+                for cuenta, o in self.tv.fills_reales().items():
+                    if o["fills"]:
+                        r = bitacora({"tipo": "fills_real", "cuenta": cuenta, "broker": o["broker"], "fills": list(o["fills"].values())}, timeout=10)
+                        if r.get("nuevos"):
+                            log.info("🏦 MFFU real: %s operación(es) nueva(s) de %s %s → hoja MFFU real", r["nuevos"], o["broker"], cuenta)
+            except Exception as e:
+                log.warning("MFFU real: no pude leer las ejecuciones de Tradovate (%s)", e)
         d = self.tv.leer()
         if d.get("error"):
             if d["error"] != self.err_tv:

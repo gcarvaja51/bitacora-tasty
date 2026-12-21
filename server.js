@@ -17903,6 +17903,8 @@ app.post('/api/maestro/evento', async (req, res) => {
   try {
     if (b.tipo === 'latido') { maestroDestino.estadoTv = null; return res.json({ ok: true, pedidos: maestro.latir(b.info), abiertas: fondeoDemo.abiertasTv(), cVivo: !!fondeoDemo.vivo.C, destino: maestroDestino.leer().destino }); }
     // 20-dic: el vigilante no encuentra una pestaña con el bróker elegido (p. ej. REAL sin Tradovate conectado): solo se anota, no consume pedidos
+    // 21-dic: ejecuciones de la pestaña de TradingView conectada a Tradovate → hoja «MFFU real» (src/mffu_real.js cargarFills)
+    if (b.tipo === 'fills_real') { try { return res.json({ ok: true, ...require('./src/mffu_real').cargarFills(DATA_DIR, Array.isArray(b.fills) ? b.fills.slice(0, 500) : [], String(b.cuenta || '')) }); } catch (e) { return res.json({ ok: false, error: e.message }); } }
     if (b.tipo === 'estado_tv') { maestroDestino.estadoTv = { error: String((b.info || {}).error || '').slice(0, 200), cuando: Date.now() }; return res.json({ ok: true, destino: maestroDestino.leer().destino }); }
     const fecha = fondeoDemo.sesionAhora().dia;
     if (b.tipo === 'abrir') {

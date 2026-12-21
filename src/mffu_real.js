@@ -111,8 +111,56 @@ function cargar(dataDir, texto, nombre) {
   return { tipo, nuevos, repetidos, dias: [...dias].sort() };
 }
 
+// 21-dic-2026 (Guillermo: "haz tú todo el proceso de cargar desde tradovate"): el vigilante del clic maestro lee las ejecuciones
+// de la pestaña de TradingView conectada a Tradovate (TradingViewApi broker.executions) y las manda aquí cada minuto. Se guardan por
+// id y se emparejan FIFO como el reporte «Desempeño» de Tradovate (una fila por cada par compra/venta, con la cantidad emparejada);
+// el id de la operación es el mismo del CSV, así que cargar después el CSV no duplica. Comisión estimada salvo Cash History.
+const horaET = (ms) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { fecha: `${p.year}-${p.month}-${p.day}`, hora: `${p.hour}:${p.minute}:${p.second}` };
+};
+function cargarFills(dataDir, fills, cuenta) {
+  const est = leer(dataDir);
+  est.fills = est.fills || {}; est.quitados = est.quitados || [];
+  let nuevosF = 0;
+  for (const f of fills || []) {
+    const id = String(f.id || ''), qty = +f.qty, precio = +f.precio, side = +f.side, time = +f.time;
+    if (!id || !(qty > 0) || !Number.isFinite(precio) || ![1, -1].includes(side) || !(time > 0) || est.fills[id]) continue;
+    est.fills[id] = { id, sim: String(f.sim || 'MES'), qty, precio, side, time, cuenta: cuenta || null }; nuevosF++;
+  }
+  // FIFO por símbolo sobre todos los fills guardados
+  const porSim = {};
+  for (const f of Object.values(est.fills).sort((a, b) => a.time - b.time || a.id.localeCompare(b.id))) (porSim[f.sim] = porSim[f.sim] || []).push(f);
+  let nuevos = 0; const dias = new Set();
+  for (const [sim, lista] of Object.entries(porSim)) {
+    const lotes = [];   // abiertos: { f, q }
+    for (const f of lista) {
+      let q = f.qty;
+      while (q > 0 && lotes.length && lotes[0].f.side !== f.side) {
+        const l = lotes[0], m = Math.min(q, l.q), ent = l.f, sal = f;
+        const largo = ent.side === 1, e = horaET(ent.time), x = horaET(sal.time);
+        const t = { simbolo: sim, lado: largo ? 'C' : 'V', contratos: m, entrada: ent.precio, salida: sal.precio,
+          fechaEntrada: e.fecha, horaEntrada: e.hora, fechaSalida: x.fecha, horaSalida: x.hora,
+          bruto: r2((sal.precio - ent.precio) * (largo ? 1 : -1) * m * 5), dia: diaSesion(x.fecha, x.hora),
+          idCompra: largo ? ent.id : sal.id, idVenta: largo ? sal.id : ent.id, origen: 'tv' };
+        t.id = `${t.simbolo}|${t.contratos}|${t.entrada}|${t.salida}|${t.fechaEntrada} ${t.horaEntrada.slice(0, 5)}|${t.horaSalida.slice(0, 5)}`;
+        if (!est.trades.some((y) => y.id === t.id || (y.idCompra && y.idCompra === t.idCompra && y.idVenta === t.idVenta)) && !est.quitados.includes(t.id)) { est.trades.push(t); nuevos++; dias.add(t.dia); }
+        l.q -= m; q -= m; if (l.q <= 0) lotes.shift();
+      }
+      if (q > 0) lotes.push({ f, q });
+    }
+  }
+  if (nuevosF || nuevos) {
+    est.trades.sort((a, b) => `${a.fechaSalida} ${a.horaSalida}`.localeCompare(`${b.fechaSalida} ${b.horaSalida}`));
+    if (nuevos) est.cargas.push({ cuando: new Date().toISOString(), nombre: 'TradingView (Tradovate) · automático', tipo: 'fills', nuevos, repetidos: 0, dias: [...dias].sort() });
+    guardar(dataDir, est);
+  }
+  return { nuevosFills: nuevosF, nuevos, dias: [...dias].sort() };
+}
+
 function quitar(dataDir, id) {
   const est = leer(dataDir), antes = est.trades.length;
+  est.quitados = [...(est.quitados || []), id].slice(-500);   // 21-dic: que los fills automáticos no la vuelvan a meter
   est.trades = est.trades.filter((t) => t.id !== id);
   if (est.trades.length === antes) throw new Error('no existe esa operación');
   guardar(dataDir, est);
@@ -150,4 +198,4 @@ function resumen(dataDir) {
   };
 }
 
-module.exports = { cargar, resumen, quitar, parseCSV, dinero, fechaHora, diaSesion, REGLAS, COMISION_LADO };
+module.exports = { cargar, cargarFills, resumen, quitar, parseCSV, dinero, fechaHora, diaSesion, REGLAS, COMISION_LADO };
