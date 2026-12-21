@@ -600,6 +600,7 @@ setInterval(() => {
     if (armado !== lado) { desarmar(); armado = lado; b.classList.add('confirmar'); b.querySelector('span').textContent = '¿' + (lado === 'C' ? 'COMPRAR' : 'VENDER') + ' ' + ctr + '?'; tArm = setTimeout(desarmar, 3500); return; }
     desarmar(); guardar('hiroCtrC', ctr);
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), lado, contratos: ctr, decision: 'manual' }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+    if (r.ok && r.enviadoTV) { aviso(`<b style="color:#60a5fa">⏳ Enviando a TV: ${lado === 'C' ? 'compra' : 'venta'} de ${ctr} MES…</b>`); seguirTV((ok) => aviso(txtTV(ok, true))); return; }
     aviso(r.ok ? `<b style="color:#22c55e">✓ ${lado === 'C' ? 'Compra' : 'Venta'} de ${r.decision.contratos} MES en ${r.decision.precio}</b> · cuenta C` : `<b style="color:#ef4444">${r.error || 'no se pudo'}</b>`);
     cargarDecisiones();
   }));
@@ -2446,7 +2447,7 @@ async function cargarDecisiones() {
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
 const BOT_CASILLA = ['botA', 'botB15', 'botB5', 'botD1', 'botD2', 'botD4'];   // 19-dic: entradas del bot por cuenta (B por temporalidad)
 const botCasilla = (t) => (t.cuenta === 'B' ? (+t.tt === 15 ? 'botB15' : 'botB5') : { A: 'botA', D: 'botD1', D2: 'botD2', D4: 'botD4' }[t.cuenta]);
-let hayAbiertasC = false, lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC = [], ejecucionesAB = [];
+let ctrAbiertosC = 0, hayAbiertasC = false, lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC = [], ejecucionesAB = [];
 function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;
   // 1-dic (Guillermo: "que haya una marca fucsia en la vela en que entro para saber cuál es"): entradas de C de la sesión
@@ -2463,6 +2464,7 @@ function pintarCuentaC(c) {
   const abiertas = h.abiertas || (h.abierta ? [h.abierta] : []);
   const usdAb = abiertas.reduce((x, a) => x + a.usd, 0);
   hayAbiertasC = abiertas.length > 0;
+  ctrAbiertosC = abiertas.reduce((x, a) => x + (a.contratos || 0), 0);
   // 8-dic (Guillermo: "que me muestres la cantidad de contratos abiertos en cada momento"): a.contratos ya baja cuando se cierra la mitad
   const ctrC = abiertas.filter((a) => a.lado === 'C').reduce((x, a) => x + a.contratos, 0), ctrV = abiertas.filter((a) => a.lado !== 'C').reduce((x, a) => x + a.contratos, 0);
   const ctrTxt = [ctrC ? `<b style="color:#26a69a">▲ ${ctrC} MES</b>` : '', ctrV ? `<b style="color:#ef5350">▼ ${ctrV} MES</b>` : ''].filter(Boolean).join(' ');
@@ -2545,6 +2547,7 @@ $('panelC').addEventListener('click', async (ev) => {
   if (si) {
     si.disabled = true; guardar('hiroCtrC', +si.dataset.c);
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), lado: si.dataset.l, contratos: +si.dataset.c, decision: 'manual' }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+    if (r.ok && r.enviadoTV) { $('mMsg').innerHTML = ' <b style="color:#60a5fa">⏳ Enviando a TV…</b>'; seguirTV((ok) => { $('mMsg').innerHTML = ' ' + txtTV(ok, true); }); return; }
     $('mMsg').innerHTML = r.ok ? ` <b style="color:#22c55e">✓ ${r.decision.lado === 'C' ? 'compra' : 'venta'} de ${r.decision.contratos} MES en ${r.decision.precio}</b>` : ` <b style="color:#ef4444">${r.error || 'no se pudo'}</b>`;
     cargarDecisiones(); return;
   }
@@ -2555,9 +2558,23 @@ $('panelC').addEventListener('click', async (ev) => {
     .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
   b.textContent = r.ok ? (r.cierreTV ? 'cerrando en TV…' : `cerrada en ${r.decision.cierre.precio}`) : '✕';   // 13-dic: entrada de TV → se cierra en TradingView
   if (!r.ok) { b.disabled = false; b.title = 'No se pudo: ' + r.error; }
+  if (r.ok && r.cierreTV) { seguirTV(); return; }
   cargarDecisiones();   // 3-dic: el servidor responde con la cuenta ya recalculada: se refresca en el acto
 });
 // 8-dic (Guillermo: "el cierre se demora demasiado en mostrarse"): con una posición abierta de C se pregunta cada 4 s (antes 15)
+// 21-dic (Guillermo: "cuando envío el trade en discord data se demora mucho en mostrarme que tomó la posición"): con el vigilante
+// vivo la orden sale en TV y C se registra con el fill (~5 s); la pantalla volvía a preguntar recién a los 15 s. Tras enviar una orden
+// o un cierre a TV se pregunta cada 1 s hasta que cambien los contratos abiertos de C (máximo 20 s); listo(ok) avisa el resultado.
+async function seguirTV(listo) {
+  const antes = ctrAbiertosC, t0 = Date.now();
+  while (Date.now() - t0 < 20000) {
+    await new Promise((ok) => setTimeout(ok, 1000));
+    try { await cargarDecisiones(); } catch {}
+    if (ctrAbiertosC !== antes) { listo && listo(true); return true; }
+  }
+  listo && listo(false); return false;
+}
+const txtTV = (ok, abrir) => ok ? `<b style="color:#22c55e">✓ ${abrir ? 'En posición' : 'Cerrada'}</b> · cuenta C` : `<b style="color:#f5a623">TV todavía no confirma: revisa TradingView</b>`;
 (function cicloDecisiones() { setTimeout(async () => { try { await cargarDecisiones(); } catch {} cicloDecisiones(); }, hayAbiertasC ? 4000 : 15000); })();
 setTimeout(cargarDecisiones, 4000);
 function marcaDecision(ctx, tt, s, x, yTop, w, h) {
@@ -2604,6 +2621,7 @@ function abrirDecision(a) {
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fecha: fechaSesion(), tt: a.tt, lado: s.lado, fin: s.fin, precio: s.c, decision, nota: $('pdNota').value, contratos }) })
       .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+    if (r.ok && r.enviadoTV) { $('pdMsg').innerHTML = '<b style="color:#60a5fa">⏳ Aprobada · enviando a TV…</b>'; seguirTV((ok) => { $('pdMsg').innerHTML = txtTV(ok, true); setTimeout(() => p.classList.remove('on'), 1800); }); return; }
     if (r.ok) {
       decisionesHoy.set(claveDec(a.tt, s.lado, s.fin), r.decision); pedirLienzo();
       $('pdMsg').innerHTML = decision === 'aprobar' ? `<b style="color:#22c55e">Aprobada</b>: C entra con ${r.decision.contratos || 6} MES en ${r.decision.precio != null ? fP(r.decision.precio.toFixed(2)) : '—'}` : '<b style="color:#ef4444">Rechazada</b> (queda para comparar)';
