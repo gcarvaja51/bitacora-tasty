@@ -100,15 +100,15 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
     <div id="libro-barra" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px;">
       <button class="libro-btn" data-libro="comparar" onclick="setLibro('comparar')">⚖ Comparar</button>
       <!-- 10-dic: Entradas Manuales fuera del selector (depuración; los verticales del clic maestro se ven en la hoja 3 en 1 de la Bitácora Futuros) -->
-      <button style="display:none" class="libro-btn" data-libro="manual" onclick="setLibro('manual')">✋ Entradas Manuales</button>
+      <button style="display:none" data-oculto="1" class="libro-btn" data-libro="manual" onclick="setLibro('manual')">✋ Entradas Manuales</button>
       <button class="libro-btn" data-libro="senales" onclick="setLibro('senales')">📣 Señales Sigma</button>
       <button class="libro-btn" data-libro="robot" onclick="setLibro('robot')">🤖 Robot SPX</button>
       <button class="libro-btn" data-libro="ironballs" onclick="setLibro('ironballs')">💣 Iron Balls</button>
       <!-- 9-dic-2026: US500 futuros sale de la Demo Tasty (apagado; código y datos guardados, US500_ENCENDIDO=1 en el servidor) -->
-      <button style="display:none" class="libro-btn" data-libro="us500" onclick="setLibro('us500')" title="Señal 15m/2m de Discord data sobre el precio del SPX, como un futuro de $5 por punto">📈 US500 futuros</button>
+      <button style="display:none" data-oculto="1" class="libro-btn" data-libro="us500" onclick="setLibro('us500')" title="Señal 15m/2m de Discord data sobre el precio del SPX, como un futuro de $5 por punto">📈 US500 futuros</button>
       <!-- 10-dic-2026: los dos libros de futuros salen del selector de la Demo Tasty (Guillermo: Noviembre simulado "déjalo en la sombra... no la pongas sobre la bitácora"; Futuros fondeo vive ahora en la Bitácora Futuros, /futuros.html, que lo carga en modo incrustado) -->
-      <button style="display:none" class="libro-btn" data-libro="fondeosim" onclick="setLibro('fondeosim')" title="Noviembre (2 al 27) simulado con las reglas de hoy: cuentas A y B. No es la prueba real">🧪 Futuros simulados</button>
-      <button style="display:none" class="libro-btn" data-libro="fondeo" onclick="setLibro('fondeo')" title="Prueba de fondeo: cuentas A, B, C y D en MES. En cada hoja eliges arriba una, varias o todas">🏁 Futuros fondeo</button>
+      <button style="display:none" data-oculto="1" class="libro-btn" data-libro="fondeosim" onclick="setLibro('fondeosim')" title="Noviembre (2 al 27) simulado con las reglas de hoy: cuentas A y B. No es la prueba real">🧪 Futuros simulados</button>
+      <button style="display:none" data-oculto="1" class="libro-btn" data-libro="fondeo" onclick="setLibro('fondeo')" title="Prueba de fondeo: cuentas A, B, C y D en MES. En cada hoja eliges arriba una, varias o todas">🏁 Futuros fondeo</button>
     </div>
     <div id="libro-cartel" style="margin-bottom:10px;padding:8px 14px;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:.02em;"></div>
     <!-- 2026-11-17: hojas que no dependen del libro marcado (herramientas) o que solo existen para el Robot SPX -->
@@ -1499,7 +1499,8 @@ function marcarLibro(libro) {
   document.querySelectorAll('.libro-btn').forEach((b) => {
     const on = b.dataset.libro === libro, c = LIBROS[b.dataset.libro].color;
     b.style.cssText = `padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid ${c};`
-      + (on ? `background:${c};color:#0b0e14;` : `background:transparent;color:${c};`);
+      + (on ? `background:${c};color:#0b0e14;` : `background:transparent;color:${c};`)
+      + (b.dataset.oculto ? 'display:none;' : '');   // 21-dic: los libros de futuros y Entradas Manuales no se muestran (el cssText les borraba el display:none)
   });
   const cartel = $('libro-cartel');
   if (cartel) {

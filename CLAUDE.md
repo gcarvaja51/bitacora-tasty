@@ -915,7 +915,7 @@ de $10.000 que **nunca se suman**. Visibles: **Señales Sigma** (`src/libro_sena
 `src/ironballs_demo.js`), más Comparar. Ocultos con `display:none` pero con código y datos:
 Entradas Manuales (ahí se guardan los verticales del clic maestro), La Rueda, Futuros fondeo y
 Futuros simulados (se ven en la Bitácora Futuros) y **US500 (apagado desde el 9-dic,
-`US500_ENCENDIDO=1` lo reenciende)**. Ninguno manda órdenes: llenan cruzando el spread en la
+`US500_ENCENDIDO=1` lo reenciende)**. **Ocultos de verdad desde el 21-dic** (`data-oculto` en el botón): `marcarLibro` reescribía el `style` de los botones y los volvía a mostrar; Guillermo: *"en bitácora de opciones solo quedan opciones"*. Ninguno manda órdenes: llenan cruzando el spread en la
 cadena de TastyTrade + `/orders/dry-run` (comisiones reales).
 
 - **Señales Sigma**: el lector (`ironballs/lector.js`, modo `sigma`, **corre en el PC**: la
