@@ -238,6 +238,7 @@
     <button data-tf="120">2h</button><button data-tf="240">4h</button><span id="tfLargos" title="Solo en MES 24h: velas del MES continuo (TastyTrade), con medias"><button data-tf="1440">1D</button><button data-tf="10080">1S</button><button data-tf="43200">1M</button></span>
   </div>
   <div class="seg" id="segMercado" title="SPX: el día de la bolsa (9:30–4 pm) con todo lo de Discord y las sugerencias de entrada. MES 24h: el futuro MES con la sesión completa de MFFU (desde las 6 pm), solo con lo que calculamos sobre el MES y las ejecuciones de las cuentas A, B y C"><button data-m="SPX">SPX</button><button data-m="MES">MES 24h</button></div>
+  <span id="cuentaTV" title="Dónde entran las órdenes del clic maestro: la cuenta conectada en TradingView del PC" style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;border:1px solid #444;background:#111;color:#aaa;white-space:nowrap">⚪ sin vigilante</span>
   <button class="bRepro" id="bDiv" title="Partir el gráfico en dos, como TradingView: izquierda la temporalidad mayor con todas las capas; derecha la menor, solo precio, EMAs y las entradas de 5m">▥ 2 pantallas</button>
   <div class="seg tf" id="tfsDer" title="Temporalidad de la pantalla derecha">
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
@@ -1132,6 +1133,24 @@ function recuadros() {
   $('gpEstado').style.top = capaOn('gp') && est.gp.hist && g && r.length ? (24 + $('recuadros').offsetHeight + 6) + 'px' : '24px';
   pintarTTD();
 }
+
+// 20-dic (Guillermo: "¿cómo saber si estoy en la cuenta real o en demo?"): aviso fijo de la cuenta conectada en TradingView del PC,
+// que es donde el clic maestro manda las órdenes. PAPER (verde) · REAL · MFFU (rojo) · sin vigilante (gris). Solo pantalla.
+async function pintarCuentaTV() {
+  const el = $('cuentaTV'); if (!el) return;
+  try {
+    const d = await fetch('/api/maestro/estado', { cache: 'no-store' }).then((r) => r.json());
+    const v = d && d.vigilante, edad = v && v.latido ? (Date.now() - Date.parse(v.latido)) / 1000 : 1e9, cta = (v && v.cuenta) || '';
+    let t = '⚪ sin vigilante', bg = '#111', co = '#aaa', bo = '#444';
+    if (edad <= 60 && cta) {
+      if (/paper/i.test(cta)) { t = '🟢 PAPER'; bg = '#052e16'; co = '#4ade80'; bo = '#16a34a'; }
+      else { t = '🔴 REAL · MFFU'; bg = '#450a0a'; co = '#fca5a5'; bo = '#dc2626'; }
+    } else if (edad <= 60) t = '⚪ vigilante sin cuenta';
+    el.textContent = t; Object.assign(el.style, { background: bg, color: co, borderColor: bo });
+    el.title = `Órdenes del clic maestro → ${cta || 'ninguna cuenta'}${v && v.posicion ? ' · posición en TV: ' + v.posicion : ''}${edad <= 60 ? '' : ' · el vigilante del PC no responde'}`;
+  } catch (e) { /* sin red: deja el último */ }
+}
+pintarCuentaTV(); setInterval(pintarCuentaTV, 15000);
 
 // ── TTD de plataformas (24-nov-2026, pedido de Guillermo) ─────────────────────────────────────────────────────────
 // Una fila por plataforma: 🟢 alcista · 🔴 bajista · ⚪ lateral, con la antigüedad del dato y una observación corta.
