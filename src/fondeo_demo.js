@@ -92,6 +92,10 @@ const CONFIG = {
     // maestro de las 10:22 (6 MES a 7.302,50) se cerró entera en TV a las 10:25:02 a 7.310; la mitad no alcanzó a llenarse antes
     // (C había tomado 7.310,50). La limit de la mitad se llenó después (corto 3, excluido aparte como error del sistema).
     { fecha: '2026-12-18', fin: 622, sinMitad: true, fija: true, cierre: { at: 625, precio: 7310 } },
+    // 21-dic (Guillermo: "entré en TV en una posición alcista con Tradovate... no la refleja la bitácora"; "sí", anotarla en C): el
+    // destino del clic maestro estaba en PAPER desde las 9:48 y el vigilante no miró la pestaña de Tradovate. Fills reales de TV
+    // (Tradovate D76273686): compra 6 MES 10:42:33 a 7.413 → venta 10:43:37 a 7.414,50.
+    { fecha: '2026-12-21', agregar: { lado: 'C', at: 642, precio: 7413, contratos: 6 }, fija: true, cierre: { at: 643, precio: 7414.5 } },
   ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
