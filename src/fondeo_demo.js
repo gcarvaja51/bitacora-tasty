@@ -96,6 +96,9 @@ const CONFIG = {
     // destino del clic maestro estaba en PAPER desde las 9:48 y el vigilante no miró la pestaña de Tradovate. Fills reales de TV
     // (Tradovate D76273686): compra 6 MES 10:42:33 a 7.413 → venta 10:43:37 a 7.414,50.
     { fecha: '2026-12-21', agregar: { lado: 'C', at: 642, precio: 7413, contratos: 6 }, fija: true, cierre: { at: 643, precio: 7414.5 } },
+    // 21-dic (Guillermo: "me parece que hice una compra de 12 contratos"): la compra de 10:58 (6 MES a 7.429,25 en Paper) convivió en C
+    // con una fantasma de 10:48 (excluida aparte) y el tope de −$890 cerró las dos a 7.420,32; en TV se cerró a 7.423,75 a las 11:01:21.
+    { fecha: '2026-12-21', fin: 658, sinMitad: true, fija: true, cierre: { at: 661, precio: 7423.75 } },
   ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y

@@ -17820,6 +17820,13 @@ app.post('/api/fondeo-demo/decision', async (req, res) => {
     // que registra C (al precio de TV), marca Discord data y abre el vertical. Sin vigilante, todo como antes.
     // 11-dic: con la cuenta C en STOP no se aprueba ni se manda nada a TradingView
     if ((b.decision === 'aprobar' || b.decision === 'manual') && fondeoDemo.enStop('C')) { const e = { ok: false, error: 'la cuenta C está en STOP (reanúdala en Prueba de fondeo)' }; if (b.nota === 'desde ntfy') ntfyFondeo({ title: '⛔ Cuenta C en STOP', message: e.error, priority: 3, tags: ['no_entry'] }); return res.json(e); }
+    // 21-dic (la compra fantasma de las 10:48): justo después de un reinicio (despliegue) el servidor no conoce el latido del vigilante
+    // y la orden caía directo en C sin pasar por TradingView. En el primer minuto de vida se espera hasta 6 s a que el vigilante se
+    // reporte; si no aparece, se rechaza en vez de anotarla en C a ciegas.
+    if (['aprobar', 'manual', 'cerrar'].includes(b.decision) && b.aTV !== false && !maestro.vivo() && process.uptime() < 90) {
+      for (let i = 0; i < 12 && !maestro.vivo(); i++) await new Promise((ok) => setTimeout(ok, 500));
+      if (!maestro.vivo()) return res.json({ ok: false, error: 'reconectando con TradingView (el servidor se acaba de reiniciar): intenta de nuevo en unos segundos' });
+    }
     if ((b.decision === 'aprobar' || b.decision === 'manual') && b.aTV !== false && maestro.vivo()) {
       const pd = maestro.pedir({ lado: String(b.lado || ''), contratos: Math.round(+b.contratos) || 6, senal: b.decision === 'aprobar' ? { tt: +b.tt, fin: +b.fin, fecha: String(b.fecha || '') } : null, nota: b.nota || '' });
       if (b.nota === 'desde ntfy') ntfyFondeo({ title: pd.ok ? `➡️ Enviada a TradingView: ${b.lado === 'C' ? 'compra' : 'venta'} ${pd.pedido.contratos} MES` : '⚠️ No se pudo', message: pd.ok ? 'La orden sale en TradingView; desde ahí se registra la cuenta C y el vertical.' : String(pd.error), priority: 3, tags: [pd.ok ? 'arrow_right' : 'warning'] });
