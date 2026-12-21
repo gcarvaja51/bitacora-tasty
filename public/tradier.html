@@ -1607,20 +1607,24 @@ async function cargarHojaLibro(fresco) {
 function lhRepintar() { const x = LH.datos && LH.datos.libros.find((l) => l.clave === libroActual); if (x && !x.error) pintarHojaLibro({ ...x, hoy: LH.datos.hoy }); }
 function lhMes(d) { LH.m += d; if (LH.m < 0) { LH.m = 11; LH.y--; } if (LH.m > 11) { LH.m = 0; LH.y++; } LH.dia = null; lhRepintar(); }
 function lhDia(dia) { LH.dia = LH.dia === dia ? null : dia; lhRepintar(); }
+const esGrupoReal = (g) => /^R · /.test(String(g || ''));   // 21-dic: cuenta real MFFU (src/filas_fondeo.js GRUPO_REAL)
 function lhGrupo(g) { LH.grupos = g === '' ? [] : LH.grupos.includes(g) ? LH.grupos.filter((x) => x !== g) : [...LH.grupos, g]; LH.dia = null; lhRepintar(); }
 
 function pintarHojaLibro(x) {
   const libro = libroActual, tab = hojaActual, L = LIBROS[libro];
   const grupos = [...new Set(x.filas.map((f) => f.grupo).filter(Boolean))].sort();
   LH.grupos = LH.grupos.filter((g) => grupos.includes(g));
-  if (LH.grupos.length === grupos.length) LH.grupos = [];
-  const filas = x.filas.filter((f) => !LH.grupos.length || LH.grupos.includes(f.grupo));
+  // 21-dic: la cuenta REAL de MFFU (grupo «R · MFFU real») no entra en «Todos» ni en el Acumulado: se ve con su botón
+  const simulados = grupos.filter((g) => !esGrupoReal(g));
+  if (!LH.grupos.some(esGrupoReal) && LH.grupos.length === simulados.length) LH.grupos = [];
+  const filas = x.filas.filter((f) => (!LH.grupos.length ? !esGrupoReal(f.grupo) : LH.grupos.includes(f.grupo)));
   const rotulo = libro === 'senales' ? 'Profe' : libro === 'ironballs' ? 'Fuente' : libro === 'us500' || libro === 'fondeo' || libro === 'fondeosim' ? 'Cuenta' : 'Sesión';
   const filtro = grupos.length > 1
     // 8-dic-2026 (Guillermo: "cualquiera de las 4 estrategias para analizarlas en conjunto o separadas"): botones que se
     // prenden y apagan, uno, varios o todos; antes era una lista de una sola opción.
     ? `<span class="filter-label">${rotulo}</span>` + [['', 'Todos'], ...grupos.map((g) => [g, g])].map(([g, t]) => { const on = g === '' ? !LH.grupos.length : LH.grupos.includes(g);
-        return `<button onclick="lhGrupo(this.dataset.g)" data-g="${escL(g)}" style="padding:4px 10px;border-radius:14px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${L.color};${on ? `background:${L.color};color:#0b0e14;` : `background:transparent;color:${L.color};`}">${escL(t)}</button>`; }).join(' ')
+        const cl = esGrupoReal(g) ? '#ef4444' : L.color;
+        return `<button onclick="lhGrupo(this.dataset.g)" data-g="${escL(g)}" title="${esGrupoReal(g) ? 'Cuenta real de MFFU en Tradovate (de los reportes cargados). No entra en Todos ni en el Acumulado' : ''}" style="padding:4px 10px;border-radius:14px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${cl};${on ? `background:${cl};color:#0b0e14;` : `background:transparent;color:${cl};`}">${esGrupoReal(g) ? '🔴 ' : ''}${escL(t)}</button>`; }).join(' ')
     : '';
   const cab = `<div class="filters" style="align-items:center;"><span style="font-weight:700;color:${L.color};font-size:13px;">${HOJAS_LIBRO[tab]} · ${L.nombre}</span>${filtro}
     <span style="margin-left:auto;font-size:11px;color:var(--muted);">Capital $${Number(x.capital).toLocaleString('en-US')} · saldo ${usdL(x.saldo)} · resultado neto de comisiones, día de Nueva York</span></div>`;
@@ -1880,11 +1884,13 @@ function curvasFuturosL(x) {
   if (!dias.length) return tarjetaL('Curvas', '<div style="color:var(--muted);font-size:12px;padding:6px 0;">Todavía no hay trades cerrados.</div>');
   const porGD = {}; cer.forEach((f) => { const g = f.grupo || '—'; (porGD[g] = porGD[g] || {})[f.dia] = (porGD[g][f.dia] || 0) + f.neto; });
   const r2 = (v) => Math.round(v * 100) / 100;
-  const totalDia = dias.map((d) => r2(grupos.reduce((a, g) => a + ((porGD[g] || {})[d] || 0), 0)));
+  // 21-dic: el Acumulado suma solo las simuladas; la real MFFU va como su propia línea (salvo que sea la única marcada)
+  const sumanAcum = grupos.some((g) => !esGrupoReal(g)) ? grupos.filter((g) => !esGrupoReal(g)) : grupos;
+  const totalDia = dias.map((d) => r2(sumanAcum.reduce((a, g) => a + ((porGD[g] || {})[d] || 0), 0)));
   let acum = 0, pico = 0, dd = 0; const acumT = [0];
   totalDia.forEach((v) => { acum = r2(acum + v); pico = Math.max(pico, acum); dd = Math.min(dd, acum - pico); acumT.push(acum); });
-  const capCuenta = todos.length ? (Number(x.capital) || 0) / todos.length : 0;
-  const series = grupos.map((g) => { let a = 0; return { nombre: g, color: PALETA_CURVAS[Math.max(0, todos.indexOf(g)) % PALETA_CURVAS.length],
+  const capCuenta = x.capitalCuenta || (todos.length ? (Number(x.capital) || 0) / todos.filter((g) => !esGrupoReal(g)).length : 0);
+  const series = grupos.map((g) => { let a = 0; return { nombre: g, color: esGrupoReal(g) ? '#ef4444' : PALETA_CURVAS[Math.max(0, todos.indexOf(g)) % PALETA_CURVAS.length],
     v: [0, ...dias.map((d) => (a = r2(a + ((porGD[g] || {})[d] || 0))))], dia: [null, ...dias.map((d) => (porGD[g] || {})[d] ?? null)],
     n: [null, ...dias.map((d) => cer.filter((f) => (f.grupo || '—') === g && f.dia === d).length || null)] }; });
   const varias = series.length > 1;
@@ -2225,6 +2231,21 @@ async function cargarLibroFondeo() {
         + `<div style="font-size:10px;color:var(--muted);margin-top:5px">Días operados ${c.diasOperados ?? 0} de ${c.diasMin ?? cfg.diasMin ?? 4}</div>`;
       return `<div class="kpi" style="cursor:pointer;border-top:3px solid #f472b6" onclick="LH.grupos=['${escL(g)}'];nav('history',document.querySelector('.nav-item[onclick*=&quot;history&quot;]'))"><div class="kpi-label" style="color:#f472b6">${escL(g)}</div>`
         + `<div class="kpi-val" style="color:${colorL(v - ini)}">${usdL(v)}</div><div class="kpi-sub">${escL(c.nombre || '')}<br>${(v - ini >= 0 ? '+' : '') + usdL(v - ini)} · ${c.trades ?? 0} operaciones${c.aciertoPct != null ? ' · ' + c.aciertoPct + '% ganadas' : ''} · ${escL(c.fase || '')}</div>${cumple}</div>`; }).join('');
+    // 21-dic: la cuenta REAL de MFFU (Tradovate, reportes CSV) en su propia tarjeta, primero
+    try {
+      const r = await (await fetch('/api/mffu-real')).json();
+      if (r && r.ok) {
+        const R = r.reglas || {}, barraR = (txt, val, tope, malo) => { const pct = tope ? Math.max(0, Math.min(100, 100 * val / tope)) : 0, col = malo ? (pct > 80 ? 'var(--red)' : pct > 50 ? '#f59e0b' : 'var(--green)') : (pct >= 100 ? 'var(--green)' : '#60a5fa');
+          return `<div style="font-size:10px;color:var(--muted);margin-top:5px;display:flex;justify-content:space-between"><span>${txt}</span><span>${usdL(val)} / ${usdL(tope)}</span></div><div style="height:6px;background:var(--border);border-radius:3px"><div style="height:6px;width:${pct.toFixed(0)}%;background:${col};border-radius:3px"></div></div>`; };
+        const g = 'R · MFFU real', gan = r.ganancia || 0;
+        k.innerHTML = `<div class="kpi" style="cursor:pointer;border-top:3px solid #ef4444" onclick="LH.grupos=['${g}'];nav('history',document.querySelector('.nav-item[onclick*=&quot;history&quot;]'))"><div class="kpi-label" style="color:#ef4444">🔴 ${g}</div>`
+          + `<div class="kpi-val" style="color:${colorL(gan)}">${usdL(r.saldo)}</div><div class="kpi-sub">Tradovate · ${escL(R.cuenta || '')}<br>${(gan >= 0 ? '+' : '') + usdL(gan)} · ${r.operaciones ?? 0} operaciones${r.operaciones ? ' · ' + Math.round(100 * (r.ganadas || 0) / r.operaciones) + '% ganadas' : ''} · ${r.aprobada ? 'aprobada' : r.quemada ? 'quemada' : 'en evaluación'}</div>`
+          + barraR('Meta de ganancia', Math.max(0, gan), R.meta || 3000, false)
+          + barraR('Drawdown usado', Math.max(0, (R.drawdown || 2000) - (r.aPiso ?? R.drawdown ?? 2000)), R.drawdown || 2000, true)
+          + (gan > 0 ? barraR(`Consistencia: mejor día ${r.consistenciaOk ? '✓' : '⚠'}`, r.mejorDia || 0, r.maxDiaPermitido, true) : '')
+          + `<div style="font-size:10px;color:var(--muted);margin-top:5px">Días operados ${r.diasOperados ?? 0} de ${R.diasMin ?? 4} · datos de los reportes cargados en «🏦 MFFU real»</div></div>` + k.innerHTML;
+      }
+    } catch (e) { /* sin cuenta real: solo las simuladas */ }
   } catch (e) { k.innerHTML = `<div style="color:var(--red);font-size:12px">No se pudo leer la prueba de fondeo: ${escL(e.message)}</div>`; }
 }
 

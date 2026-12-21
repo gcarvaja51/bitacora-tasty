@@ -9205,6 +9205,7 @@ app.get('/api/libros/filas', async (req, res) => {
     catch (e) { errores['Iron Balls'] = e.message; }
     if (US500_ACTIVO) try { d.us500 = us500Demo.resumen(); d.filasUs500 = filasUs500; } catch (e) { errores['US500 futuros'] = e.message; }
     try { d.fondeo = fondeoDemo.info(); d.filasFondeo = require('./src/filas_fondeo').filasFondeo; } catch (e) { errores['Futuros fondeo'] = e.message; }
+    try { d.mffuReal = require('./src/mffu_real').resumen(DATA_DIR); } catch (e) { d.mffuReal = null; }   // 21-dic: la cuenta real MFFU como grupo «R · MFFU real»
     // 8-dic-2026: noviembre simulado con las reglas de hoy (A y B; C no tiene decisiones pasadas y D no tiene MES de noviembre), libro
     // aparte para no mezclarlo con la prueba real. La simulación se calcula en segundo plano: la primera vez dice "calculando".
     try {

@@ -68,8 +68,29 @@ function filaAbierta(c, fecha, o, viva) {
   };
 }
 
+// 21-dic (Guillermo: "en todas las hojas de la prueba de fondeo, debemos poner como variable la cuenta de fondeo real"):
+// las operaciones de la cuenta REAL de MFFU en Tradovate (src/mffu_real.js, cargadas con los CSV) como un grupo más,
+// «R · MFFU real». NO entran al capital ni al saldo del libro, y en pantalla tampoco a «Todos» ni al Acumulado (ver GRUPO_REAL
+// en tradier.html): es dinero real y no se mezcla con las simulaciones. Se ve con su propio botón.
+const GRUPO_REAL = 'R · MFFU real';
+function filasMffuReal(real) {
+  const { diaSesion } = require('./mffu_real');
+  return ((real && real.trades) || []).map((t) => {
+    const ent = (t.horaEntrada || '').slice(0, 5), sal = (t.horaSalida || '').slice(0, 5), n = t.contratos || 0;
+    return {
+      grupo: GRUPO_REAL, dia: t.dia, diaApertura: diaSesion(t.fechaEntrada, t.horaEntrada) || t.dia,
+      descripcion: `${t.lado === 'C' ? 'Compra' : 'Venta'} · ${n} ${t.simbolo || 'MES'} (Tradovate)`,
+      abiertaAt: isoSesion(diaSesion(t.fechaEntrada, t.horaEntrada), ent), cerradaAt: isoSesion(t.dia, sal),
+      entrada: t.entrada, salida: t.salida, comisiones: r2(-(t.comision || 0)), neto: t.neto, latente: null, estado: 'cerrado',
+      motivo: `cuenta real MFFU${t.comisionEstimada ? ' · comisión estimada ≈' : ''}`, nota: null, extra: null,
+      futuro: { contratos: n, pts: t.puntos ?? null, riesgoPts: 20, r: n ? Math.round(100 * t.neto / (20 * 5 * n)) / 100 : null, mfe: null, mae: null },
+    };
+  });
+}
+
 // info = FondeoDemo.info(). Devuelve { capital, saldo, filas } con las cuatro cuentas juntas (grupo = cuenta).
-function filasFondeo(info) {
+// real (opcional) = mffu_real.resumen(): sus filas se agregan al final, fuera del capital y del saldo.
+function filasFondeo(info, real) {
   const C = (info && info.config) || {};
   // 16-dic (Guillermo: "en cuenta de fondeo hablar de 50.000 no es tan cierto... es como si tuviéramos una cuenta con 2000"):
   // el capital de cada cuenta es lo que de verdad se arriesga, el drawdown de MFFU ($2.000), y la rentabilidad se mide sobre eso
@@ -89,7 +110,8 @@ function filasFondeo(info) {
   }
   const capital = inicial * cuentas.length;
   const realizado = filas.reduce((x, f) => x + (f.estado === 'cerrado' ? f.neto || 0 : 0), 0);
+  if (real) filas.push(...filasMffuReal(real));
   return { capital, capitalCuenta: inicial, saldo: r2(capital + realizado), filas };
 }
 
-module.exports = { filasFondeo, isoSesion, grupoDe };
+module.exports = { filasFondeo, filasMffuReal, isoSesion, grupoDe, GRUPO_REAL };
