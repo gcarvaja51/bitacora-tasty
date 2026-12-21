@@ -1165,6 +1165,20 @@ function accionPrecio() {
   const c = cierres[cierres.length - 1].c, f2 = e10 > e20 && c > e10 && c > e20, f4 = e10 < e20 && c < e10 && c < e20;
   return { c: lado || (e10 > e20 ? 'V' : 'R'), ob: `${f2 ? 'fase 2' : f4 ? 'fase 4' : e10 > e20 ? 'fase 3' : 'fase 1'} · EMA10 ${e10.toFixed(2)} ${e10 > e20 ? '>' : '<'} EMA20 ${e20.toFixed(2)} · cierre ${c.toFixed(2)}` };
 }
+// 20-dic (Guillermo: "activa el semáforo en MES con la acción de precio"): en MES 24h la acción de precio sale de las velas de
+// 5 min del MES (EMA 10/20 + cierre, misma regla que la del SPX), 24 horas; las demás plataformas siguen siendo de la sesión de NY
+function accionPrecioMes() {
+  if (!mesData) return null;
+  const vm = velasMesTf([...(mesData.previas || []), ...(mesData.velas || [])], 5), b = baseVista();
+  if (vm.length < 21) return null;
+  let e10 = null, e20 = null, lado = null; const a10 = 2 / 11, a20 = 2 / 21;
+  for (const x of vm) {
+    e10 = e10 == null ? x.c : a10 * x.c + (1 - a10) * e10; e20 = e20 == null ? x.c : a20 * x.c + (1 - a20) * e20;
+    if (e10 > e20 && x.c > e10 && x.c > e20) lado = 'V'; else if (e10 < e20 && x.c < e10 && x.c < e20) lado = 'R';
+  }
+  const c = vm[vm.length - 1].c, f2 = e10 > e20 && c > e10 && c > e20, f4 = e10 < e20 && c < e10 && c < e20;
+  return { c: lado || (e10 > e20 ? 'V' : 'R'), ob: `MES 5m · ${f2 ? 'fase 2' : f4 ? 'fase 4' : e10 > e20 ? 'fase 3' : 'fase 1'} · EMA10 ${(e10 + b).toFixed(2)} ${e10 > e20 ? '>' : '<'} EMA20 ${(e20 + b).toFixed(2)} · cierre ${(c + b).toFixed(2)}` };
+}
 function filasTTD() {
   const spx = spxActual(), F = [];
   const fila = (pl, at, c, ob) => F.push({ pl, at, c, ob });
@@ -1172,8 +1186,9 @@ function filasTTD() {
   // Las fases van en el TTD de temporalidades (como el de TradingView).
   // Acción del precio (24-nov, Guillermo): cruce EMA 10/20 en la temporalidad que se está viendo (1m, 2m, 5m...), con las
   // mismas velas y el mismo cálculo que las medias dibujadas; cambia al elegir otra temporalidad. Va de primera.
-  const ap = accionPrecio();
-  if (ap) fila(`Acción precio ${tf === 60 ? '1h' : tf + 'm'}`, fecha + 'T' + hmDe(Math.round((ahoraT() % 86400) / 60)), ap.c, ap.ob);
+  const ap = esMes() ? accionPrecioMes() : accionPrecio();
+  if (esMes()) { if (ap) fila('Acción precio 5m (MES)', fecha + 'T' + hmDe(Math.round((ahoraT() % 86400) / 60)), ap.c, ap.ob); else fila('Acción precio 5m (MES)', null, null, 'sin velas suficientes'); }
+  else if (ap) fila(`Acción precio ${tf === 60 ? '1h' : tf + 'm'}`, fecha + 'T' + hmDe(Math.round((ahoraT() % 86400) / 60)), ap.c, ap.ob);
   else fila(`Acción precio ${tf === 60 ? '1h' : tf + 'm'}`, null, null, 'sin velas suficientes');
   // GexBot Classic: hacia dónde tira el imán (la barra de gamma más grande cerca del precio) y régimen respecto del flip
   const g = ultimo((x) => (x.gexbot_classic?.barras?.length || x.gexbot_classic?.flip ? x.gexbot_classic : null));
@@ -1282,7 +1297,9 @@ function pintarSemaforo() {
   // horario de NY de hoy (sin lecturas de Discord en vivo) las luces quedan todas apagadas. En reproducción se ven normales.
   const nyAhora = new Date().toLocaleString('en-CA', { timeZone: 'America/New_York', hour12: false }), hmNy = nyAhora.slice(12, 17);
   const sinDiscord = esMes() && corte == null && !(nyAhora.slice(0, 10) === fecha && hmNy >= '09:30' && hmNy <= '16:00');
-  const nV = sinDiscord ? 0 : F.filter((f) => f.vota && f.c === 'V').length, nR = sinDiscord ? 0 : F.filter((f) => f.vota && f.c === 'R').length;
+  // 20-dic (Guillermo): fuera de NY, en MES queda prendida solo la acción de precio del MES (5m, 24 h)
+  const apMes = sinDiscord ? F.find((f) => f.pl === 'Acción precio 5m (MES)') : null;
+  const nV = sinDiscord ? (apMes && apMes.c === 'V' ? 1 : 0) : F.filter((f) => f.vota && f.c === 'V').length, nR = sinDiscord ? (apMes && apMes.c === 'R' ? 1 : 0) : F.filter((f) => f.vota && f.c === 'R').length;
   // 17-dic (Guillermo): luces tipo Fórmula 1, ordenadas y sin huecos: arriba tantas verdes como plataformas alcistas,
   // abajo tantas rojas como bajistas (de 6). No importa cuál plataforma: el detalle está en la tabla (clic en el botón).
   const fila = (n, c) => '<span style="display:inline-flex;gap:3px">' + [0, 1, 2, 3, 4, 5].map((i) => `<span style="width:6px;height:6px;border-radius:50%;background:${i < n ? c : '#262626'};${i < n ? 'box-shadow:0 0 4px ' + c : ''}"></span>`).join('') + '</span>';
