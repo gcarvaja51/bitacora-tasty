@@ -389,6 +389,37 @@ class TV:
             b.append(f"stopLoss: {sl}")
         return self.accion(f"return await br.editPositionBrackets('{pos_id}', {{{', '.join(b)}}}) ?? 'ok';")
 
+    # 21-dic-2026 (Guillermo: "cuando muevo el stop loss o el take profit quedan como en gris y ya no puedo hacer nada en tv"):
+    # Tradovate en TradingView NO acepta TP/SL sobre la posición (supportPositionBrackets: false). editPositionBrackets dibujaba las
+    # líneas pero no creaba ninguna orden en Tradovate (la venta de 6 MES de las 7:13 pm quedó sin stop real), y al arrastrarlas
+    # TradingView esperaba una respuesta que no llegaba. Con esos brókers el TP y el SL van como órdenes reales (stop + límite).
+    def soporta_brackets_posicion(self):
+        if os.environ.get("MAESTRO_FORZAR_ORDENES") == "1":
+            return False
+        r = self.accion("const m = br.metainfo ? br.metainfo() : {}; return !!((m.configFlags || {}).supportPositionBrackets);")
+        return r is not False
+
+    def stop(self, sym, lado_salida, qty, precio):
+        side = 1 if lado_salida == "C" else -1
+        return self.accion(f"return await br.placeOrder({{symbol: '{sym}', side: {side}, qty: {int(qty)}, type: 3, stopPrice: {precio}}});")
+
+    def mover_orden(self, oid, lim=None, stop=None, qty=None):
+        cambios = ", ".join(x for x in (f"limitPrice: {lim}" if lim is not None else "", f"stopPrice: {stop}" if stop is not None else "",
+                                         f"qty: {int(qty)}" if qty is not None else "") if x)
+        return self.accion(f"const o = ((await br.orders()) || []).find(x => x.id === '{oid}'); if (!o) return 'err no está';"
+                           f" return await br.modifyOrder({{...o, {cambios}}}) ?? 'ok';")
+
+    def orden_nueva(self, poner, filtro):
+        """Pone una orden (poner = función) y devuelve (resultado, id de la orden nueva que cumple filtro), esperando hasta ~3 s."""
+        antes = {o["id"] for o in self.leer().get("ord", [])}
+        res = poner()
+        for _ in range(12):
+            nuevo = next((o for o in self.leer().get("ord", []) if o["id"] not in antes and filtro(o)), None)
+            if nuevo:
+                return res, nuevo["id"]
+            time.sleep(0.25)
+        return res, None
+
     def limite(self, sym, lado_salida, qty, precio):
         side = 1 if lado_salida == "C" else -1
         return self.accion(f"return await br.placeOrder({{symbol: '{sym}', side: {side}, qty: {int(qty)}, type: 1, limitPrice: {precio}}});")
@@ -569,14 +600,19 @@ class Maestro:
     # niveles que TradingView tiene ahora en las órdenes de la posición
     def niveles_tv(self, ords, lado):
         sal = -1 if lado == "C" else 1
-        tp = next((o["lim"] for o in ords if o["pt"] == 2 and o["type"] == 1), None)
-        sl = next((o["stop"] for o in ords if o["pt"] == 2 and o["type"] in (3, 4)), None)
+        if self.sis.get("modo") == "ordenes":   # 21-dic: Tradovate, TP y SL son órdenes sueltas con id conocido
+            tp = next((o["lim"] for o in ords if o["id"] == self.sis.get("tp_id")), None)
+            sl = next((o["stop"] for o in ords if o["id"] == self.sis.get("sl_id")), None)
+        else:
+            tp = next((o["lim"] for o in ords if o["pt"] == 2 and o["type"] == 1), None)
+            sl = next((o["stop"] for o in ords if o["pt"] == 2 and o["type"] in (3, 4)), None)
         mi = next((o for o in ords if o["pt"] != 2 and o["type"] == 1 and o["side"] == sal and o["id"] == self.sis.get("mitad_id")), None)
         # 17-dic-2026 (Guillermo: "en discord data veo 3 contratos... en trading view sigo viendo los 6"): si no se alcanzó a leer el id
         # de la mitad al ponerla (orden None), la orden limit suelta de salida ES la mitad: se adopta. Sin esto la mitad de TV y la de
         # C no se sincronizaban (C cerró 3 a 7.252,25 mientras en TV la mitad estaba en 7.256,75).
         if mi is None and self.sis.get("mitad") is not None:
-            sueltas = [o for o in ords if o["pt"] != 2 and o.get("pid") is None and o["type"] == 1 and o["side"] == sal]
+            sueltas = [o for o in ords if o["pt"] != 2 and o.get("pid") is None and o["type"] == 1 and o["side"] == sal
+                       and o["id"] not in (self.sis.get("tp_id"), self.sis.get("sl_id"))]
             if len(sueltas) == 1:
                 mi = sueltas[0]
                 self.sis["mitad_id"] = mi["id"]
@@ -620,6 +656,9 @@ class Maestro:
         self.sis = {}
         if not r.get("ok") or not n:
             return
+        if not self.tv.soporta_brackets_posicion():
+            self.poner_salidas(p, lado, n)
+            return
         res = self.tv.brackets(p["id"] or p["sym"], n.get("meta"), n.get("stop"))
         self.sis.update({"tp": n.get("meta"), "sl": n.get("stop")})
         log.info("   bracket TP %s / SL %s → %s", n.get("meta"), n.get("stop"), res)
@@ -634,6 +673,46 @@ class Maestro:
                 time.sleep(0.25)
             self.sis.update({"mitad": n["mitad"], "mitad_id": nuevo["id"] if nuevo else None, "mitad_q": n["mitadContratos"]})
             log.info("   mitad %s MES a %s → %s (orden %s)", n["mitadContratos"], n["mitad"], res, nuevo and nuevo["id"])
+
+    def poner_salidas(self, p, lado, n):
+        """21-dic: TP / SL / mitad como órdenes reales (brókers sin TP/SL de posición, p. ej. Tradovate). Stop por todos los
+        contratos; mitad límite por mitadContratos; TP límite por el resto. ajustar_cantidades los corrige cuando la posición cambia."""
+        sal, q = ("V" if lado == "C" else "C"), int(p["qty"])
+        sal_n = -1 if lado == "C" else 1
+        self.sis = {"modo": "ordenes", "tp": n.get("meta"), "sl": n.get("stop")}
+        mq = int(n.get("mitadContratos") or 0) if n.get("mitad") is not None else 0
+        if mq >= q:
+            mq = 0
+        if n.get("stop") is not None:
+            res, oid = self.tv.orden_nueva(lambda: self.tv.stop(p["sym"], sal, q, n["stop"]), lambda o: o["type"] in (3, 4) and o["side"] == sal_n)
+            self.sis["sl_id"] = oid
+            log.info("   SL (orden stop) %s MES a %s → %s (orden %s)", q, n["stop"], res, oid)
+        if mq:
+            res, oid = self.tv.orden_nueva(lambda: self.tv.limite(p["sym"], sal, mq, n["mitad"]), lambda o: o["type"] == 1 and o["side"] == sal_n)
+            self.sis.update({"mitad": n["mitad"], "mitad_id": oid, "mitad_q": mq})
+            log.info("   mitad %s MES a %s → %s (orden %s)", mq, n["mitad"], res, oid)
+        if n.get("meta") is not None:
+            res, oid = self.tv.orden_nueva(lambda: self.tv.limite(p["sym"], sal, q - mq, n["meta"]),
+                                           lambda o: o["type"] == 1 and o["side"] == sal_n and o["id"] != self.sis.get("mitad_id"))
+            self.sis["tp_id"] = oid
+            log.info("   TP (orden límite) %s MES a %s → %s (orden %s)", q - mq, n["meta"], res, oid)
+
+    def ajustar_cantidades(self, ords, q):
+        """21-dic (modo órdenes): la posición cambió (se llenó la mitad o se agregaron contratos) → stop por todo lo abierto y TP por lo
+        abierto menos la mitad que siga pendiente. Si el TP o el stop no tienen nada que cubrir, se cancelan."""
+        q = int(round(q))
+        mitad_viva = next((o for o in ords if o["id"] == self.sis.get("mitad_id")), None)
+        mq = int(mitad_viva["qty"]) if mitad_viva else 0
+        if not mitad_viva:
+            self.sis.pop("mitad_id", None)
+        for clave, objetivo in (("sl_id", q), ("tp_id", q - mq)):
+            o = next((x for x in ords if x["id"] == self.sis.get(clave)), None)
+            if not o or int(o["qty"]) == objetivo:
+                continue
+            if objetivo <= 0:
+                log.info("   %s sin contratos que cubrir: cancelar %s → %s", clave[:2].upper(), o["id"], self.tv.cancelar(o["id"]))
+            else:
+                log.info("   %s: %s → %s MES → %s", clave[:2].upper(), int(o["qty"]), objetivo, self.tv.mover_orden(o["id"], qty=objetivo))
 
     def sincronizar(self, ords):
         """TV ↔ C: lo que movió Guillermo en TV va a C; lo que movió C (stop que sigue, ajustes en Discord data) va a TV."""
@@ -659,7 +738,14 @@ class Maestro:
         tp_c, sl_c = c.get("meta"), c.get("stop")
         if (sl_c is not None and self.sis.get("sl") is not None and abs(sl_c - self.sis["sl"]) >= TICK / 2) or \
            (tp_c is not None and self.sis.get("tp") is not None and abs(tp_c - self.sis["tp"]) >= TICK / 2):
-            res = self.tv.brackets(self.pos["id"] or self.pos["sym"], tp_c, sl_c)
+            if self.sis.get("modo") == "ordenes":
+                res = []
+                if tp_c is not None and self.sis.get("tp_id") and abs(tp_c - (self.sis.get("tp") or 0)) >= TICK / 2:
+                    res.append(self.tv.mover_orden(self.sis["tp_id"], lim=tp_c))
+                if sl_c is not None and self.sis.get("sl_id") and abs(sl_c - (self.sis.get("sl") or 0)) >= TICK / 2:
+                    res.append(self.tv.mover_orden(self.sis["sl_id"], stop=sl_c))
+            else:
+                res = self.tv.brackets(self.pos["id"] or self.pos["sym"], tp_c, sl_c)
             log.info("   C → TV TP %s / SL %s → %s", tp_c, sl_c, res)
             self.sis.update({"tp": tp_c, "sl": sl_c})
         mi_c = c.get("mitad")
@@ -1028,6 +1114,8 @@ class Maestro:
                     toast("Clic maestro: la cuenta C cerró sola", f"cierro {int(p['qty'])} MES en TV → {res}")
                     ntfy("Clic maestro: C cerró sola", f"La cuenta C cerró la posición (tope, stop o meta); cerré {int(p['qty'])} MES en TradingView.", 4)
                     self.c_visto = None
+                if self.sis.get("modo") == "ordenes" and abs(p["qty"] - viejo_q) >= 0.5:
+                    self.ajustar_cantidades(d["ord"], p["qty"])
                 if ahora - self.ult_sync >= 2:
                     self.ult_sync = ahora
                     self.sincronizar(d["ord"])
