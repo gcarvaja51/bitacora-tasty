@@ -927,6 +927,14 @@ cadena de TastyTrade + `/orders/dry-run` (comisiones reales).
   **> 30 % peor** que el del profe, no se cierra: `pendiente_decision` con link por ntfy,
   WhatsApp y correo (Railway bloquea SMTP). Vencimientos al intrínseco desde las 16:05 ET.
   5491125371038 es **Facu Melo**.
+  **Llenado con límite al precio del profe (desde el 21-dic, Guillermo: *"no sirve de nada tener una entrada interesante o una
+  salida en un momento x si nosotros vamos colgados"*, excepción a la norma 2)**: antes se cruzaba pata por pata (−$7,50 por
+  entrada de mediana, −$972 en 45; −$671 solo por cruzar). Ahora entrada y salida esperan hasta 20 min
+  (`VENTANA_LIMITE_MIN`) un límite al precio publicado por el combo (`llenadoLimite`: al natural si ya llega, al precio del profe
+  si el medio lo alcanza); si no, cruzan como antes (y el cierre >30 % peor sigue pidiendo decisión). `entrada.como` /
+  `salida.como` = `natural` | `limite` | `cruce`. No aplica a rolls/ajustes. **Atraso del lector**: los huecos del 16–18-dic
+  (91–168 min) fueron el PC dormido (tapa cerrada, eventos Kernel-Power 42) y GOWA lento; un mensaje de horario de mercado
+  que llega > 5 min tarde manda un ntfy (máx. uno cada 30 min, `reg.atrasoMin`).
 - **Iron Balls**: spreads de crédito de 5 pts se abren a **10** (`IRONBALLS_ANCHO_PTS`, desde
   el 23-nov). Barrido cada 2 min de 9:45 a 16:00 ET. El 10-dic se arregló el parser de patas
   (`Call 7245 (Dec 7, 2026 · SPXW PM)`): desde el ~17-nov no leía ninguna apertura de Pipe.

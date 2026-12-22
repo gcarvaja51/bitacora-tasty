@@ -129,6 +129,20 @@ function compararConProfe(cp, neto) {
   return { profe, nuestro: neto, peor, pct };
 }
 
+// 21-dic-2026 (Guillermo: "no sirve de nada tener una entrada interesante o una salida en un momento x si nosotros vamos
+// colgados"): hasta hoy el demo cruzaba el spread PATA POR PATA (compra al ask, vende al bid) y quedaba ~$7,50 peor que el profe
+// en cada entrada (−$972 en 45; −$671 solo por cruzar). Ahora la entrada y la salida van como LÍMITE AL PRECIO DEL PROFE por el
+// combo: se llena si el natural ya llega al precio (al natural, que es mejor) o si el precio medio lo alcanza (al precio del profe).
+// Si en VENTANA_LIMITE_MIN no se llenó, se cruza como antes. + = entra plata (crédito +, débito −).
+const VENTANA_LIMITE_MIN = 20;
+const ATRASO_AVISO_MIN = 5;   // 21-dic: un mensaje del canal que llega más tarde que esto avisa
+function llenadoLimite(objetivo, natural, medio) {
+  if (objetivo == null || !Number.isFinite(objetivo) || natural == null) return null;
+  if (natural >= objetivo - 1e-9) return { precio: r3(natural), como: 'natural' };
+  if (medio != null && medio >= objetivo - 1e-9) return { precio: r3(objetivo), como: 'limite' };
+  return null;
+}
+
 // Copia del trade sin la clave del link (lo que se muestra en pantallas públicas).
 function sinClave(t) {
   if (!t || !t.decision || t.decision.clave === undefined) return t;
@@ -151,7 +165,8 @@ function mismaPata(pg, pd, mensajeAt) {
 
 function crearLibroSenales({ dataDir, cotizar, dryRun, calendario, ahora = () => new Date(), capital = CAPITAL,
                              archivo = 'libro_senales.json', avisar = () => {}, interpretar = null,
-                             topeMargen = TOPE_MARGEN, pedirDecision = () => {}, precioSubyacente = null }) {
+                             topeMargen = TOPE_MARGEN, pedirDecision = () => {}, precioSubyacente = null,
+                             ventanaLimiteMin = VENTANA_LIMITE_MIN }) {
   const ARCHIVO = path.join(dataDir, archivo);
   const vacio = () => ({ capital, creado: ahora().toISOString(), trades: [], alertas: [] });
   const cargar = () => { try { return JSON.parse(fs.readFileSync(ARCHIVO, 'utf8')); } catch (e) { return vacio(); } };
@@ -188,8 +203,18 @@ function crearLibroSenales({ dataDir, cotizar, dryRun, calendario, ahora = () =>
       return 'RECHAZADA';
     }
     const c = await cotizar(t.patas.map((p) => p.sym));
-    const neto = c ? netoCruzando(t.patas, c.q, 'abrir') : null;
-    if (neto == null) { t.ultimoIntento = 'TastyTrade no cotizó todas las patas'; return 'ESPERA'; }
+    const natural = c ? netoCruzando(t.patas, c.q, 'abrir') : null;
+    if (natural == null) { t.ultimoIntento = 'TastyTrade no cotizó todas las patas'; return 'ESPERA'; }
+    // 21-dic: límite al precio publicado por el profe; pasados VENTANA_LIMITE_MIN, se cruza
+    const medioA = netoAlMedio(t.patas, c.q, 'abrir');
+    const lim = ventanaLimiteMin > 0 && llenadoLimite(Number.isFinite(t.netoPublicado) ? t.netoPublicado : null, natural, medioA);
+    const minSenal = (now - new Date(t.mensajeAt)) / 60000;
+    if (ventanaLimiteMin > 0 && !lim && Number.isFinite(t.netoPublicado) && minSenal < ventanaLimiteMin) {
+      t.ultimoIntento = `límite a ${t.netoPublicado} (precio del profe): medio ${medioA}, natural ${natural}`;
+      return 'ESPERA';
+    }
+    const neto = lim ? lim.precio : natural;
+    const comoEntra = lim ? lim.como : 'cruce';
     const dr = await dryRun(cuerpoOrden(t.patas, neto, true));
     if (!dr.ok) {
       if (dr.tipo === 'rechazo') {
@@ -210,7 +235,7 @@ function crearLibroSenales({ dataDir, cotizar, dryRun, calendario, ahora = () =>
     }
     t.margen = margen; t.margenFuente = dr.margen != null ? 'tastytrade' : 'perdida_maxima';
     t.estado = 'abierta';
-    t.entrada = { at: now.toISOString(), precio: neto, alMedio: netoAlMedio(t.patas, c.q, 'abrir'),
+    t.entrada = { at: now.toISOString(), precio: neto, alMedio: medioA, natural, como: comoEntra,
                   fees: dr.fees != null ? dr.fees : feesEstimadas(t.patas, true), feesEstimadas: dr.fees == null,
                   minutosDesdeSenal: Math.round((now - new Date(t.mensajeAt)) / 60000) };
     delete t.ultimoIntento;
@@ -223,10 +248,21 @@ function crearLibroSenales({ dataDir, cotizar, dryRun, calendario, ahora = () =>
     const now = ahora();
     if (!calendario.enHorarioDeMercado(now)) { t.ultimoIntento = 'mercado cerrado'; return 'ESPERA'; }
     const c = await cotizar(t.patas.map((p) => p.sym));
-    const neto = c ? netoCruzando(t.patas, c.q, 'cerrar') : null;
-    if (neto == null) { t.ultimoIntento = 'TastyTrade no cotizó todas las patas'; return 'ESPERA'; }
+    const natural = c ? netoCruzando(t.patas, c.q, 'cerrar') : null;
+    if (natural == null) { t.ultimoIntento = 'TastyTrade no cotizó todas las patas'; return 'ESPERA'; }
+    // 21-dic: con cierre del profe, límite a SU precio por VENTANA_LIMITE_MIN (desde su mensaje); si llena, no hace falta decisión
+    const cp = t.cierrePublicado;
+    const medioC = netoAlMedio(t.patas, c.q, 'cerrar');
+    const objC = cp && cp.precio != null && cp.efecto ? (cp.efecto === 'debito' ? -Math.abs(cp.precio) : Math.abs(cp.precio)) : null;
+    const limC = ventanaLimiteMin > 0 && !(t.decision && t.decision.accion === 'cerrar') ? llenadoLimite(objC, natural, medioC) : null;
+    if (ventanaLimiteMin > 0 && !limC && objC != null && !(t.decision && t.decision.accion === 'cerrar') && cp.mensajeAt &&
+        (now - new Date(cp.mensajeAt)) / 60000 < ventanaLimiteMin) {
+      t.ultimoIntento = `límite a ${objC} (cierre del profe): medio ${medioC}, natural ${natural}`;
+      return 'ESPERA';
+    }
+    const neto = limC ? limC.precio : natural;
     // Cierre del profe con una diferencia de más del 30%: no se cierra, decide Guillermo (link por WhatsApp y correo).
-    if (t.cierrePublicado && !(t.decision && t.decision.accion === 'cerrar')) {
+    if (!limC && t.cierrePublicado && !(t.decision && t.decision.accion === 'cerrar')) {
       const ev = compararConProfe(t.cierrePublicado, neto);
       if (ev && ev.pct > UMBRAL_DECISION) {
         t.estado = 'pendiente_decision';
@@ -248,7 +284,7 @@ function crearLibroSenales({ dataDir, cotizar, dryRun, calendario, ahora = () =>
     try { dr = await dryRun(cuerpoOrden(t.patas, neto, false)); } catch (e) { dr = { ok: false, detalle: e.message }; }
     const fees = dr.ok && dr.fees != null ? dr.fees : feesEstimadas(t.patas, false);
     const pnl = r2(cajaDe(t) + neto * 100 - fees);
-    t.salida = { at: now.toISOString(), precio: neto, fees, feesEstimadas: !(dr.ok && dr.fees != null) };
+    t.salida = { at: now.toISOString(), precio: neto, natural, alMedio: medioC, como: limC ? limC.como : 'cruce', fees, feesEstimadas: !(dr.ok && dr.fees != null) };
     t.pnlRealizado = r2((t.pnlRealizado || 0) + pnl);
     t.estado = 'cerrada'; t.cerradaAt = now.toISOString();
     delete t.ultimoIntento;
@@ -526,6 +562,17 @@ function crearLibroSenales({ dataDir, cotizar, dryRun, calendario, ahora = () =>
       if (imagenB64) p = { profe: p.profe, mensajeAt, tipo: 'gestion', ok: false, foto: true };   // una foto siempre es gestión a interpretar
       const reg = { alertId, mensajeAt, recibidaAt: ahora().toISOString(), profe: p.profe, tipo: p.tipo,
                     texto: String(texto).slice(0, 600), ...(imagenB64 ? { foto: true } : {}) };
+      // 21-dic (Guillermo: "veo que entramos y salimos tarde"): los cierres del 16 al 18-dic llegaron 91–168 min tarde porque el PC
+      // del lector estaba dormido (tapa cerrada) o el WhatsApp del PC no respondía. Un mensaje de horario de mercado que llega más de
+      // ATRASO_AVISO_MIN tarde avisa (uno cada 30 min como mucho) para que se note el mismo día.
+      const atraso = (ahora() - new Date(mensajeAt)) / 60000;
+      if (atraso > ATRASO_AVISO_MIN && calendario.enHorarioDeMercado(new Date(mensajeAt))) {
+        reg.atrasoMin = Math.round(atraso);
+        if (!L.ultimoAvisoAtraso || ahora() - new Date(L.ultimoAvisoAtraso) > 30 * 60000) {
+          L.ultimoAvisoAtraso = ahora().toISOString();
+          try { avisar(`El mensaje de ${p.profe || 'un profe'} llegó ${Math.round(atraso)} min tarde al demo. ¿El PC del lector está dormido (tapa cerrada) o el WhatsApp del PC no responde?`, '⏰ Señales Sigma: mensajes atrasados'); } catch (e) {}
+        }
+      }
       let res;
       if (p.tipo === 'roll' && p.ok !== false && (p.cerrar === null || (p.cerrar || []).length || (p.abrir || []).length)) {
         if (p.formato === 'alerta' && !p.abrir.length) res = { estado: 'REVISION', motivo: 'roll sin patas nuevas legibles' };
@@ -835,4 +882,4 @@ function crearLibroSenales({ dataDir, cotizar, dryRun, calendario, ahora = () =>
 }
 
 module.exports = { crearLibroSenales, netoCruzando, netoAlMedio, cuerpoOrden, feesEstimadas, pataDesdeOcc, cajaDe,
-                   compararConProfe, CAPITAL, TOPE_MARGEN, UMBRAL_DECISION };
+                   compararConProfe, llenadoLimite, VENTANA_LIMITE_MIN, CAPITAL, TOPE_MARGEN, UMBRAL_DECISION };

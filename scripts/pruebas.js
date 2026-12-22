@@ -2212,6 +2212,18 @@ seccion('Señales Sigma: lectura de las alertas (src/sigma_senales.js)');
     sg.venceVentana('2026-11-13T21:04:00Z', calS).toISOString() === '2026-11-16T15:00:00.000Z');
 }
 
+seccion('Señales Sigma: límite al precio del profe (21-dic)');
+{
+  const ls = require('../src/libro_senales');
+  const L = ls.llenadoLimite;
+  chequear('crédito: el natural no llega pero el medio sí → llena al precio del profe', JSON.stringify(L(1.69, 1.60, 1.70)) === '{"precio":1.69,"como":"limite"}');
+  chequear('crédito: el natural ya paga más que el profe → llena al natural', JSON.stringify(L(1.69, 1.75, 1.80)) === '{"precio":1.75,"como":"natural"}');
+  chequear('débito: ni el medio llega al precio del profe → no llena', L(-1.05, -1.12, -1.08) === null);
+  chequear('cierre a débito: medio −1,15 alcanza el −1,18 del profe → llena a −1,18', JSON.stringify(L(-1.18, -1.25, -1.15)) === '{"precio":-1.18,"como":"limite"}');
+  chequear('sin precio del profe → no hay límite', L(null, 1, 1) === null);
+  chequear('la ventana del límite es de 20 minutos', ls.VENTANA_LIMITE_MIN === 20);
+}
+
 seccion('Señales Sigma: el libro demo (src/libro_senales.js, TastyTrade falso)');
 {
   const ls = require('../src/libro_senales');
@@ -2227,7 +2239,7 @@ seccion('Señales Sigma: el libro demo (src/libro_senales.js, TastyTrade falso)'
     body.legs[0].symbol === 'SPX   261218P07500000' && body.legs[0].action === 'Sell to Open' && body['price-effect'] === 'Credit');
   let reloj = new Date('2026-11-13T16:27:00Z');                 // 2 min después de la señal de Facu
   const rutas = [];
-  const libro = ls.crearLibroSenales({
+  const libro = ls.crearLibroSenales({ ventanaLimiteMin: 0,
     dataDir: dir, calendario: calS, ahora: () => reloj,
     cotizar: async () => ({ q: q0 }),
     dryRun: async (b) => { rutas.push(b['price-effect']); return { ok: true, fees: 2.28 }; },
@@ -2297,7 +2309,7 @@ seccion('Señales Sigma: margen, rolls y ajustes (2026-11-18)');
     SOFI261218P00016000: { bid: 0.50, ask: 0.54, mark: 0.52 },
   };
   let margenPorOrden = 250;
-  const libro = ls.crearLibroSenales({
+  const libro = ls.crearLibroSenales({ ventanaLimiteMin: 0,
     dataDir: dir, calendario: calS, ahora: () => reloj, capital: 1000,
     cotizar: async () => ({ q: Q }),
     dryRun: async (b) => ({ ok: true, fees: b.legs.length * 1.13, margen: margenPorOrden }),
@@ -2403,7 +2415,7 @@ seccion('Señales Sigma: una foto con varios rolls (2026-11-19, "Gestion SOFI y 
     SOFI261120P00016000: { bid: 2.30, ask: 2.36 }, SOFI261218P00016000: { bid: 2.48, ask: 2.52 },
     MARA261120P00007000: { bid: 0.70, ask: 0.72 }, MARA261218P00007000: { bid: 1.13, ask: 1.16 },
   };
-  const libro = ls.crearLibroSenales({
+  const libro = ls.crearLibroSenales({ ventanaLimiteMin: 0,
     dataDir: dir, calendario: calS, ahora: () => reloj, capital: 10000,
     cotizar: async () => ({ q: Q }),
     dryRun: async (b) => ({ ok: true, fees: b.legs.length * 1.13, margen: 300 }),
@@ -2438,7 +2450,7 @@ seccion('Señales Sigma: vencimientos (liquidación al intrínseco, 2026-11-19)'
       SPXW261120C07385000: { bid: 2.90, ask: 3.00 }, SPXW261120C07395000: { bid: 2.35, ask: 2.45 },
       SPXW261120P07035000: { bid: 9.30, ask: 9.40 }, SPXW261120P07025000: { bid: 8.40, ask: 8.50 },
     };
-    st.libro = ls.crearLibroSenales({
+    st.libro = ls.crearLibroSenales({ ventanaLimiteMin: 0,
       dataDir: dir, calendario: calS, ahora: () => st.reloj, capital: 10000,
       cotizar: async () => ({ q: Q }),
       dryRun: async (b) => ({ ok: true, fees: b.legs.length * 1.13, margen: 300 }),
@@ -2569,7 +2581,7 @@ seccion('Señales Sigma: SPX PM y cierres a decisión de Guillermo (2026-11-19)'
     [S(7035, 'P')]: { bid: 9.30, ask: 9.40 }, [S(7025, 'P')]: { bid: 8.40, ask: 8.50 },
   };
   const pedidas = [];
-  const libro = ls.crearLibroSenales({
+  const libro = ls.crearLibroSenales({ ventanaLimiteMin: 0,
     dataDir: dir, calendario: calS, ahora: () => reloj,
     cotizar: async () => ({ q: Q }),
     dryRun: async () => ({ ok: true, fees: 6.88, margen: 1000 }),
