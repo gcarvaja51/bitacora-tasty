@@ -47,8 +47,8 @@ const AUTORES = {
 const VENTANA_IRONBALLS = [9 * 60 + 30, 16 * 60];   // 21-dic: 9:45 → 9:30 (Pipe publica a veces antes de las 9:45; las que vencen otro día se aceptan desde las 9:30)
 const VENTANA_SIGMA = [9 * 60 + 30, 16 * 60];
 const TODAS_FUENTES = [
-  { id: 'canal', cuenta: 'usa', jid: '120363233546136336@g.us', grupo: 'Canal Oficial', modo: 'pipe', ventana: VENTANA_IRONBALLS },
-  { id: 'vip', cuenta: 'usa', jid: '120363399540609677@g.us', grupo: 'Chat VIP', modo: 'pipe', ventana: VENTANA_IRONBALLS },
+  { id: 'canal', cuenta: 'usa', jid: '120363233546136336@g.us', grupo: 'Canal Oficial', modo: 'pipe', ventana: VENTANA_IRONBALLS, cada: 10 * 1000 },
+  { id: 'vip', cuenta: 'usa', jid: '120363399540609677@g.us', grupo: 'Chat VIP', modo: 'pipe', ventana: VENTANA_IRONBALLS, cada: 10 * 1000 },
   { id: 'operaciones', cuenta: 'colombia', jid: '120363189733565990@g.us', grupo: 'Operaciones', modo: 'ale', ventana: VENTANA_IRONBALLS, cada: 10 * 1000 },
   // 2026-11-16: canal de Sigma → libro Señales Sigma de la Demo Tasty (el servidor decide: 30 min de vida, sin meta)
   { id: 'sigma', cuenta: 'usa', jid: '120363403656198230@g.us', grupo: 'Notificaciones 5 Sigma', modo: 'sigma', ventana: VENTANA_SIGMA },
@@ -58,7 +58,8 @@ const TEXTO_AUTORES = new Set(['5491132318348@s.whatsapp.net']);                
 const FOTO_MAX_MIN = 10;     // una foto mas vieja no se manda (el servidor exige <= 5 min; ahorra la lectura)
 const CICLO_MS = 2 * 60 * 1000;   // 2026-11-16 Guillermo: barrido cada 2 minutos en los dos canales (antes 10 s)
 // Excepción (Guillermo 2026-11-16 noche, "haz el cambio de temporalidad ya mismo"): Operaciones sigue cada 10 s,
-// porque Alejandro entra y sale en pocos minutos. Cada fuente puede traer su propio `cada`.
+// porque Alejandro entra y sale en pocos minutos. Cada fuente puede traer su propio `cada`. 21-dic (Guillermo: "busquemos la
+// forma de que el bot revise mas a menudo el canal"): Canal Oficial y Chat VIP de Pipe también cada 10 s (cierra en 1-3 min).
 const cadaDe = (f) => f.cada || CICLO_MS;
 const ultimaPasada = {};
 const AVISO_CAIDA_MIN = 3;   // un grupo que falla 3 min seguidos en mercado manda ntfy (una vez)
