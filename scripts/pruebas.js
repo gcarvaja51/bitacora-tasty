@@ -2718,7 +2718,7 @@ seccion('Noticias de 3 estrellas: entradas congeladas de T-2 a T+2 (src/noticias
   chequear('Noticias: la ventana es [T-2, T+2): 9:58 y 10:01:59 congelan; 9:57:59 y 10:02 no',
     !!nt.ventana(ev, 598) && !!nt.ventana(ev, 601.99) && !nt.ventana(ev, 597.99) && !nt.ventana(ev, 602));
   const os = require('os'), dd = require('fs').mkdtempSync(require('path').join(os.tmpdir(), 'not-'));
-  nt.guardar(dd, '2026-12-22', [{ hora_et: '10:00', evento: 'X', toros: 3 }], 'prueba'); nt.guardar(dd, '2026-12-23', [{ hora_et: '10:00', evento: 'X', toros: 3 }], 'prueba');
+  nt.guardar(dd, '2026-12-22', [{ hora_et: '10:00', evento: 'X', toros: 3 }], 'premercado'); nt.guardar(dd, '2026-12-23', [{ hora_et: '10:00', evento: 'X', toros: 3 }], 'premercado');
   chequear('Noticias: rige desde el 23-dic (no es retroactiva) y "sin calendario" no congela nada',
     nt.horasDelDia(dd, '2026-12-22').length === 0 && nt.horasDelDia(dd, '2026-12-23')[0] === '10:00' && nt.delDia(dd, '2026-12-24') === null && nt.horasDelDia(dd, '2026-12-24').length === 0);
 
