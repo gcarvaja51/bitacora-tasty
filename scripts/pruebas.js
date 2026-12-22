@@ -1247,7 +1247,17 @@ const a2 = ibm.parsearAlerta(IB_ES);
 chequear('IRONBALLS: la alerta en espanol (Compra/Venta) se lee igual — Bear Call vende 7700',
          a2.ok && a2.vertical.strategy === 'BEAR_CALL_SPREAD' && a2.vertical.shortStrike === 7700 && a2.vertical.longStrike === 7710 && a2.expiry === '2026-09-14');
 const a3 = ibm.parsearAlerta(IB_IC);
-chequear('IRONBALLS: el Iron Condor NO se opera en la v1 (no es vertical)', a3 && !a3.ok && a3.estructura === 'IRON_CONDOR' && /4 verticales/.test(a3.motivo));
+// 21-dic (Guillermo: "abramos las posiciones de pipe"): las de 4 patas se copian, mismos strikes, 1 contrato
+chequear('IRONBALLS: el Iron Condor se copia como estructura de 4 patas', a3 && a3.ok && a3.estructura === 'IRON_CONDOR' && a3.multi && a3.multi.patas.length === 4 && !a3.vertical);
+{
+  const tres = ibm.parsearAlerta('🔔 *Options Alert — Sigma Trade*\n\n📌 *SPX — Bull Put Spread*\n\n🟢 Buy 3× Put 7095 (Dec 17, 2026 · SPXW PM) @ $6.37\n🔴 Sell 3× Put 7110 (Dec 17, 2026 · SPXW PM) @ $9.32\n\n💰 *Net Credit:* $885.00\n\n⏳ *DTE:* 0');
+  chequear('IRONBALLS: 3 contratos de Pipe → tomamos 1 (vertical de 15 pts, prima por contrato 2.95)',
+    tres && tres.ok && tres.cantidadSenal === 3 && tres.vertical && tres.vertical.ancho === 15 && tres.prima === 2.95, JSON.stringify(tres && { ok: tres.ok, c: tres.cantidadSenal, prima: tres.prima, m: tres.motivo }));
+  const ib = ibm.parsearAlerta('🔔 *Options Alert — Sigma Trade*\n\n📌 *SPX — Iron Butterfly*\n\n🟢 Buy 1× Put 7170 (Dec 31, 2026 · SPXW PM) @ $10.00\n🔴 Sell 1× Call 7200 (Dec 31, 2026 · SPXW PM) @ $20.00\n🔴 Sell 1× Put 7200 (Dec 31, 2026 · SPXW PM) @ $20.00\n🟢 Buy 1× Call 7230 (Dec 31, 2026 · SPXW PM) @ $10.00\n\n💰 *Net Credit:* $2000.00');
+  const cIb = ibm.parsearCierre('⚠️ CLOSED\n(Shared on Dec 22)\n\n✅ SPX December 31 7170/7200/7200/7230 Iron Butterfly @ 40%\nGain of $800 per position', '2026-12-22T15:00:00Z');
+  chequear('IRONBALLS: el Iron Butterfly se copia y su CLOSED lo encuentra (el strike del centro repetido no cambia la clave)',
+    ib && ib.ok && ib.estructura === 'IRON_BUTTERFLY' && cIb && cIb.clave === ib.clave, `${ib && ib.clave} vs ${cIb && cIb.clave}`);
+}
 const c1 = ibm.parsearCierre(IB_CLOSED, '2026-10-26T14:58:41Z');
 chequear('IRONBALLS: el CLOSED trae vencimiento (con el año del mensaje), strikes, % y ganancia',
          c1.ok && c1.expiry === '2026-10-26' && c1.pct === 83.33 && c1.resultadoDolares === 100 && c1.gano === true, JSON.stringify(c1));

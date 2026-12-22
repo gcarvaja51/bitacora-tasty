@@ -8758,9 +8758,9 @@ const ironBallsDemo = crearIronBallsDemo({
   // su CLOSED solo cierra si vamos en positivo (si no, sigue a TP/stop/15:30), seguro 15:30 ET.
   stopUsd: Number(process.env.IRONBALLS_PIPE_STOP_USD) || 150,
   tpPct: Number(process.env.IRONBALLS_PIPE_TP_PCT) || 0.5,
-  // 2026-11-23 Guillermo: los spreads de crédito de 5 pts se amplían a 10 (stop −$300, TP 50%: stop ≈ 2× TP).
-  // IRONBALLS_ANCHO_PTS=0 vuelve a copiar el ancho del profe.
-  anchoObjetivo: process.env.IRONBALLS_ANCHO_PTS != null ? Number(process.env.IRONBALLS_ANCHO_PTS) : 10,
+  // 2026-11-23 Guillermo: los spreads de crédito de 5 pts se ampliaban a 10. Desde el 22-dic (Guillermo: "el spread si lo hacemos
+  // igual que ellos, contratos: uno solo") se copia el ancho del profe; IRONBALLS_ANCHO_PTS=10 vuelve a ampliar.
+  anchoObjetivo: process.env.IRONBALLS_ANCHO_PTS != null ? Number(process.env.IRONBALLS_ANCHO_PTS) : 0,
   avisar: (texto, titulo, tag = 'bell') => fetch('https://ntfy.sh/', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ topic: 'bitacora_gcarvaja51', title: titulo, message: texto, priority: 4, tags: [tag] }),
@@ -8853,7 +8853,7 @@ async function procesarAlertaIronBalls({ alertId, mensajeAt, texto, yaCerrada, p
 
   // ── APERTURA ──
   if (!p.ok) return terminar('NO_SOPORTADA', p.motivo);
-  const v = p.vertical;
+  const v = p.vertical || { expiry: p.multi?.expiry };   // 21-dic: p.multi = estructura de 3-4 patas (solo demo de TastyTrade)
   const cfg = (loadSPXConfig().trading || {}).ironballs || {};
   const fecha = calendario.fechaET(ahora);
   const dte = Math.round((new Date(v.expiry + 'T12:00:00Z') - new Date(fecha + 'T12:00:00Z')) / 86400000);
@@ -8870,9 +8870,9 @@ async function procesarAlertaIronBalls({ alertId, mensajeAt, texto, yaCerrada, p
 
   // Cotizacion EN VIVO (Tasty) — se toma aunque este en sombra: es la medicion.
   const sym = (k) => tradier.buildOccSymbol('SPXW', v.expiry, v.tipo, k);
-  const legs = { shortSym: sym(v.shortStrike), longSym: sym(v.longStrike) };
+  const legs = p.vertical ? { shortSym: sym(v.shortStrike), longSym: sym(v.longStrike) } : null;
   let vivo = null;
-  try {
+  if (legs) try {
     const cot = await cotizarPatasFresco([legs.shortSym, legs.longSym], 'IRONBALLS');
     if (cot) {
       const neto = +(Number(cot.q[legs.shortSym].mark) - Number(cot.q[legs.longSym].mark)).toFixed(2);
@@ -8892,6 +8892,7 @@ async function procesarAlertaIronBalls({ alertId, mensajeAt, texto, yaCerrada, p
     } catch (e) { medicion.demo = { estado: 'DEMO_ERROR', motivo: e.message }; }
   }
   if (prueba) return terminar(medicion.demo?.estado || 'DEMO_ERROR', `prueba: ${medicion.demo?.motivo || ''}`, medicion);
+  if (p.multi) return terminar(medicion.demo?.estado || 'DEMO_ERROR', `estructura de ${p.multi.patas.length} patas (solo demo): ${medicion.demo?.motivo || ''}`, medicion);
 
   if (cfg.tradierAutoExecute === false || tradier.apagado) {   // 13-dic: Tradier apagado = solo la demo de TastyTrade
     return terminar(medicion.demo?.estado === 'DEMO_ABIERTA' ? 'DEMO_ABIERTA' : 'SOMBRA',
@@ -8973,7 +8974,7 @@ const ironBallsAleDemo = crearIronBallsDemo({
   disponibleLibro: () => libroIronBalls().disponible,
   stopUsd: Number(process.env.IRONBALLS_ALE_STOP_USD) || 150, maxAbiertas: 2,
   tpPct: Number(process.env.IRONBALLS_ALE_TP_PCT) || 0.5,   // 2026-11-10 Guillermo: TP 50% del crédito apenas abre
-  anchoObjetivo: process.env.IRONBALLS_ANCHO_PTS != null ? Number(process.env.IRONBALLS_ANCHO_PTS) : 10,   // 2026-11-23: 5 → 10 pts
+  anchoObjetivo: process.env.IRONBALLS_ANCHO_PTS != null ? Number(process.env.IRONBALLS_ANCHO_PTS) : 0,   // 22-dic: mismo ancho del profe (antes 5 → 10)
   avisar: (texto, titulo, tag = 'bell') => fetch('https://ntfy.sh/', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ topic: 'bitacora_gcarvaja51', title: titulo, message: texto, priority: 4, tags: [tag] }),

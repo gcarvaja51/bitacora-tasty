@@ -43,6 +43,8 @@ const NOMBRES = {
   'bull call spread': 'BULL_CALL_SPREAD',
   'bear put spread':  'BEAR_PUT_SPREAD',
   'iron condor':      'IRON_CONDOR',
+  'iron butterfly':   'IRON_BUTTERFLY',
+  'iron broken wing butterfly': 'IRON_BWB',
 };
 const VERTICALES = ['BULL_PUT_SPREAD', 'BEAR_CALL_SPREAD', 'BULL_CALL_SPREAD', 'BEAR_PUT_SPREAD'];
 const ES_CREDITO = { BULL_PUT_SPREAD: true, BEAR_CALL_SPREAD: true, BULL_CALL_SPREAD: false, BEAR_PUT_SPREAD: false };
@@ -72,7 +74,8 @@ function claseDeVertical(venta, compra) {
 // Clave para emparejar una apertura con su CLOSED: estructura + vencimiento +
 // strikes ordenados. El CLOSED trae "7640/7645" (menor/mayor) sin año.
 function claveDe(estructura, expiry, strikes) {
-  return `${estructura}|${expiry}|${[...strikes].map(Number).sort((a, b) => a - b).join('/')}`;
+  // 21-dic: strikes ÚNICOS (un iron butterfly repite el del centro; su CLOSED puede traerlo una o dos veces)
+  return `${estructura}|${expiry}|${[...new Set([...strikes].map(Number))].sort((a, b) => a - b).join('/')}`;
 }
 
 /**
@@ -124,6 +127,13 @@ function parsearAlerta(texto) {
   if (!out.patas.length || out.patas.some(p => !p.expiry)) { out.motivo = 'no se pudieron leer las patas'; return out; }
 
   out.estructura = porNombre || 'OTRA';
+  // 21-dic (Guillermo: "si pipe o cualquiera de ellos envia mas de 1 contrato, tomemos nosotros un solo contrato"): las cantidades
+  // se dividen por su máximo común divisor (3×/3× → 1×/1×; una mariposa 1×2×1 conserva su proporción). cantidadSenal = lo del profe.
+  { const mcd = (a, b) => (b ? mcd(b, a % b) : a), g = out.patas.reduce((a, p) => mcd(a, p.cantidad), 0) || 1;
+    if (g > 1) {
+      out.cantidadSenal = g; out.patas = out.patas.map((p) => ({ ...p, cantidad: p.cantidad / g }));
+      if (!prima && out.prima != null) out.prima = +(out.prima / g).toFixed(2);   // el neto de la tarjeta es por todos los contratos
+    } }
   const expiries = [...new Set(out.patas.map(p => p.expiry))];
   out.expiry = expiries.length === 1 ? expiries[0] : null;
 
@@ -159,7 +169,15 @@ function parsearAlerta(texto) {
     }
   }
   out.clave = out.expiry ? claveDe(out.estructura, out.expiry, out.patas.map(p => p.strike)) : null;
-  out.motivo = `${out.nombre || out.estructura}: la v1 solo opera las 4 verticales de 1 contrato`;
+  // 21-dic (Guillermo: "abramos las posiciones de pipe"): iron condor, iron butterfly, mariposas de ala rota y demás estructuras
+  // de 3+ patas del mismo vencimiento se copian tal cual (mismos strikes, 1 contrato). Salen con el CLOSED del profe (y a las 15:30
+  // si vencen ese día); sin TP ni stop propios.
+  if (out.expiry && out.patas.length >= 3 && out.patas.length <= 4) {
+    out.multi = { expiry: out.expiry, patas: out.patas.map((p) => ({ lado: p.lado, tipo: p.tipo, strike: p.strike, cantidad: p.cantidad })) };
+    out.ok = true;
+    return out;
+  }
+  out.motivo = `${out.nombre || out.estructura}: estructura no soportada (${out.patas.length} patas${out.expiry ? '' : ', vencimientos distintos'})`;
   return out;
 }
 

@@ -19,7 +19,8 @@ const TICK = 0.05;
 const r05 = (x, arriba) => +((arriba ? Math.ceil(x / TICK - 1e-9) : Math.floor(x / TICK + 1e-9)) * TICK).toFixed(2);
 const fechaET = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d);
 const NOMBRE = { BULL_PUT_SPREAD: 'Bull Put Spread', BEAR_CALL_SPREAD: 'Bear Call Spread',
-                 BULL_CALL_SPREAD: 'Bull Call Spread', BEAR_PUT_SPREAD: 'Bear Put Spread' };
+                 BULL_CALL_SPREAD: 'Bull Call Spread', BEAR_PUT_SPREAD: 'Bear Put Spread',
+                 IRON_CONDOR: 'Iron Condor', IRON_BUTTERFLY: 'Iron Butterfly', IRON_BWB: 'Iron Broken Wing Butterfly' };
 const usd = (v) => `${v >= 0 ? '+' : '-'}$${Math.abs(v).toFixed(2)}`;
 
 // 🐂 alcista / 🐻 bajista en el título del ntfy (el emoji en el texto se ve también en el iPhone)
@@ -58,9 +59,10 @@ function crearIronBallsDemo({ tt, dataDir, horaETmin, avisar = () => {}, capital
     for (const x of legs) {
       const c = q[x.sym];
       if (!c || !Number.isFinite(c.bid) || !Number.isFinite(c.ask)) throw new Error(`sin cotizacion de ${x.sym}`);
-      medio += x.lado * (c.bid + c.ask) / 2;
-      compraNat += x.lado > 0 ? c.ask : -c.bid;
-      ventaNat += x.lado > 0 ? c.bid : -c.ask;
+      const n = x.n || 1;   // 21-dic: patas con proporción (mariposa 1×2×1)
+      medio += n * x.lado * (c.bid + c.ask) / 2;
+      compraNat += n * (x.lado > 0 ? c.ask : -c.bid);
+      ventaNat += n * (x.lado > 0 ? c.bid : -c.ask);
     }
     return { medio: +medio.toFixed(2), compraNat: +compraNat.toFixed(2), ventaNat: +ventaNat.toFixed(2) };
   }
@@ -70,7 +72,7 @@ function crearIronBallsDemo({ tt, dataDir, horaETmin, avisar = () => {}, capital
     return {
       'time-in-force': 'Day', 'order-type': 'Limit', price: Math.abs(precio).toFixed(2), 'price-effect': efecto,
       legs: rec.legs.map((x) => ({
-        'instrument-type': 'Equity Option', symbol: x.sym, quantity: rec.contratos,
+        'instrument-type': 'Equity Option', symbol: x.sym, quantity: rec.contratos * (x.n || 1),
         action: x.lado > 0 ? (abrir ? 'Buy to Open' : 'Sell to Close') : (abrir ? 'Sell to Open' : 'Buy to Close'),
       })),
     };
@@ -95,6 +97,7 @@ function crearIronBallsDemo({ tt, dataDir, horaETmin, avisar = () => {}, capital
 
   // p = salida de ironballs.parsearAlerta (ok, vertical, clave, prima...). meta = { alertId, mensajeAt, edadMin, prueba }
   function abrir(p, meta = {}) {
+    if (p.multi) return abrirMulti(p, meta);
     return enCola(async () => {
       const v = p.vertical;
       const credito = v.strategy === 'BULL_PUT_SPREAD' || v.strategy === 'BEAR_CALL_SPREAD';
@@ -129,6 +132,7 @@ function crearIronBallsDemo({ tt, dataDir, horaETmin, avisar = () => {}, capital
         clave: p.clave, estrategia: v.strategy, nombre, direccion: v.direction, credito, contratos: 1, legs,
         vence: v.expiry, corto: v.shortStrike, largo, ancho,
         ...(amplia ? { ampliado: true, largoSenal: v.longStrike, anchoSenal: v.ancho } : {}),
+        ...(p.cantidadSenal ? { contratosSenal: p.cantidadSenal } : {}),
         fuenteSenal: fuente, enviadoPor: meta.autor || fuente, stopUsd: stopUsd ? Math.round(stopUsd * ancho / 5) : null, tpPct: tpPct || null,
         precioEntrada: precio, medioEntrada: medio, naturalEntrada: nat, primaPipe: p.prima ?? null,
         // + = mejor que la señal. Con el ancho ampliado ya no es el mismo trade del profe: no se compara
@@ -172,7 +176,7 @@ function crearIronBallsDemo({ tt, dataDir, horaETmin, avisar = () => {}, capital
       precio = Math.max(0, precio);
       let fees = 0;
       try { fees = precio >= TICK ? (await dryRun(cuerpoOrden(rec, precio, false))).fees : 0; } catch (e) { fees = rec.feesApertura || 0; }
-      if (soloSiGana) {
+      if (soloSiGana && !rec.multi) {   // 21-dic: las de 3-4 patas salen siempre con el profe
         const brutoUsd = Math.round((rec.credito ? rec.precioEntrada - precio : precio - rec.precioEntrada) * 100 * rec.contratos);
         const netoUsd = +(brutoUsd - (rec.feesApertura || 0) - fees).toFixed(2);
         if (netoUsd <= 0) {
@@ -208,6 +212,64 @@ function crearIronBallsDemo({ tt, dataDir, horaETmin, avisar = () => {}, capital
     });
   }
 
+  // 21-dic (Guillermo: "abramos las posiciones de pipe... contratos: uno solo"): estructuras de 3-4 patas (iron condor, iron
+  // butterfly, mariposas de ala rota) con los mismos strikes del profe y 1 contrato. Llenado simulado igual que las verticales
+  // (medio + 0.05 en contra, sin pasar del natural). Riesgo y ganancia máximos = el peor y el mejor resultado al vencimiento.
+  function abrirMulti(p, meta = {}) {
+    return enCola(async () => {
+      const mu = p.multi, l0 = cargar();
+      if (l0.some((x) => enCurso(x) && x.clave === p.clave)) return { ok: false, estado: 'DUPLICADA', motivo: 'ya hay una demo abierta con esos strikes' };
+      if (l0.filter((x) => enCurso(x) && !x.prueba).length >= maxAbiertas && !meta.prueba) {
+        return { ok: false, estado: 'CUPO_LLENO', motivo: `${maxAbiertas} demos abiertas` };
+      }
+      const legs = mu.patas.map((x) => ({ sym: occ(mu.expiry, x.tipo, x.strike), lado: x.lado === 'BUY' ? 1 : -1, n: x.cantidad,
+                                          tipo: x.tipo, strike: x.strike }));
+      const q = await cotizar(legs);
+      const credito = q.medio < 0;
+      const medio = credito ? r05(-q.medio, false) : r05(q.medio, true);
+      const nat = credito ? r05(-q.compraNat, false) : r05(q.compraNat, true);
+      const precio = credito ? Math.max(nat, +(medio - TICK).toFixed(2)) : Math.min(nat, +(medio + TICK).toFixed(2));
+      if (!(precio > 0)) return { ok: false, estado: 'SIN_PRECIO', motivo: `precio de entrada inválido (medio ${medio}, natural ${nat})` };
+      // resultado al vencimiento por contrato (en puntos): payoff de las patas − costo (débito +, crédito −)
+      const costo = credito ? -precio : precio;
+      const payoff = (S) => legs.reduce((a, x) => a + x.lado * x.n * (x.tipo === 'C' ? Math.max(0, S - x.strike) : Math.max(0, x.strike - S)), 0) - costo;
+      const ks = [...new Set(legs.map((x) => x.strike))].sort((a, b) => a - b);
+      const pendienteArriba = legs.reduce((a, x) => a + (x.tipo === 'C' ? x.lado * x.n : 0), 0);
+      if (pendienteArriba < 0) return { ok: false, estado: 'NO_SOPORTADA', motivo: 'riesgo ilimitado al alza: no se copia' };
+      const puntos = [0, ...ks, ks[ks.length - 1] + 1000].map(payoff);
+      const riesgoMaxUsd = Math.round(Math.max(0, -Math.min(...puntos)) * 100);
+      const gananciaMaxUsd = Math.round(Math.max(0, ...puntos) * 100);
+      const disp = typeof disponibleLibro === 'function' ? disponibleLibro() : saldoDemo().disponible;
+      if (!meta.prueba && riesgoMaxUsd > disp) return { ok: false, estado: 'SIN_SALDO', motivo: `riesgo $${riesgoMaxUsd} > disponible $${disp}` };
+      const rec0 = { credito, contratos: 1, legs };
+      const dr = await dryRun(cuerpoOrden(rec0, precio, true));
+      let spx = null;
+      try { spx = Number((await tt._req('/market-data?symbols[]=SPX'))?.data?.items?.[0]?.last) || null; } catch (e) { /* informativo */ }
+      const nombre = NOMBRE[p.estructura] || p.nombre || p.estructura;
+      const r = {
+        id: 'ibd-' + Date.now(), prueba: !!meta.prueba, fecha: fechaET(), estado: 'abierta', simulado: true, multi: true,
+        clave: p.clave, estrategia: p.estructura, nombre, direccion: 'NEUTRAL', credito, contratos: 1, legs,
+        // corto/largo: las pantallas escriben `${corto}/${largo}` → "7170/7200/7230"
+        vence: mu.expiry, corto: ks.slice(0, -1).join('/'), largo: ks[ks.length - 1], ancho: ks[ks.length - 1] - ks[0],
+        ...(p.cantidadSenal ? { contratosSenal: p.cantidadSenal } : {}),
+        fuenteSenal: fuente, enviadoPor: meta.autor || fuente, stopUsd: null, tpPct: null,
+        precioEntrada: precio, medioEntrada: medio, naturalEntrada: nat, primaPipe: p.prima ?? null,
+        diferenciaVsPipe: p.prima != null && !p.cantidadSenal ? +((credito ? precio - p.prima : p.prima - precio)).toFixed(2) : null,
+        riesgoMaxUsd, gananciaMaxUsd,
+        feesApertura: dr.fees, avisosDryRun: dr.avisos, spxEntrada: spx, spxPipe: p.spot ?? null,
+        alertId: meta.alertId || null, mensajeAt: meta.mensajeAt || null, edadMin: meta.edadMin ?? null,
+        abiertaEn: new Date().toISOString(),
+      };
+      const l = cargar(); l.unshift(r); guardar(l);
+      avisar(`${nombre} ${r.corto}/${r.largo} · vence ${mu.expiry} · señal de ${r.enviadoPor}${p.cantidadSenal ? ` (${p.cantidadSenal} contratos → 1)` : ''}\n`
+           + `${credito ? 'Crédito' : 'Débito'} demo $${precio.toFixed(2)}${p.prima != null ? ` (${fuente} $${p.prima.toFixed(2)})` : ''}\n`
+           + `Riesgo máx $${riesgoMaxUsd} · Ganancia máx $${gananciaMaxUsd} · comisión apertura $${dr.fees.toFixed(2)}\n`
+           + `Sale cuando sale ${fuente}${mu.expiry <= fechaET() ? ' o a las 15:30' : ''} · SPX ${spx ?? '?'} · DEMO TastyTrade (dry-run)`,
+             `${r.prueba ? '[PRUEBA] ' : ''}💣 ${fuente} abrió: ${nombre} ${r.corto}/${r.largo} (demo)`, 'bell');
+      return { ok: true, estado: 'DEMO_ABIERTA', motivo: `${nombre} ${r.corto}/${r.largo} a ${precio} (${fuente} ${p.prima ?? '?'})`, registro: r };
+    });
+  }
+
   // anota datos que llegan despues de abrir (nivel de control, "Dentro con X") en la demo abierta mas reciente
   function anotar(campos) {
     return enCola(async () => {
@@ -227,6 +289,7 @@ function crearIronBallsDemo({ tt, dataDir, horaETmin, avisar = () => {}, capital
     const m = horaETmin();
     if (m < 9 * 60 + 30 || m > 16 * 60) return;
     for (const rec of abiertas()) {
+      if (rec.multi) continue;   // 21-dic: sin TP ni stop propios (salen con el profe o a las 15:30)
       try {
         const q = await cotizar(rec.legs);
         const salida = rec.credito ? r05(-q.medio, true) : r05(Math.max(0, q.medio), false);

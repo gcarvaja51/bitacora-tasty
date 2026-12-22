@@ -943,8 +943,14 @@ cadena de TastyTrade + `/orders/dry-run` (comisiones reales).
   `salida.como` = `natural` | `limite` | `cruce`. No aplica a rolls/ajustes. **Atraso del lector**: los huecos del 16–18-dic
   (91–168 min) fueron el PC dormido (tapa cerrada, eventos Kernel-Power 42) y GOWA lento; un mensaje de horario de mercado
   que llega > 5 min tarde manda un ntfy (máx. uno cada 30 min, `reg.atrasoMin`).
-- **Iron Balls**: spreads de crédito de 5 pts se abren a **10** (`IRONBALLS_ANCHO_PTS`, desde
-  el 23-nov). Barrido cada 2 min de 9:45 a 16:00 ET. El 10-dic se arregló el parser de patas
+- **Iron Balls**: ~~spreads de crédito de 5 pts se abren a 10~~ — **desde el 22-dic se copia el ancho del profe**
+  (`IRONBALLS_ANCHO_PTS` = 0 por defecto) y **siempre 1 contrato** aunque el profe mande más (las cantidades se dividen por su
+  MCD, `cantidadSenal`; la prima por contrato se corrige). Guillermo: *"el spread si lo hacemos igual que ellos, contratos: uno
+  solo"*. Desde el 23-nov **ninguna apertura de Pipe entraba**: mandaba 3× y la v1 exigía 1×. **Iron condor, iron butterfly y
+  mariposas de ala rota** (3–4 patas, mismo vencimiento) se copian como `p.multi` → `abrirMulti` (riesgo/ganancia máx. al
+  vencimiento; rechaza riesgo ilimitado al alza); **sin TP ni stop**: salen con el CLOSED del profe aunque vayan en negativo, o a
+  las 15:30 si vencen ese día. La clave de cierre usa strikes únicos (el centro repetido del iron butterfly). Emerson: solo
+  publica fotos de resultados (opera en vivo); si manda la captura de OptionStrat entra como Alejandro. Barrido cada 2 min de 9:45 a 16:00 ET. El 10-dic se arregló el parser de patas
   (`Call 7245 (Dec 7, 2026 · SPXW PM)`): desde el ~17-nov no leía ninguna apertura de Pipe.
 - **Robot SPX**: desde el 10-dic las hojas leen el libro del demo (`/api/libros/filas`, clave
   `robot`); lo viejo de Tradier queda escondido (`window.DASH_TRADIER_VIEJO`). Reversión,
