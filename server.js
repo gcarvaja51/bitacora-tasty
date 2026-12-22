@@ -5473,6 +5473,8 @@ const KILL_SWITCH = {
   REVERSION_APERTURA: cfg => cfg.trading.smaReversion?.apertura,
   // IRONBALLS (2026-11-01): las alertas de Pipe. Apagado = registra en sombra, no opera.
   IRONBALLS:   cfg => cfg.trading.ironballs,
+  // BOT_B (22-dic): el bot B de futuros en opciones 0DTE del SPX (demo). Apagado = no abre.
+  BOT_B:       cfg => (cfg.trading.botBOpciones = cfg.trading.botBOpciones || {}),
 };
 app.get('/api/spx/strategies', (req, res) => {
   const cfg = loadSPXConfig();
@@ -5984,6 +5986,8 @@ function hasLocalOpenSPXWPosition() {
     if (e.strategyFamily === 'CLIC_TV') return false;
     // IRONBALLS tampoco (2026-11-01): copia las alertas de Pipe, no compite con el robot.
     if (e.strategyFamily === 'IRONBALLS') return false;
+    // BOT_B tampoco (22-dic): el bot B en opciones corre en paralelo al Direccional.
+    if (e.strategyFamily === 'BOT_B') return false;
     if (e.closeOrderSentAt &&
         (Date.now() - new Date(e.closeOrderSentAt).getTime()) > CIERRE_ENVIADO_GRACIA_SPXW_MS) {
       return false;   // el cierre se mando hace rato: ya no cuenta como abierta
@@ -17855,6 +17859,88 @@ async function avisarEntradasB() {
   } catch (e) { console.error('[fondeo-entradas-b]', e.message); }
 }
 if (!MODO_PRUEBAS) setInterval(avisarEntradasB, 20000);
+
+// ── BOT_B: el bot B de futuros llevado a opciones 0DTE del SPX (22-dic-2026) ──────────────────────────────────────────────
+// Guillermo (21-dic, pregunta por pregunta): "vamos a tomar el bot b de futuros y vamos a entrar en opciones". Misma señal que B
+// (PB-15+5) en el minuto en que B entra; SPX 0DTE; 10:00–15:00 NY; estructura de crédito o débito según el mercado, como el clic
+// maestro (la vendida at the money, la comprada a 10 pts); 1 contrato; TP 30 % y stop 70 % de la prima, sin mirar el cierre de
+// futuros (lo maneja checkDirectionalTPSL; seguro 15:30); una posición a la vez (la señal que llega con una abierta se anota como
+// saltada); libro Robot SPX, familia BOT_B; sin avisos; solo demo de TastyTrade (dry-run). El Direccional sigue en paralelo.
+const BOT_B_OPC = { version: 'v1', desdeMin: 600, hastaMin: 900, ancho: 10, tpPct: 30, slPct: 70, maxEdadMin: 3 };
+const BOT_B_FILE = path.join(DATA_DIR, 'bot_b_opciones.json');
+let botBVistas = (() => { try { return JSON.parse(fs.readFileSync(BOT_B_FILE, 'utf8')); } catch (e) { return {}; } })();
+let botBEnCurso = false;
+function anotarBotB(clave, estado, motivo, extra = {}) {
+  botBVistas[clave] = { estado, motivo, at: new Date().toISOString(), ...extra };
+  for (const k of Object.keys(botBVistas).sort().slice(0, -300)) delete botBVistas[k];
+  fs.writeFile(BOT_B_FILE, JSON.stringify(botBVistas, null, 1), () => {});
+  try { logStrategyEvent({ strategyFamily: 'BOT_B', etTime: extra.hora || null, stage: `BOT_B_${estado}`, passed: estado === 'ABIERTA', reason: motivo, snapshot: { clave, ...extra } }); } catch (e) { /* log opcional */ }
+  console.log(`[BOT_B] ${estado} — ${clave}: ${motivo}`);
+}
+async function cicloBotBOpciones() {
+  if (MODO_PRUEBAS || !IS_PRODUCTION || botBEnCurso) return;
+  const cfg = (loadSPXConfig().trading || {}).botBOpciones || {};
+  if (cfg.activo === false || cfg.tradierAutoExecute === false) return;
+  if (!calendario.esDiaDeMercado()) return;
+  const ahora = new Date(), minET = calendario.minutosET(ahora), hoy = calendario.fechaET(ahora);
+  if (minET < BOT_B_OPC.desdeMin - 1 || minET > BOT_B_OPC.hastaMin + BOT_B_OPC.maxEdadMin) return;
+  let lista;
+  try { lista = entradasB(); } catch (e) { return; }
+  if (!lista?.entradas?.length) return;
+  botBEnCurso = true;
+  try {
+    for (const e of lista.entradas) {
+      const clave = `${hoy}|${e.clave}`;
+      if (botBVistas[clave] || e.noche) continue;
+      const mE = +String(e.hora).slice(0, 2) * 60 + +String(e.hora).slice(3, 5);
+      const info = { hora: e.hora, lado: e.lado, tt: e.tt, precioMes: e.precio };
+      if (lista.fecha !== hoy || !(mE >= BOT_B_OPC.desdeMin && mE <= BOT_B_OPC.hastaMin)) { anotarBotB(clave, 'FUERA_DE_HORARIO', `entrada de B a las ${e.hora} NY: fuera de 10:00–15:00`, info); continue; }
+      if (minET - mE > BOT_B_OPC.maxEdadMin) { anotarBotB(clave, 'TARDE', `la entrada de B tiene ${minET - mE} min`, info); continue; }
+      const abierta = loadTradierExecutions().find((x) => x.strategyFamily === 'BOT_B' && (x.status === 'filled' || x.status === 'submitted'));
+      if (abierta) { anotarBotB(clave, 'SALTADA', `ya hay un vertical de BOT_B abierto (${abierta.strategy} desde ${abierta.botB?.hora || '?'})`, info); continue; }
+      const direccion = e.lado === 'C' ? 'BULLISH' : 'BEARISH';
+      // la estructura (crédito o débito) la elige la Bitácora, igual que para el clic maestro (contexto de TastyTrade)
+      const out = {};
+      await processDirectionalEntry(direccion, { source: 'BOT_B', timeframe: 'botB', forzado: true, soloPreview: true, familia: 'CLIC_REAL', out });
+      const sig = out.signal, spx = Number(out.ctx?.spxPrice);
+      const ACC = { BULL_PUT_SPREAD: ['P', true], BEAR_CALL_SPREAD: ['C', true], BULL_CALL_SPREAD: ['C', false], BEAR_PUT_SPREAD: ['P', false] };
+      if (!sig?.strategy || !ACC[sig.strategy] || !(spx > 1000)) { anotarBotB(clave, 'SIN_SENAL', `no se pudo armar el vertical (${out.reason || sig?.strategy || 'sin contexto'})`, info); continue; }
+      const [tipo, credito] = ACC[sig.strategy];
+      const ancho = cfg.ancho || BOT_B_OPC.ancho, corto = Math.round(spx / 5) * 5;
+      const largo = (tipo === 'C') === credito ? corto + ancho : corto - ancho;   // como el clic: la vendida ATM, la comprada a ±ancho
+      const legs = { shortSym: tradier.buildOccSymbol('SPXW', hoy, tipo, corto), longSym: tradier.buildOccSymbol('SPXW', hoy, tipo, largo) };
+      const r = await ejecutorTasty.abrirDemo({ legs, contratos: 1, credito });
+      if (!r.ok) { anotarBotB(clave, 'NO_ABRIO', `demo TastyTrade: ${r.motivo}`, info); continue; }
+      const prima = Math.abs(r.marca?.neto ?? r.precio);
+      const riesgo = Math.round((credito ? ancho - prima : prima) * 100);
+      try { const lb = cuentaDemoTendenciaActual(); if (riesgo > lb.disponible) { anotarBotB(clave, 'SIN_SALDO', `riesgo $${riesgo} > disponible $${lb.disponible} en el libro Robot SPX`, info); continue; } } catch (err) { /* sin libro no frena */ }
+      const tp = cfg.tpPct || BOT_B_OPC.tpPct, sl = cfg.slPct || BOT_B_OPC.slPct;
+      await withExecutionsLock(() => {
+        const execs = loadTradierExecutions();
+        execs.unshift({
+          id: `tex-${Date.now()}`, signalId: null, timestamp: new Date().toISOString(), fechaET: hoy,
+          strategy: sig.strategy, strategyFamily: 'BOT_B', direction: direccion,
+          algoVersion: { huella: `botb-opciones-${BOT_B_OPC.version}`, familia: 'BOT_B', commit: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) || null,
+                         sellado: new Date().toISOString(), parametros: { ...BOT_B_OPC, ancho, tpPct: tp, slPct: sl } },
+          isCredit: credito, expType: '0DTE', strikes: { expiry: hoy, shortStrike: corto, longStrike: largo, premium: credito ? -prima : prima },
+          expiry: hoy, contracts: 1, orderId: `DEMO-${Date.now()}`, legs, broker: 'tasty_demo', status: 'filled',
+          entryFillPrice: +(-r.marca.neto).toFixed(2), creditReceived: r.precio, feesApertura: r.fees, dryRunApertura: r.dryRun,
+          // TP 30 % / stop 70 % de la prima: crédito → cerrar cuesta 1,7× lo cobrado; débito → vale el 30 % de lo pagado
+          tpPct: tp, slMult: +(1 + sl / 100).toFixed(2), debitTpPct: tp, debitSlPct: sl,
+          fractalLevel: null, pocLevel: null, entrySpx: spx, paperEntry: r.marca, paperExit: null, paperPnl: null,
+          botB: { clave: e.clave, hora: e.hora, tt: e.tt, lado: e.lado, precioMes: e.precio },
+          filledAt: new Date().toISOString(), closedAt: null, closeReason: null, pnl: null, pnlSource: null,
+        });
+        saveTradierExecutions(execs);
+      });
+      anotarBotB(clave, 'ABIERTA', `${sig.strategy} ${corto}/${largo} a ${r.precio} (${credito ? 'crédito' : 'débito'}), SPX ${spx}`, info);
+    }
+  } catch (err) { console.error('[BOT_B]', err.message); }
+  finally { botBEnCurso = false; }
+}
+if (!MODO_PRUEBAS) setInterval(() => { cicloBotBOpciones().catch(() => {}); }, 15000);
+app.get('/api/bot-b-opciones', (req, res) => res.json({ ok: true, regla: BOT_B_OPC, config: (loadSPXConfig().trading || {}).botBOpciones || {},
+  vistas: botBVistas, abiertas: loadTradierExecutions().filter((x) => x.strategyFamily === 'BOT_B' && x.status === 'filled') }));
 // 30-nov: aprobar / rechazar una señal desde el panel de la hoja Discord data (cuenta C "Validada por Guillermo")
 // 3-dic: la respuesta espera el recálculo de la cuenta (un cierre, una aprobación o un ajuste ya se ven al volver)
 // 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): STOP / REANUDAR por cuenta.

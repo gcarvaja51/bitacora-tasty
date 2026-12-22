@@ -12,7 +12,7 @@ const fechaET = (iso) => {
 };
 const r2 = (n) => +(+n).toFixed(2);
 const num = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
-const NOMBRE_FAMILIA = { TENDENCIA: 'Direccional', MEDIODIA: 'Mediodía', NEUTRAL: 'Iron Condor', REVERSION: 'Reversión' };
+const NOMBRE_FAMILIA = { TENDENCIA: 'Direccional', MEDIODIA: 'Mediodía', NEUTRAL: 'Iron Condor', REVERSION: 'Reversión', BOT_B: 'Bot B' };
 
 // "SPXW261117P07400000" → "7400P"
 function pataCorta(sym) {
