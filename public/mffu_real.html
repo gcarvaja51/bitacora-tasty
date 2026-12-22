@@ -88,7 +88,11 @@ function pintar() {
     ['Ganancia neta', us(g), `${D.operaciones} operaciones · ${D.ganadas} ganadas (netas)<div class="barra"><i style="width:${pctMeta}%;background:var(--verde)"></i></div>`],
     ['Falta para la meta', D.faltaMeta ? plano(D.faltaMeta) : '<span class="pos">meta ✔</span>', `meta +${plano(R.meta)}`],
     ['Distancia al piso', plano(D.aPiso), `piso EOD ${plano(D.piso)} (máximo de cierre ${plano(D.maxEOD)} − ${plano(R.drawdown)})<div class="barra"><i style="width:${pctPiso}%;background:${pctPiso < 30 ? 'var(--rojo)' : 'var(--azul)'}"></i></div>`],
-    ['Consistencia 30 %', D.consistenciaOk ? '<span class="pos">OK</span>' : '<span class="neg">no cumple</span>', `mejor día ${us(D.mejorDia)} · tope por día ${plano(D.maxDiaPermitido)}${!D.consistenciaOk ? `<br>hace falta llegar a ${plano(D.minimoParaConsistencia)}` : ''}`],
+    // 22-dic: la consistencia solo cuenta al llegar a la meta → "En camino" si el mejor día ≤ 30 % de la meta
+    (() => { const topeMeta = D.reglas.consistencia * D.reglas.meta, enCamino = D.mejorDia <= topeMeta,
+        pct = D.ganancia > 0 ? Math.round(100 * D.mejorDia / D.ganancia) : null;
+      return ['Consistencia 30 %', enCamino ? '<span class="pos">🟢 En camino</span>' : `<span class="neg">🔴 Alerta: la meta sube a ${plano(D.minimoParaConsistencia)}</span>`,
+        `mejor día ${us(D.mejorDia)} · tope por día ${plano(topeMeta)}${pct != null ? `<br><small>hoy el mejor día es el ${pct} % de lo ganado</small>` : ''}`]; })(),
     ['Días operados', `${D.diasOperados} / ${R.diasMin}`, `límite diario ${plano(R.limiteDiario)}`],
   ].map(([t, b, s]) => `<div class="card"><h4>${t}</h4><div class="big">${b}</div><div class="sub">${s}</div></div>`).join('');
   $('tDias').innerHTML = '<tr><th>Sesión</th><th class="n">Oper.</th><th class="n">Contratos</th><th class="n">Bruto</th><th class="n">Comisiones</th><th class="n">Neto</th><th class="n">Saldo</th><th class="n">Piso</th></tr>'
