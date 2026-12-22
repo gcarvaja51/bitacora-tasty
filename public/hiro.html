@@ -2060,13 +2060,13 @@ function lienzoStrikeGB(ctx, W, H) {
   if (!strikeGB || esMes() || esLargo()) return;
   const ancho = W - gM.priceScale('right').width(), y = sBase.priceToCoordinate(strikeGB.k);
   if (y == null || y < 0 || y > H - 28) return;
-  const x0 = Math.max(0, gM.timeScale().timeToCoordinate(strikeGB.time) ?? 0);
-  const col = strikeGB.v < 0 ? 'rgb(239,73,77)' : 'rgb(56,214,120)';
-  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]);
+  const x0 = 0;   // 22-dic (Guillermo: "de lado a lado"): cruza todo el gráfico
+  // 22-dic (Guillermo: "la línea debe ser sutil"): fina, semitransparente y con la etiqueta en texto chico, sin recuadro
+  const col = strikeGB.v < 0 ? 'rgba(239,73,77,.55)' : 'rgba(56,214,120,.55)';
+  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
   ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(ancho, y); ctx.stroke(); ctx.setLineDash([]);
-  ctx.font = 'bold 10px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  const txt = 'GexBot ' + strikeGB.k, tw = ctx.measureText(txt).width + 8, xt = x0 + 14;
-  ctx.fillStyle = col; ctx.fillRect(xt, y - 7, tw, 14); ctx.fillStyle = '#0e0e12'; ctx.fillText(txt, xt + 4, y + 0.5);
+  ctx.font = '9px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  ctx.textAlign = 'right'; ctx.fillStyle = col; ctx.fillText('GB ' + strikeGB.k, ancho - 6, y - 2);
   zona(x0, y - 4, ancho - x0, 8, caja('Strike de GexBot más cercano · ' + strikeGB.k, col,
     `El precio (${fP(strikeGB.precio)}) está pasando por este strike. Gamma de GexBot Classic: <b>${strikeGB.v}</b> (${strikeGB.v < 0 ? 'negativa' : 'positiva'}).<br>Cuando el precio lo pase, la línea salta al strike de arriba o de abajo.`,
     'Se actualiza cada minuto · captura de GexBot de las ' + String(strikeGB.at || '').slice(11, 16)));
