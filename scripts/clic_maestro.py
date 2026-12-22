@@ -726,7 +726,14 @@ class Maestro:
         if mi_tv and self.sis.get("mitad") is not None and abs(mi_tv["lim"] - self.sis["mitad"]) >= TICK / 2:
             aj["mitad"] = tick(mi_tv["lim"])
         if aj:
-            r = bitacora({"tipo": "ajustar", "lado": lado, **aj})
+            # 21-dic (Guillermo: "movi el stop loss y en tv se bloquea la posicion"): el vigilante movía el stop de TV cada vez que el
+            # stop de C seguía al precio y chocaba con el arrastre de Guillermo. Lo que él mueve en TV manda: C toma ese nivel fijo (no
+            # sigue más el precio) y el vigilante deja de mover ese nivel en TV en esta operación.
+            if "stop" in aj:
+                self.sis["sl_mano"] = True
+            if "meta" in aj:
+                self.sis["tp_mano"] = True
+            r = bitacora({"tipo": "ajustar", "lado": lado, **aj, **({"fijo": True} if "stop" in aj else {})})
             log.info("   TV → C %s → %s", aj, "ok" if r.get("ok") else r.get("error"))
             if r.get("ok"):
                 self.sis.update({"tp": aj.get("meta", self.sis.get("tp")), "sl": aj.get("stop", self.sis.get("sl")), "mitad": aj.get("mitad", self.sis.get("mitad"))})
@@ -736,6 +743,10 @@ class Maestro:
         if not c:
             return
         tp_c, sl_c = c.get("meta"), c.get("stop")
+        if self.sis.get("sl_mano"):
+            sl_c = self.sis.get("sl")
+        if self.sis.get("tp_mano"):
+            tp_c = self.sis.get("tp")
         if (sl_c is not None and self.sis.get("sl") is not None and abs(sl_c - self.sis["sl"]) >= TICK / 2) or \
            (tp_c is not None and self.sis.get("tp") is not None and abs(tp_c - self.sis["tp"]) >= TICK / 2):
             if self.sis.get("modo") == "ordenes":
@@ -760,7 +771,9 @@ class Maestro:
         r = bitacora({"tipo": "cerrar", "lado": lado, "fills": fills})
         toast("Clic maestro: plano en TradingView", "cuenta C " + ("cerrada" if r.get("ok") and not r.get("nada") else "ya estaba cerrada" if r.get("nada") else "NO: " + str(r.get("error"))))
         if self.sis.get("mitad_id"):
-            log.info("   cancelar mitad → %s", self.tv.cancelar(self.sis["mitad_id"]))
+            # 21-dic: solo si sigue viva (Tradovate ya la cancela al quedar plano y TradingView mostraba «Failed to cancel order: too late»)
+            if any(o["id"] == self.sis["mitad_id"] for o in (self.tv.leer().get("ord") or [])):
+                log.info("   cancelar mitad → %s", self.tv.cancelar(self.sis["mitad_id"]))
         # 18-dic (Guillermo: "hice cierre en discord data... pero siguió abierta la posición en trading view"): los 6 se cerraron a
         # las 10:25:02 y la limit de la mitad (3 a 7.310,50), que no va atada a la posición, se llenó un segundo después → corto 3.
         # Si en los 15 s siguientes aparece una posición del lado de la salida y del tamaño de la mitad, es esa orden huérfana.

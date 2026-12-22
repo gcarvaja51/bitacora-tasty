@@ -325,7 +325,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
     // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
     // 1-dic (Guillermo: "era más para saber que todo estuviera bien, esa no cuenta"): una entrada excluida no se simula ni cuenta
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && !d.excluida && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
-      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, ...(d.origen ? { origen: d.origen } : {}), contratos: d.contratos || CONFIG.contratos, ...(d.metaPts != null ? { metaPts: d.metaPts } : {}), ...(d.mitadPts != null ? { mitadPts: d.mitadPts } : {}), ses: true,
+      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad, ...(a.fijo ? { fijo: true } : {}) })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, ...(d.origen ? { origen: d.origen } : {}), contratos: d.contratos || CONFIG.contratos, ...(d.metaPts != null ? { metaPts: d.metaPts } : {}), ...(d.mitadPts != null ? { mitadPts: d.mitadPts } : {}), ses: true,
         ...(d.suma ? { suma: d.suma } : {}), ...(d.sinMitad ? { sinMitad: true } : {}),
         manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + (d.cierre.inmediato ? 0 : 1), m: msDeReal(d.cierre.at), precio: d.cierre.precio } : null }));
     // 16-dic: correcciones con los fills reales de TradingView (CONFIG.correccionesTv)
@@ -457,7 +457,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       for (const p of vivas) for (const aj of p.ajustes || []) {
         if (aj.hecho || v.m < aj.fin) continue;
         aj.hecho = true;
-        if (aj.stop != null) { p.stop = aj.stop; p.stopManual = true; p.trailDist = Math.max(0, dir(p) * (p.mejor - aj.stop)); }
+        if (aj.stop != null) { p.stop = aj.stop; p.stopManual = true; p.trailDist = Math.max(0, dir(p) * (p.mejor - aj.stop)); if (aj.fijo) p.stopFijo = true; }
         if (aj.tieneMeta) p.meta = aj.meta;
         if (aj.mitad != null && !p.parcialHecho) p.mitad = aj.mitad;   // 1-dic: la línea de la mitad también se mueve
       }
@@ -855,7 +855,7 @@ class FondeoDemo {
     if ((decision === 'aprobar' || decision === 'manual') && this.enStop('C')) return { ok: false, error: `la cuenta C está en STOP desde las ${hmS(this.enStop('C').m)} (reanúdala en Prueba de fondeo)` };
     if (decision === 'excluir') return this.excluir({ fecha, tt, lado, fin, nota });
     if (decision === 'manual') return this.entradaManual({ fecha, lado, contratos, nota, precioTv, origen });
-    if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta, mitad: arguments[0].mitad });
+    if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta, mitad: arguments[0].mitad, fijo: arguments[0].fijo });
     if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };   // tt 0 = manual: solo por decision 'manual'
     // 10-dic (clic maestro): si la aprobación se ejecutó en TradingView, la entrada va al precio del fill de TV
     const tv = Number.isFinite(+precioTv) && +precioTv > 0 ? { precio: r2(+precioTv), fuente: 'tv' } : null;
@@ -922,7 +922,7 @@ class FondeoDemo {
     return { ok: true, decision: d };
   }
   // 1-dic: mover el stop y/o el take profit de una entrada abierta de la cuenta C. meta: número = TP, null/'' = quitar el TP.
-  ajustar({ fecha, tt, lado, fin, stop, meta, mitad }) {
+  ajustar({ fecha, tt, lado, fin, stop, meta, mitad, fijo }) {
     const hoy = this.sesionAhora().dia, at = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se ajusta lo de la sesión en curso' };
     const d = this.estado.decisiones.find((x) => x.fecha === fecha && x.tt === +tt && x.lado === lado && x.fin === +fin && x.decision === 'aprobar');
@@ -936,6 +936,8 @@ class FondeoDemo {
       const s = tick(+stop);
       if (!Number.isFinite(s) || dd * (precio - s) <= 0) return { ok: false, error: `el stop tiene que quedar ${lado === 'C' ? 'por debajo' : 'por encima'} del precio actual (${precio})` };
       aj.stop = s;
+      // 21-dic (Guillermo: "movi el stop loss y en tv se bloquea"): un stop movido a mano en TradingView manda — C deja de seguir el precio
+      if (fijo) aj.fijo = true;
     }
     if (meta !== undefined) {
       if (meta === null || meta === '') aj.meta = null;

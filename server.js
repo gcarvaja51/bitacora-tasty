@@ -18018,8 +18018,8 @@ app.post('/api/maestro/evento', async (req, res) => {
       // 16-dic: con contratos agregados hay varias patas en C; el bracket de TV es uno solo → el stop y el TP van a todas (la mitad,
       // solo a la entrada original: las agregadas no tienen mitad)
       const patas = fondeoDemo.abiertasTv().filter((a) => a.lado === lado), base = patas[patas.length - 1];   // la más vieja = la original
-      for (const otra of patas.slice(0, -1)) fondeoDemo.decidir({ fecha, tt: otra.tt, lado, fin: otra.fin, decision: 'ajustar', stop: b.stop, ...('meta' in b ? { meta: b.meta } : {}) });
-      const r = fondeoDemo.decidir({ fecha, tt: base.tt, lado, fin: base.fin, decision: 'ajustar', stop: b.stop, ...('meta' in b ? { meta: b.meta } : {}), mitad: b.mitad });
+      for (const otra of patas.slice(0, -1)) fondeoDemo.decidir({ fecha, tt: otra.tt, lado, fin: otra.fin, decision: 'ajustar', stop: b.stop, fijo: !!b.fijo, ...('meta' in b ? { meta: b.meta } : {}) });
+      const r = fondeoDemo.decidir({ fecha, tt: base.tt, lado, fin: base.fin, decision: 'ajustar', stop: b.stop, fijo: !!b.fijo, ...('meta' in b ? { meta: b.meta } : {}), mitad: b.mitad });
       maestro.anotar({ tipo: 'ajustar', lado, stop: b.stop ?? null, meta: b.meta ?? null, mitad: b.mitad ?? null, ok: !!r.ok, error: r.error || null });
       return res.json(r);
     }
