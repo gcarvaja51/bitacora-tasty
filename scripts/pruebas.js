@@ -1189,8 +1189,19 @@ seccion('MEDIODIA: IB de las 12:30 en el MVS (src/mediodia.js)');
 // TP 20% o 15:30, sin stop. Lecturas en UTC como las guarda el historial de Sigma
 // (EDT = UTC-4: 16:00Z son las 12:00 ET).
 const md = require('../src/mediodia');
-chequear('MEDIODIA: entra a las 12:30 con alas 15, TP 20% y cierre 15:30',
-         md.REGLA.entradaET === 750 && md.REGLA.ala === 15 && md.REGLA.tpPct === 20 && md.REGLA.cierreForzadoET === '15:30');
+chequear('MEDIODIA v2: entra a las 12:30 con alas 20, TP 20% y cierre 15:30, centro ATM',
+         md.REGLA.version === 'v2' && md.REGLA.entradaET === 750 && md.REGLA.ala === 20 && md.REGLA.tpPct === 20 && md.REGLA.cierreForzadoET === '15:30' && md.REGLA.centro === 'ATM');
+chequear('MEDIODIA v2: centro ATM redondeado a 5', md.centroAtm(7012.4) === 7010 && md.centroAtm(7013) === 7015 && md.centroAtm(null) === null);
+{
+  const gp = (hm, spot, dom) => ({ at: `2026-12-22T${hm}`, spot, dom });
+  const cerca = Array.from({ length: 10 }, (_, i) => gp(`12:${String(i * 3).padStart(2, '0')}`, 7010, [7000, 7100]));
+  const f1 = md.filtroDominante(cerca, 7008);
+  chequear('MEDIODIA v2: dominante 7000 a 8 pts del precio: entra', f1.pasa === true && f1.dominante === 7000 && f1.distancia === 8, JSON.stringify(f1));
+  chequear('MEDIODIA v2: dominante a 15 pts: no entra', md.filtroDominante(cerca, 7015).pasa === false);
+  chequear('MEDIODIA v2: toma el dominante mas cercano al precio', md.filtroDominante(cerca.map((l) => ({ ...l, spot: 7090 })), 7095).dominante === 7100);
+  chequear('MEDIODIA v2: lecturas fuera de 12:00-12:30 no cuentan', md.filtroDominante(cerca.map((l) => ({ ...l, at: '2026-12-22T11:' + l.at.slice(14) })), 7008).pasa === false);
+  chequear('MEDIODIA v2: sin gamma propia no entra', md.filtroDominante([], 7008).pasa === false);
+}
 const lect = (hhmm, mvs, campo = 'capturadoEn') => ({ [campo]: `2026-09-28T${hhmm}:00.000Z`, mvs });
 // El 28-sep real: 39 lecturas en 7700 y una en 7675 dan 7699,4 -> 7700.
 const dia28 = [...Array.from({ length: 39 }, (_, i) => lect(`16:${String(i % 30).padStart(2, '0')}`, 7700)), lect('16:06', 7675)];
@@ -1206,8 +1217,8 @@ chequear('MEDIODIA: con menos de 5 lecturas no abre', md.centroPorMvs(mitad.slic
 chequear('MEDIODIA: sin capturadoEn usa updatedAt', md.centroPorMvs(mitad.map((l) => ({ updatedAt: l.capturadoEn, mvs: l.mvs })), '2026-09-28').centro === 7715);
 chequear('MEDIODIA: la ventana de entrada es 12:30-12:45', md.enVentana(750) && md.enVentana(765) && !md.enVentana(749) && !md.enVentana(766));
 const sk = md.strikesMariposa(7700, '2026-09-29');
-chequear('MEDIODIA: las dos cortas en el centro y las alas a 15',
-         sk.shortStrike === 7700 && sk.callShortStrike === 7700 && sk.longStrike === 7685 && sk.callLongStrike === 7715);
+chequear('MEDIODIA: las dos cortas en el centro y las alas a 20',
+         sk.shortStrike === 7700 && sk.callShortStrike === 7700 && sk.longStrike === 7680 && sk.callLongStrike === 7720);
 
 seccion('IRONBALLS: las alertas de Pipe (src/ironballs.js)');
 

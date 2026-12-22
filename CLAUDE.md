@@ -1320,6 +1320,8 @@ otro fichero, otro endpoint.
   para poder separarlo (README 07_pinning §7c).
 
 ### MEDIODIA — Iron Butterfly de las 12:30 en el MVS — OPERA en el sandbox (2026-09-28)
+
+> **v2 desde el martes 22-dic-2026** (Guillermo, 21-dic: *"si, cámbiala desde mañana"*; excepción a la norma 2). El MVS de Sigma no se guarda desde el 1-dic y la v1 no abría (`MEDIODIA_SIN_MVS` todos los días). Ahora: **centro ATM** (precio a las 12:30 redondeado a 5, `centroAtm`), **alas 20**, y **solo entra si el strike dominante de la gamma propia 0DTE** (Discord data, `gammaPropia.serie`, el de `dom` más cercano al precio, mediana 12:00–12:30) **está a ≤ 10 pts del precio** (`filtroDominante`; sin lecturas no entra; etapa `MEDIODIA_FILTRO_DOMINANTE`, una vez por día). Salida sin cambios (TP 20 % o 15:30, sin stop). Huella `mediodia-v2`. Backtest con la cadena real de la sombra IB ATM (12:30, alas 20): 60 días sin filtro −$1.346 (alas 15: −$3.001); 30-nov→21-dic con el filtro: 9 trades, 78 %, +$1.186 contra 7 trades −$996 los días que no pasa. Muestra chica: se junta en la demo. Como **centro**, ningún strike de Discord data (dominante, Bola 8, imanes de GexBot, flip) le ganó al ATM. Scripts en `estrategias automatizadas/IB mediodia/backtest_2026-12-21/`. Lo de abajo describe la v1.
 > *"un trade neutral a las 12:30 pm en el MVS que me marque los últimos 30 minutos del SPX
 > con alas de 15 puntos… la llamamos mediodía"* · *"en bitácora tradier, solo demo por ahora"*
 

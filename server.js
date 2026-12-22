@@ -11080,6 +11080,7 @@ cicloDeTrading(checkIronCondor, 5 * 60 * 1000);
 // Sin filtros de mercado: ni GEX, ni VIX, ni calendario economico. La unica
 // condicion es tener el MVS (minimo REGLA.minLecturas lecturas en la media hora).
 let mediodiaEnCurso = false;
+let mediodiaFiltroAnotado = null;
 async function checkMediodia() {
   if (!isMarketHours() || mediodiaEnCurso) return;
   const R = mediodia.REGLA;
@@ -11101,10 +11102,24 @@ async function checkMediodia() {
   const etTime = `${Math.floor(minET / 60)}:${String(minET % 60).padStart(2, '0')}`;
   const ctx = { etTime };
   try {
-    const c = mediodia.centroPorMvs(loadSigmaLevelsHistory(), fecha, R);
+    // v2 (21-dic): centro ATM + filtro del strike dominante de la gamma propia (src/mediodia.js).
+    const sp0 = await precioSPXFresco({ rapido: true }).catch(() => null);
+    const lecGP = gammaPropia.serie(fecha) || [];
+    const spot0 = Number(sp0?.price) > 1000 ? Number(sp0.price) : Number(lecGP[lecGP.length - 1]?.spot);
+    const c = { centro: mediodia.centroAtm(spot0, R) };
     if (c.centro == null) {
-      console.log(`[MEDIODIA] ❌ Sin centro: ${c.motivo}`);
-      logStrategyEvent({ strategyFamily: 'MEDIODIA', etTime, stage: 'MEDIODIA_SIN_MVS', passed: false, reason: c.motivo });
+      logStrategyEvent({ strategyFamily: 'MEDIODIA', etTime, stage: 'MEDIODIA_SIN_SPOT', passed: false, reason: 'Sin precio del SPX para el centro ATM' });
+      return;
+    }
+    const fd = mediodia.filtroDominante(lecGP, spot0, R);
+    c.dominante = fd.dominante ?? null; c.distDominante = fd.distancia ?? null; c.lecturasGP = fd.n;
+    if (!fd.pasa) {
+      // una sola anotacion por dia: el filtro mira 12:00-12:30 y no cambia dentro de la ventana
+      if (mediodiaFiltroAnotado !== fecha) {
+        mediodiaFiltroAnotado = fecha;
+        console.log(`[MEDIODIA] — No entra: ${fd.motivo}`);
+        logStrategyEvent({ strategyFamily: 'MEDIODIA', etTime, stage: 'MEDIODIA_FILTRO_DOMINANTE', passed: false, reason: fd.motivo, snapshot: { ...fd, spot: spot0 } });
+      }
       return;
     }
     const strikes = mediodia.strikesMariposa(c.centro, fecha, R);
@@ -11129,7 +11144,7 @@ async function checkMediodia() {
     strikes.premium = credito;
     const spot = await precioSPXFresco({ rapido: true }).catch(() => null);
     ctx.spxPrice = spot?.price ?? null;
-    const detalle = { centro: c.centro, mvsPromedio: c.promedio, mvsLecturas: c.n, mvsMin: c.min, mvsMax: c.max,
+    const detalle = { centro: c.centro, centroTipo: 'ATM', dominante: c.dominante, distDominante: c.distDominante, lecturasGP: c.lecturasGP,
                       spot: ctx.spxPrice, distanciaAlCentro: ctx.spxPrice ? +(ctx.spxPrice - c.centro).toFixed(2) : null,
                       creditoMid: credito, regla: R };
 
@@ -11202,8 +11217,8 @@ async function checkMediodia() {
       });
       saveTradierExecutions(executions);
     });
-    const reason = `Iron Butterfly ${strikes.longStrike}/${c.centro}/${strikes.callLongStrike} — MVS promedio ` +
-      `${c.promedio} (${c.n} lecturas), spot ${ctx.spxPrice ?? '?'}, credito mid ${credito}. Orden ${order.orderId}.`;
+    const reason = `Iron Butterfly ${strikes.longStrike}/${c.centro}/${strikes.callLongStrike} — centro ATM, dominante ` +
+      `${c.dominante} a ${c.distDominante} pts, spot ${ctx.spxPrice ?? '?'}, credito mid ${credito}. Orden ${order.orderId}.`;
     console.log(`[MEDIODIA] ✅ ${reason}`);
     logStrategyEvent({ strategyFamily: 'MEDIODIA', etTime, stage: 'SIGNAL_BUILT', passed: true, reason, snapshot: detalle });
   } catch (e) {
