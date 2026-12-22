@@ -727,6 +727,13 @@ seccion('La reversion de apertura (src/reversion_apertura.js)');
   chequear('con gatilloTfMin 2 se ignoran las velas de 1m', RA.evaluarEntrada(v2, dia, a1, { gatilloTfMin: 2 }, v1).gatilloTf === '2m');
 }
 
+// 21-dic-2026: el IC 1DTE está apagado salvo que la config diga apagado1DTE === false.
+{
+  const fuente = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
+  chequear('el IC 1DTE no abre mientras ironCondor.apagado1DTE no sea false',
+    /if \(dte === '1DTE' && \(\(loadSPXConfig\(\)\.trading \|\| \{\}\)\.ironCondor \|\| \{\}\)\.apagado1DTE !== false\)/.test(fuente));
+}
+
 // El candado de una-vuelta-a-la-vez de la apertura. No se puede importar
 // server.js sin arrancarlo, asi que se lee la fuente: si alguien quita el candado,
 // vuelve el apilamiento del 2-oct-2026 (3 entradas en 1 minuto).

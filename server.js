@@ -5814,12 +5814,23 @@ async function anotarNoAbrioDemoTasty({ familia, ctx, strikes, motivo, etapa }) 
 }
 
 // Cuenta demo del direccional en TastyTrade: $10.000 + P&L oficial (cadena real) - comisiones reales.
+// 21-dic-2026 (Guillermo: "y guarda toda la informacion, que no aparezca en la bitacora"): el IC 1DTE quedó apagado y
+// sus trades (propios y gemelos del espejo) no se muestran en el libro Robot SPX ni cuentan en su saldo. No se borra nada:
+// siguen en tradier_executions.json y en el espejo, y hay copia en el archivo (ic1dte_historia_2026-12-21.json).
+function sinIc1dte(lista) {
+  const ex = loadTradierExecutions(), porId = new Map(ex.map((e) => [e.id, e]));
+  const es1dte = (x) => {
+    const o = x && x.espejoDe ? (porId.get(x.espejoDe) || x) : x;
+    return !!o && o.strategyFamily === 'NEUTRAL' && o.expType === '1DTE';
+  };
+  return (lista || []).filter((x) => !es1dte(x));
+}
 function cuentaDemoTendenciaActual() {
   const { resultadoOficial } = require('./src/pnl_oficial');
   // Fase 2: el libro Robot SPX suma el Direccional (nativo en la demo) y los gemelos del espejo (src/espejo_robot.js).
   let gemelos = [];
   try { gemelos = espejoRobot.registros(); } catch (e) { /* el espejo aún no existe al arrancar: libro sin gemelos */ }
-  return cuentaDemoTendencia([...loadTradierExecutions(), ...gemelos], {
+  return cuentaDemoTendencia(sinIc1dte([...loadTradierExecutions(), ...gemelos]), {
     capital: CAPITAL_DEMO_TENDENCIA,
     pnlDe: (ex) => (ex.espejo ? (ex.pnlBruto ?? null) : (resultadoOficial(ex)?.pnl ?? null)),
     hoy: calendario.fechaET(new Date()), metaDia: META_DIA_LIBRO,
@@ -9199,7 +9210,7 @@ app.get('/api/libros/filas', async (req, res) => {
     const errores = {}, d = {};
     try { d.manual = await clicReal.demo(); } catch (e) { errores['Entradas Manuales'] = e.message; }
     try { d.senales = await libroSenales.resumen({ marcar: true }); } catch (e) { errores['Señales Sigma'] = e.message; }
-    try { d.ejecuciones = loadTradierExecutions(); d.gemelos = espejoRobot.resumen().registros; d.robot = cuentaDemoTendenciaActual(); }
+    try { d.ejecuciones = sinIc1dte(loadTradierExecutions()); d.gemelos = sinIc1dte(espejoRobot.resumen().registros); d.robot = cuentaDemoTendenciaActual(); }
     catch (e) { errores['Robot SPX'] = e.message; }
     try { d.ironPipe = ironBallsDemo.resumen(); d.ironAle = ironBallsAleDemo.resumen(); d.ironLibro = libroIronBalls(); }
     catch (e) { errores['Iron Balls'] = e.message; }
@@ -9229,7 +9240,7 @@ app.get('/api/libros/diario', async (req, res) => {
     try { d.manual = await clicReal.demo(); } catch (e) { errores['Entradas Manuales'] = e.message; }
     try { d.senales = await libroSenales.resumen({ marcar: true }); } catch (e) { errores['Señales Sigma'] = e.message; }
     try {
-      d.ejecuciones = loadTradierExecutions(); d.gemelos = espejoRobot.resumen().registros;
+      d.ejecuciones = sinIc1dte(loadTradierExecutions()); d.gemelos = sinIc1dte(espejoRobot.resumen().registros);
       d.robot = cuentaDemoTendenciaActual(); d.espejo = espejoRobot.resumen(); d.espejoActivo = espejoRobotActivo();
     } catch (e) { errores['Robot SPX'] = e.message; }
     try { d.ironPipe = ironBallsDemo.resumen(); d.ironAle = ironBallsAleDemo.resumen(); d.ironLibro = libroIronBalls(); }
@@ -10560,6 +10571,7 @@ async function checkHighImpactUSEventsTomorrow() {
   }
 }
 
+let ic1dteApagadoAnotado = null;
 async function checkIronCondor() {
   // dte/ctx declarados afuera del try (con let) para que el catch de abajo
   // pueda seguir registrando en el log de gate incluso si buildSPXContext()
@@ -10579,6 +10591,18 @@ async function checkIronCondor() {
     if (!window0DTE && !window1DTE) return;
 
     dte = window1DTE ? '1DTE' : '0DTE';
+    // 21-dic-2026 (Guillermo: "si, apágalo"): el IC 1DTE queda APAGADO. 24 trades con la cadena real: -$1.170;
+    // 14 TP sumaron +$86 (unos +$6 cada uno tras comisiones) y 8 cierres a las 10:30 -$1.288. Con ~$65 de credito
+    // en alas de 5 las comisiones se comen la ganancia. El 0DTE no cambia. Reencender: ironCondor.apagado1DTE = false.
+    if (dte === '1DTE' && ((loadSPXConfig().trading || {}).ironCondor || {}).apagado1DTE !== false) {
+      const hoyET = todayStrET();
+      if (ic1dteApagadoAnotado !== hoyET) {
+        ic1dteApagadoAnotado = hoyET;
+        logStrategyEvent({ strategyFamily: 'NEUTRAL', dte, etTime: `${et.hour}:${String(et.min).padStart(2,'0')}`, stage: 'IC_1DTE_APAGADO', passed: false,
+          reason: 'IC 1DTE apagado desde el 22-dic-2026 (decisión de Guillermo, 21-dic)' });
+      }
+      return;
+    }
     const today = new Date().toISOString().slice(0, 10);
 
     // No duplicar: si ya hay una señal de Iron Condor de esta variante generada

@@ -941,6 +941,14 @@ Detalle de cada punto con fechas y casos: histórico § Demo Tasty — los libro
 
 ## 2 · Iron Condor (0DTE + 1DTE)
 
+> ### ⛔ El IC 1DTE está APAGADO desde el 22-dic-2026 (decisión de Guillermo del 21-dic)
+> *"si, apágalo"* · *"y guarda toda la informacion, que no aparezca en la bitacora"*. 24 trades con la cadena real: −$1.170
+> (14 TP sumaron +$86, unos +$6 cada uno tras comisiones; 8 cierres de las 10:30 −$1.288). `checkIronCondor` no abre el 1DTE
+> salvo `trading.ironCondor.apagado1DTE === false` (etapa `IC_1DTE_APAGADO`, una vez por día). Sus trades **no se borran**
+> (`tradier_executions.json` y el espejo intactos) pero `sinIc1dte()` los saca del libro Robot SPX (filas, saldo y
+> `porEstrategia`). Copia completa en `estrategias automatizadas/03_neutral/ic_1dte_apagado_2026-12-21/`. El 0DTE no cambia.
+> Lo de abajo describe cómo funcionaba.
+
 **No depende de una alerta de Pine** — CIARG_V1 nunca manda `direction: NEUTRAL`, y el gate
 obligatorio de confluencia Weinstein (fase 2/4) es incompatible con la tesis del IC (rango,
 sin tendencia). `checkIronCondor()` corre cada 5 min evaluando `buildSPXContext()` contra
