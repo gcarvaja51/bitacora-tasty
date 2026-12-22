@@ -42,14 +42,15 @@ function guardar(dataDir, fecha, eventos, fuente) {
   const reg = { fecha, eventos: limpiar(eventos), fuente: String(fuente || 'manual').slice(0, 40), recibidoEn: new Date().toISOString() };
   fs.mkdirSync(carpeta(dataDir), { recursive: true });
   fs.writeFileSync(archivoDe(dataDir, fecha), JSON.stringify(reg, null, 2), 'utf8');
-  cache[fecha] = reg;
+  if (/^prueba/.test(reg.fuente)) delete cache[fecha]; else cache[fecha] = reg;
   return reg;
 }
 
 // null = no se cargó el calendario de ese día (distinto de eventos: [] = cargado y sin noticias)
 function delDia(dataDir, fecha) {
   if (cache[fecha]) return cache[fecha];
-  try { const r = JSON.parse(fs.readFileSync(archivoDe(dataDir, fecha), 'utf8')); cache[fecha] = r; return r; } catch { return null; }
+  // un registro de prueba (fuente «prueba…») cuenta como no cargado
+  try { const r = JSON.parse(fs.readFileSync(archivoDe(dataDir, fecha), 'utf8')); if (/^prueba/.test(r.fuente || '')) return null; cache[fecha] = r; return r; } catch { return null; }
 }
 const horasDelDia = (dataDir, fecha) => (fecha >= DESDE ? (delDia(dataDir, fecha)?.eventos || []).map((e) => e.hora) : []);
 
