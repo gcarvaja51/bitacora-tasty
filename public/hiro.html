@@ -239,6 +239,7 @@
   </div>
   <div class="seg" id="segMercado" title="SPX: el día de la bolsa (9:30–4 pm) con todo lo de Discord y las sugerencias de entrada. MES 24h: el futuro MES con la sesión completa de MFFU (desde las 6 pm), solo con lo que calculamos sobre el MES y las ejecuciones de las cuentas A, B y C"><button data-m="SPX">SPX</button><button data-m="MES">MES 24h</button></div>
   <span id="cuentaTV" title="Dónde entran las órdenes del clic maestro: la cuenta conectada en TradingView del PC" style="cursor:pointer;position:relative;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;border:1px solid #444;background:#111;color:#aaa;white-space:nowrap">⚪ sin vigilante</span>
+  <span id="noticiaDD" title="Noticias de 3 estrellas de Investing (EE.UU.): de 2 min antes a 2 min después ninguna estrategia abre" style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;border:1px solid #444;background:#111;color:#888;white-space:nowrap;display:none"></span>
   <button class="bRepro" id="bDiv" title="Partir el gráfico en dos, como TradingView: izquierda la temporalidad mayor con todas las capas; derecha la menor, solo precio, EMAs y las entradas de 5m">▥ 2 pantallas</button>
   <div class="seg tf" id="tfsDer" title="Temporalidad de la pantalla derecha">
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
@@ -598,6 +599,7 @@ setInterval(() => {
   bol.querySelectorAll('button').forEach((b) => (b.onclick = async () => {
     const lado = b.dataset.l, ctr = Math.max(1, Math.min(30, Math.round(+inp.value || 6)));
     if (armado !== lado) { desarmar(); armado = lado; b.classList.add('confirmar'); b.querySelector('span').textContent = '¿' + (lado === 'C' ? 'COMPRAR' : 'VENDER') + ' ' + ctr + '?'; tArm = setTimeout(desarmar, 3500); return; }
+    if (!pasaNoticia(b, aviso)) return;   // 22-dic: noticia de 3 estrellas en curso → un clic más
     desarmar(); guardar('hiroCtrC', ctr);
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), lado, contratos: ctr, decision: 'manual' }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
     if (r.ok && r.enviadoTV) { aviso(`<b style="color:#60a5fa">⏳ Enviando a TV: ${lado === 'C' ? 'compra' : 'venta'} de ${ctr} MES…</b>`); seguirTV((ok) => aviso(txtTV(ok, true))); return; }
@@ -1183,6 +1185,36 @@ function menuCuentaTV(ev) {
 $('cuentaTV').onclick = menuCuentaTV;
 document.addEventListener('click', () => { const m = $('menuCuentaTV'); if (m) m.remove(); });
 pintarCuentaTV(); setInterval(pintarCuentaTV, 15000);
+// 22-dic: noticias de 3 estrellas (GET /api/noticias). Aviso junto al selector y franjas en el gráfico (lienzoNoticias)
+let noticiasDD = null;
+const noticiaActivaDD = () => (noticiasDD && noticiasDD.activa && noticiasDD.fecha === new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' }) ? noticiasDD.activa : null);
+async function pintarNoticias() {
+  const el = $('noticiaDD'); if (!el) return;
+  const f = fecha || '';
+  const r = await fetch('/api/noticias' + (f ? '?fecha=' + f : '')).then((x) => x.json()).catch(() => null);
+  if (!r || !r.ok) return;
+  const antes = JSON.stringify(noticiasDD); noticiasDD = r;
+  const set = (txt, fondo, borde, color, tip) => { el.style.display = ''; el.textContent = txt; el.style.background = fondo; el.style.borderColor = borde; el.style.color = color; if (tip) el.title = tip; };
+  const lista = r.eventos.map((e) => e.hora + ' ' + e.evento).join('\n');
+  if (!r.rige) el.style.display = 'none';
+  else if (r.activa) set(`⏸ Entradas congeladas hasta ${r.activa.hastaHM} · ${r.activa.hora} ${r.activa.evento}`, '#3b0d0d', '#ef4444', '#fecaca', 'Noticia de 3 estrellas en curso: ninguna estrategia abre de 2 min antes a 2 min después.\n' + lista);
+  else if (!r.cargado) set('📰 sin calendario de noticias', '#1f1400', '#a16207', '#fbbf24', 'No llegó el calendario de Investing de este día (viene con el premercado): no se congela ninguna entrada.');
+  else if (!r.eventos.length) set('📰 sin noticias 3★', '#111', '#444', '#888', 'Investing no marca ninguna noticia de 3 estrellas de EE.UU. este día.');
+  else if (r.proxima) set(`📰 ${r.proxima.hora} ${r.proxima.evento.length > 34 ? r.proxima.evento.slice(0, 33) + '…' : r.proxima.evento}${r.proxima.enMin >= 0 && r.proxima.enMin <= 120 ? ' · en ' + r.proxima.enMin + ' min' : ''}`,
+    r.proxima.enMin <= 30 ? '#2a1a00' : '#111', r.proxima.enMin <= 30 ? '#f59e0b' : '#444', r.proxima.enMin <= 30 ? '#fbbf24' : '#bbb', 'Noticias de 3 estrellas de hoy (entradas congeladas de 2 min antes a 2 min después):\n' + lista);
+  else set('📰 noticias 3★ de hoy ya pasaron', '#111', '#444', '#777', lista);
+  if (JSON.stringify(noticiasDD) !== antes) pedirLienzo();
+}
+pintarNoticias(); setInterval(pintarNoticias, 20000);
+// en una entrada manual durante la noticia, el botón pide un clic más (no bloquea: C y MFFU real los opera Guillermo)
+let okNoticiaTs = 0;
+function pasaNoticia(boton, avisar) {
+  const n = noticiaActivaDD(); if (!n) return true;
+  if (okNoticiaTs && Date.now() - okNoticiaTs < 6000) { okNoticiaTs = 0; return true; }
+  okNoticiaTs = Date.now();
+  avisar(`<b style="color:#f87171">⏸ Noticia ${n.hora} (${n.evento}): entradas congeladas hasta ${n.hastaHM}.</b> Clic otra vez para entrar igual.`);
+  return false;
+}
 
 // ── TTD de plataformas (24-nov-2026, pedido de Guillermo) ─────────────────────────────────────────────────────────
 // Una fila por plataforma: 🟢 alcista · 🔴 bajista · ⚪ lateral, con la antigüedad del dato y una observación corta.
@@ -1753,6 +1785,7 @@ function lienzoNiveles() {
   lienzoSenal(ctx, W, H);
   lienzoSesiones(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
+  lienzoNoticias(ctx, W, H);
   marcasLienzo = { W, H, izq };   // las marcas de entradas se dibujan después, en marcasArriba()
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
@@ -1967,6 +2000,35 @@ function lienzoSenal(ctx, W, H) {
 const BOLSAS = [['Asia', 'Asia/Tokyo', '09:00', 'Abre Tokio (9:00 de Japón = 7 pm de NY). Suele traer el primer movimiento de la noche.'], ['Londres', 'Europe/London', '08:00', 'Abre Londres (8:00 de Londres = 3 am de NY). Entra mucho volumen: suele marcar la dirección de la madrugada.'], ['NY', 'America/New_York', '09:30', 'Abre la bolsa de Nueva York (9:30 am). De 9:30 a 4 pm la sugerencia de entrada sale del gráfico del SPX (con Discord); aquí, en el MES, se ve la ejecución de las cuentas.']];
 const COLOR_BOLSA = { Asia: '245,158,11', Londres: '56,189,248', NY: '167,139,250' };   // ámbar, celeste, violeta
 const fmtBolsa = Object.fromEntries(BOLSAS.map(([, z]) => [z, new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hour12: false })]));
+// 22-dic (Guillermo: "trae las noticias de investing de 3 estrellas... congelamos la entrada 2 minutos antes y hasta 2 minutos
+// despues... tratemos de marcar algo dentro de discord data para saberlo"): franja ámbar de T−2 a T+2 en cada noticia de 3
+// estrellas, con línea punteada en la hora y la etiqueta arriba. Mismo eje de tiempo en SPX y MES 24h (hora de NY).
+function lienzoNoticias(ctx, W, H) {
+  if (esLargo() || !noticiasDD || !noticiasDD.eventos.length) return;
+  const f = noticiasDD.fecha, ancho = W - gM.priceScale('right').width(), paso = tf * 60;
+  const xDe = (min) => {   // minuto ET con fracción → x, interpolando dentro de la vela
+    const base = esMes() ? Math.floor(min / tf) * tf : 570 + Math.floor((min - 570) / tf) * tf;
+    const t0 = ts(f, hmDe(base)), xa = gM.timeScale().timeToCoordinate(t0), xb = gM.timeScale().timeToCoordinate(t0 + paso);
+    if (xa == null) return null;
+    return xb == null ? xa : xa + (xb - xa) * (min - base) / tf;
+  };
+  ctx.save(); ctx.font = 'bold 10px Inter, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const e of noticiasDD.eventos) {
+    const t = +e.hora.slice(0, 2) * 60 + +e.hora.slice(3, 5), xa = xDe(t - 2), xb = xDe(t + 2), xm = xDe(t);
+    if (xm == null || xm < 0 || xm > ancho) continue;
+    const activa = noticiasDD.activa && noticiasDD.activa.hora === e.hora;
+    if (xa != null && xb != null) { ctx.fillStyle = activa ? 'rgba(239,68,68,.16)' : 'rgba(245,158,11,.12)'; ctx.fillRect(xa, 0, Math.max(3, xb - xa), H - 28); }
+    ctx.strokeStyle = activa ? 'rgba(239,68,68,.9)' : 'rgba(245,158,11,.85)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.moveTo(xm, 0); ctx.lineTo(xm, H - 28); ctx.stroke(); ctx.setLineDash([]);
+    const txt = '📰 ' + e.hora + ' ' + (e.evento.length > 28 ? e.evento.slice(0, 27) + '…' : e.evento), tw = ctx.measureText(txt).width + 10;
+    ctx.fillStyle = activa ? 'rgb(239,68,68)' : 'rgb(245,158,11)'; ctx.fillRect(xm - tw / 2, 4, tw, 15);
+    ctx.fillStyle = '#0e0e12'; ctx.fillText(txt, xm, 12);
+    zona(xa != null ? xa : xm - 6, 0, xa != null && xb != null ? Math.max(12, xb - xa) : 12, H - 28, caja('Noticia 3★ · ' + e.hora + ' NY', activa ? 'rgb(239,68,68)' : 'rgb(245,158,11)',
+      `${e.evento}<br>Entradas congeladas de <b>${hmDe(t - 2)}</b> a <b>${hmDe(t + 2)}</b> en todas las estrategias automáticas (las salidas siguen).<br>Una señal que caiga ahí entra a las ${hmDe(t + 2)} si sigue valiendo.`,
+      'Fuente: calendario de Investing (EE.UU., 3 estrellas) del premercado'));
+  }
+  ctx.restore();
+}
 function lienzoSesiones(ctx, W, H) {
   if (esLargo()) return;   // 2-dic (Guillermo: "déjalas por default, quita la opción de ponerlas o borrarlas"): siempre visibles
   const ancho = W - gM.priceScale('right').width(), marcas = [];
@@ -2545,6 +2607,7 @@ $('panelC').addEventListener('click', async (ev) => {
   if (mc) { const ctr = Math.max(1, Math.min(30, Math.round(+$('mCtr').value || 6))); $('mMsg').innerHTML = ` ¿${mc.dataset.l === 'C' ? 'Comprar' : 'Vender'} ${ctr} MES a mercado? <button class="mSi" data-l="${mc.dataset.l}" data-c="${ctr}">Sí</button><button class="mNo">No</button>`; return; }
   if (no) { $('mMsg').textContent = ''; return; }
   if (si) {
+    if (!pasaNoticia(si, (h) => ($('mMsg').innerHTML = ' ' + h + ` <button class="mSi" data-l="${si.dataset.l}" data-c="${si.dataset.c}">Sí, igual</button><button class="mNo">No</button>`))) return;
     si.disabled = true; guardar('hiroCtrC', +si.dataset.c);
     const r = await fetch('/api/fondeo-demo/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fecha: fechaSesion(), lado: si.dataset.l, contratos: +si.dataset.c, decision: 'manual' }) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
     if (r.ok && r.enviadoTV) { $('mMsg').innerHTML = ' <b style="color:#60a5fa">⏳ Enviando a TV…</b>'; seguirTV((ok) => { $('mMsg').innerHTML = ' ' + txtTV(ok, true); }); return; }
@@ -2628,7 +2691,7 @@ function abrirDecision(a) {
       setTimeout(() => p.classList.remove('on'), 1800);
     } else $('pdMsg').innerHTML = `<b style="color:#ef4444">${r.error || 'no se pudo'}</b>`;
   };
-  $('pdSi').onclick = () => enviar('aprobar'); $('pdNo').onclick = () => enviar('rechazar'); $('pdX').onclick = () => p.classList.remove('on');
+  $('pdSi').onclick = () => { if (pasaNoticia($('pdSi'), (h) => ($('pdMsg').innerHTML = h))) enviar('aprobar'); };   // 22-dic: noticia $('pdNo').onclick = () => enviar('rechazar'); $('pdX').onclick = () => p.classList.remove('on');
 }
 gM.subscribeClick((p) => {
   if (!p || !p.point) return;

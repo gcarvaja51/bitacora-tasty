@@ -166,7 +166,7 @@ function mismaPata(pg, pd, mensajeAt) {
 function crearLibroSenales({ dataDir, cotizar, dryRun, calendario, ahora = () => new Date(), capital = CAPITAL,
                              archivo = 'libro_senales.json', avisar = () => {}, interpretar = null,
                              topeMargen = TOPE_MARGEN, pedirDecision = () => {}, precioSubyacente = null,
-                             ventanaLimiteMin = VENTANA_LIMITE_MIN }) {
+                             ventanaLimiteMin = VENTANA_LIMITE_MIN, congelado = () => null }) {
   const ARCHIVO = path.join(dataDir, archivo);
   const vacio = () => ({ capital, creado: ahora().toISOString(), trades: [], alertas: [] });
   const cargar = () => { try { return JSON.parse(fs.readFileSync(ARCHIVO, 'utf8')); } catch (e) { return vacio(); } };
@@ -197,6 +197,8 @@ function crearLibroSenales({ dataDir, cotizar, dryRun, calendario, ahora = () =>
     }
     if (!calendario.enHorarioDeMercado(now)) { t.ultimoIntento = 'mercado cerrado'; return 'ESPERA'; }
     if (t.noAntesDe && now < new Date(t.noAntesDe)) { t.ultimoIntento = `programada desde ${t.noAntesDe}`; return 'ESPERA'; }
+    // 22-dic: noticia de 3 estrellas de Investing → de T−2 a T+2 no se abre (src/noticias.js); después entra si sigue valiendo
+    { const nc = congelado(now); if (nc) { t.ultimoIntento = `noticia 3★ ${nc.hora} (${nc.evento}): espera hasta las ${nc.hastaHM}`; t.noticia = nc.hora; return 'ESPERA'; } }
     if (llamadaHoy(L)) {
       t.estado = 'rechazada'; t.motivo = `llamada de margen: el margen usado ($${L.margenDia.usado}) supera el valor de la cuenta ($${L.margenDia.valorCuenta})`;
       t.cerradaAt = now.toISOString();

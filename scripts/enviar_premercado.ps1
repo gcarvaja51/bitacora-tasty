@@ -47,7 +47,16 @@ $cuerpo = [ordered]@{
     niveles_clave      = $e.niveles_clave
     apertura_implicita = $e.apertura_implicita
     sin_trade_d19      = $e.sin_trade_d19
+    # 22-dic: las noticias de 3 estrellas de Investing del premercado congelan las entradas de T-2 a T+2 (src/noticias.js)
+    catalizadores      = $(if ($null -ne $e.catalizadores) { @($e.catalizadores) } else { $null })
 } | ConvertTo-Json -Depth 12
+if ($null -eq $e.catalizadores) {
+    Log "el premercado de hoy no trae catalizadores: sin noticias no se congela ninguna entrada"
+    $ahoraC = (Get-Date).Hour * 60 + (Get-Date).Minute
+    if (-not $Prueba -and $ahoraC -ge (9 * 60 + 30) -and $ahoraC -lt (10 * 60)) {
+        Avisar "⚠️ Sin calendario de noticias hoy" "El premercado del $hoy no trae las noticias de 3 estrellas: hoy no se congela ninguna entrada por noticia."
+    }
+}
 
 if ($Prueba) { Log "[PRUEBA] enviaria el premercado del $hoy ($($e.probabilidades | ConvertTo-Json -Compress))"; exit 0 }
 try {

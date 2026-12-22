@@ -284,6 +284,25 @@ const { Mes, contratoDe: contratoMes, realDeMs, sesionDe: sesionMesDe } = requir
 const mes = new Mes({ tt, dataDir: DATA_DIR, log: (m) => console.log(m) });
 if (!MODO_PRUEBAS && process.env.MES_APAGADO !== '1') mes.start();
 const { FondeoDemo, pasaFiltroNoche, CONFIG: CONFIG_FONDEO } = require('./src/fondeo_demo');
+// 22-dic: noticias de 3 estrellas de Investing → congelan las entradas de T−2 a T+2 (src/noticias.js)
+const noticias = require('./src/noticias');
+require('./src/fondeo_demo').ponerFuenteNoticias((f) => noticias.horasDelDia(DATA_DIR, f));
+const noticiaCongela = () => noticias.congelado(DATA_DIR, calendario.fechaET());
+const _noticiaLogueada = new Set();
+// vuelve a llamar fn 3 s después de que termine la ventana de la noticia (para lo que llega una sola vez, como Iron Balls)
+function trasNoticia(n, fn) {
+  const ms = Math.max(1000, (n.hasta - noticias.minutoET()) * 60000 + 3000);
+  setTimeout(() => { Promise.resolve().then(fn).catch((e) => console.error('[NOTICIAS] reintento:', e.message)); }, ms);
+  return Math.round(ms / 60000 * 10) / 10;
+}
+// una vez por familia y noticia: deja en el log que esa estrategia esperó
+function logNoticiaCongela(familia, n, extra = {}) {
+  const k = `${calendario.fechaET()}|${familia}|${n.hora}`;
+  if (_noticiaLogueada.has(k)) return;
+  _noticiaLogueada.add(k);
+  logStrategyEvent({ strategyFamily: familia, stage: 'NOTICIA_CONGELA', passed: false,
+    reason: `Noticia 3★ ${n.hora} (${n.evento}): entradas congeladas hasta las ${n.hastaHM}`, noticia: n, ...extra });
+}
 const fondeoDemo = new FondeoDemo({ hiro, calendario, dataDir: DATA_DIR, log: (m) => console.log(m), mes });
 if (!MODO_PRUEBAS && process.env.FONDEO_DEMO_APAGADO !== '1') { setTimeout(() => fondeoDemo.tick(), 20000); setInterval(() => fondeoDemo.tick(), 60000); setInterval(() => fondeoDemo.vigilarNiveles(), 2000); }   // 8-dic: TP/stop en segundos, no al minuto
 // 3-dic-2026: 5.º libro de la Demo Tasty, US500 futuros (señal 15m/2m de Discord data sobre el precio del SPX, $5/pt). Usa las
@@ -5592,8 +5611,21 @@ app.post('/api/premercado', (req, res) => {
     fs.mkdirSync(PREMERCADO_DIR, { recursive: true });
     fs.writeFileSync(path.join(PREMERCADO_DIR, `${b.fecha}.json`), JSON.stringify(entrada, null, 2), 'utf8');
     archivo.archivar('premercado', entrada);
+    // 22-dic: las noticias de 3 estrellas del premercado congelan las entradas (src/noticias.js). Sin el campo no se toca nada.
+    // (PowerShell 5.1 puede mandar una lista de un solo evento como objeto suelto)
+    const cat = Array.isArray(b.catalizadores) ? b.catalizadores : (b.catalizadores && typeof b.catalizadores === 'object' ? [b.catalizadores] : null);
+    if (cat) { try { noticias.guardar(DATA_DIR, b.fecha, cat, 'premercado'); } catch (e) { console.error('[NOTICIAS]', e.message); } }
     res.json({ ok: true, fecha: b.fecha, probabilidades: entrada.probabilidades });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+// 22-dic: noticias de 3 estrellas (Investing). GET hoy (o ?fecha=), POST {fecha, eventos:[{hora|hora_et, evento, toros}]}
+app.get('/api/noticias', (req, res) => {
+  const f = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.fecha || '')) ? req.query.fecha : calendario.fechaET();
+  res.json({ ok: true, ...noticias.estado(DATA_DIR, f) });
+});
+app.post('/api/noticias', (req, res) => {
+  try { const b = req.body || {}; const r = noticias.guardar(DATA_DIR, b.fecha, b.eventos, b.fuente || 'manual'); res.json({ ok: true, ...r }); }
+  catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
 app.get('/api/premercado/hoy', (req, res) => {
   const fecha = calendario.fechaET();
@@ -7719,6 +7751,8 @@ async function processDirectionalEntry(direction, meta = {}) {
   // CLIC_REAL (2026-10-19): el clic que va a TastyTrade real usa este mismo camino solo para armar el vertical
   // (meta.soloPreview) y no toca Tradier; su orden la manda src/clic_real.js tras la aprobacion de Guillermo.
   const FAM = meta.familia || (forzado ? 'CLIC_TV' : 'TENDENCIA');
+  // 22-dic: noticia de 3 estrellas → el direccional automático espera (el clic de Guillermo y Bot B tienen su propio camino)
+  if (FAM === 'TENDENCIA' && !forzado) { const n = noticiaCongela(); if (n) { logNoticiaCongela('TENDENCIA', n); return false; } }
   try {
     // Obtener contexto de mercado. Con clic (forzado) se reusa el ultimo contexto si tiene < 60 s y se le pone el
     // precio de ahora (2026-10-19: armarlo de cero tardaba ~50 s y la ventana de validacion llegaba a los 2 min).
@@ -8822,10 +8856,10 @@ app.post('/api/ironballs/alerta', async (req, res) => {
   }
 });
 
-async function procesarAlertaIronBalls({ alertId, mensajeAt, texto, yaCerrada, prueba = false, autor = 'Pipe Andrade', grupo = 'Canal Oficial' }) {
+async function procesarAlertaIronBalls({ alertId, mensajeAt, texto, yaCerrada, prueba = false, autor = 'Pipe Andrade', grupo = 'Canal Oficial', esperaNoticiaMin = 0 }) {
   // Idempotente por id del mensaje de WhatsApp: el lector puede reenviar tras un corte.
   const previa = loadIronBallsAlertas().find(a => a.alertId === alertId);
-  if (previa) return { ok: true, repetida: true, estado: previa.estado, motivo: 'ya procesada', id: previa.execId || null };
+  if (previa && !(esperaNoticiaMin && previa.estado === 'NOTICIA_ESPERA')) return { ok: true, repetida: true, estado: previa.estado, motivo: 'ya procesada', id: previa.execId || null };
 
   const p = ironballs.parsearMensaje(texto, mensajeAt);
   const ahora = new Date();
@@ -8894,7 +8928,20 @@ async function procesarAlertaIronBalls({ alertId, mensajeAt, texto, yaCerrada, p
   // Las 0DTE siguen igual: máximo 5 min y 9:31–15:15.
   const multiDia = dte >= 1;
   const maxEdad = multiDia ? (cfg.maxEdadAlertaMinMultiDia ?? 60) : (cfg.maxEdadAlertaMin ?? 5);
-  if (edadMin > maxEdad) return terminar('TARDE', `la alerta tiene ${edadMin} min (máximo ${maxEdad}${multiDia ? ', vence otro día' : ''})`);
+  // 22-dic: noticia de 3 estrellas → no se copia en la ventana; se reintenta a T+2 (la espera no cuenta como edad de la alerta)
+  if (!prueba) {
+    const n = noticiaCongela();
+    if (n) {
+      const t0 = Date.now();
+      trasNoticia(n, () => procesarAlertaIronBalls({ alertId, mensajeAt, texto, yaCerrada, autor, grupo, esperaNoticiaMin: (Date.now() - t0) / 60000 }));
+      return terminar('NOTICIA_ESPERA', `noticia 3★ ${n.hora} (${n.evento}): se copia a las ${n.hastaHM} si sigue valiendo`);
+    }
+    if (esperaNoticiaMin && loadIronBallsAlertas().some(a => a.parse?.tipo === 'cierre' && a.parse?.clave === p.clave && a.mensajeAt > mensajeAt)) {
+      return terminar('YA_CERRADA', 'el profe cerró mientras esperábamos la noticia');
+    }
+  }
+  const edadEf = +(edadMin - esperaNoticiaMin).toFixed(1);
+  if (edadEf > maxEdad) return terminar('TARDE', `la alerta tiene ${edadMin} min (máximo ${maxEdad}${multiDia ? ', vence otro día' : ''})`);
   // la prueba forzada puede correr fuera de horario (2026-11-03, Guillermo desde Madrid: "una prueba ficticia ahora"):
   // de madrugada las opciones del SPX cotizan en la sesion global de Cboe (GTH). Solo toca la demo, nunca Tradier.
   if (!prueba && !isMarketHours()) return terminar('FUERA_DE_HORARIO', 'mercado cerrado');
@@ -9036,6 +9083,8 @@ const decisionCierre = require('./src/decision_cierre');
 const URL_PUBLICA = (process.env.URL_PUBLICA || 'https://web-production-23473.up.railway.app').replace(/\/$/, '');
 const libroSenales = crearLibroSenales({
   dataDir: DATA_DIR, calendario,
+  congelado: () => noticiaCongela(),   // 22-dic: noticias de 3 estrellas
+
   cotizar: (simbolos, opciones) => cotizarPatasTasty(simbolos, opciones),
   dryRun: (cuerpo) => ejecutorTasty.dryRun(cuerpo),
   // Vencimientos (2026-11-19): precio del subyacente para liquidar las patas vencidas al intrínseco.
@@ -9343,6 +9392,20 @@ async function procesarAle({ alertId, mensajeAt, texto, imagenB64, mime, autor, 
     if (edadMin > (cfg.maxEdadFotoMin ?? 5) && !prueba) return terminar('foto', 'TARDE', `la foto tiene ${edadMin} min (máximo ${cfg.maxEdadFotoMin ?? 5})`, extra);
     if (!prueba && !isMarketHours()) return terminar('foto', 'FUERA_DE_HORARIO', 'mercado cerrado', extra);
     if (!prueba && !calendario.enVentanaET(571, 915)) return terminar('foto', 'FUERA_DE_HORARIO', 'fuera de la ventana 09:31–15:15 ET', extra);
+    // 22-dic: noticia de 3 estrellas → la tarjeta ya leída se abre a T+2 (sin volver a leer la foto)
+    if (!prueba) {
+      const n = noticiaCongela();
+      if (n) {
+        trasNoticia(n, async () => {
+          let d2;
+          try { d2 = await ironBallsAleDemo.abrir(p, { alertId, mensajeAt, edadMin, prueba, autor }); } catch (e) { d2 = { estado: 'DEMO_ERROR', motivo: e.message }; }
+          if (d2.ok && textoAle?.control) await ironBallsAleDemo.anotar({ nivelControl: textoAle.control.nivel });
+          guardarIronBallsAlerta({ ...base, tipo: 'foto', estado: d2.estado, motivo: `tras la noticia ${n.hora}: ${d2.motivo}`, ...extra });
+          logStrategyEvent({ strategyFamily: 'IRONBALLS', etTime: n.hastaHM, stage: `IRONBALLS_ALE_${d2.estado}`, passed: d2.estado === 'DEMO_ABIERTA', reason: `${autor}: tras la noticia ${n.hora}: ${d2.motivo}` });
+        });
+        return terminar('foto', 'NOTICIA_ESPERA', `noticia 3★ ${n.hora} (${n.evento}): se abre a las ${n.hastaHM}`, extra);
+      }
+    }
     let d;
     try { d = await ironBallsAleDemo.abrir(p, { alertId, mensajeAt, edadMin, prueba, autor }); }
     catch (e) { return terminar('foto', 'DEMO_ERROR', e.message, extra); }
@@ -10674,6 +10737,8 @@ async function checkIronCondor() {
       }
       return;
     }
+    // 22-dic: noticia de 3 estrellas → el IC 0DTE espera al ciclo siguiente
+    { const n = noticiaCongela(); if (n) { logNoticiaCongela('NEUTRAL', n, { dte }); return; } }
     const today = new Date().toISOString().slice(0, 10);
 
     // No duplicar: si ya hay una señal de Iron Condor de esta variante generada
@@ -11192,6 +11257,7 @@ async function checkMediodia() {
   const yaHoy = loadTradierExecutions().some(e => e.strategyFamily === 'MEDIODIA' &&
     e.fechaET === fecha && !['canceled', 'rejected', 'expired'].includes(e.status));
   if (yaHoy) return;
+  { const n = noticiaCongela(); if (n) { logNoticiaCongela('MEDIODIA', n); return; } }   // 22-dic: noticia 3★, espera
 
   mediodiaEnCurso = true;
   const etTime = `${Math.floor(minET / 60)}:${String(minET % 60).padStart(2, '0')}`;
@@ -14502,6 +14568,8 @@ async function checkReversionAperturaVuelta() {
       e.strategyFamily === 'REVERSION' && e.modo === 'APERTURA' &&
       fechaET(new Date(e.timestamp)) === hoy && e.status !== 'canceled');
     if (hoyYa.length >= ap.maxTradesDia) return;
+    // 22-dic: noticia de 3 estrellas → espera; a T+2 vuelve a mirar el gatillo con la vela de ese momento
+    { const n = noticiaCongela(); if (n) { logNoticiaCongela('REVERSION', n, { etTime }); return; } }
 
     const ahora = Date.now();
     const { v2, v15, v1, fuente2m, fuente15m } = await velasApertura();
@@ -17953,7 +18021,13 @@ async function cicloBotBOpciones() {
       const mE = +String(e.hora).slice(0, 2) * 60 + +String(e.hora).slice(3, 5);
       const info = { hora: e.hora, lado: e.lado, tt: e.tt, precioMes: e.precio };
       if (lista.fecha !== hoy || !(mE >= BOT_B_OPC.desdeMin && mE <= BOT_B_OPC.hastaMin)) { anotarBotB(clave, 'FUERA_DE_HORARIO', `entrada de B a las ${e.hora} NY: fuera de 10:00–15:00`, info); continue; }
-      if (minET - mE > BOT_B_OPC.maxEdadMin) { anotarBotB(clave, 'TARDE', `la entrada de B tiene ${minET - mE} min`, info); continue; }
+      // 22-dic: noticia de 3 estrellas → no se decide nada todavía (la entrada sigue pendiente); a T+2 entra si sigue valiendo.
+      // Una entrada que cayó dentro de la ventana cuenta su edad desde el final de la ventana.
+      { const n = noticiaCongela(); if (n) { logNoticiaCongela('BOT_B', n); break; } }
+      const regN = hoy >= noticias.DESDE ? noticias.delDia(DATA_DIR, hoy) : null, wN = regN && noticias.ventana(regN.eventos, mE);
+      const baseEdad = wN ? Math.max(mE, wN.hasta) : mE;
+      if (wN) info.noticia = `${wN.hora} ${wN.evento}`;
+      if (minET - baseEdad > BOT_B_OPC.maxEdadMin) { anotarBotB(clave, 'TARDE', `la entrada de B tiene ${minET - mE} min`, info); continue; }
       const abierta = loadTradierExecutions().find((x) => x.strategyFamily === 'BOT_B' && (x.status === 'filled' || x.status === 'submitted'));
       if (abierta) { anotarBotB(clave, 'SALTADA', `ya hay un vertical de BOT_B abierto (${abierta.strategy} desde ${abierta.botB?.hora || '?'})`, info); continue; }
       const direccion = e.lado === 'C' ? 'BULLISH' : 'BEARISH';

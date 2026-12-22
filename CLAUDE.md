@@ -970,6 +970,15 @@ cadena de TastyTrade + `/orders/dry-run` (comisiones reales).
 
 Detalle de cada punto con fechas y casos: histórico § Demo Tasty — los libros.
 
+## Noticias de 3 estrellas — entradas congeladas de T−2 a T+2 (`src/noticias.js`, desde el 23-dic-2026)
+
+Guillermo (22-dic): *"trae las noticias de investing de 3 estrellas... congelamos la entrada 2 minutos antes y hasta 2 minutos despues... para todas las estrategias... ojo, solo noticias 3 estrellas"* (excepción a la norma 2).
+- **Fuente**: los `catalizadores` del premercado (calendario de Investing en el Chrome de Guillermo, EE.UU., 3 estrellas, hora ET confirmada). Investing bloquea las consultas automáticas (403/Cloudflare, también a un navegador automatizado): no se piden desde el servidor. `scripts/enviar_premercado.ps1` los manda en `POST /api/premercado` (Tarea `Bitacora_EnviarPremercado`, ahora también a las **08:15** para cubrir las de las 8:30) → `DATA_DIR/noticias/<fecha>.json`. A mano: `POST /api/noticias {fecha, eventos}`. `GET /api/noticias[?fecha=]`. Sin `catalizadores` = «sin calendario» (no congela nada; ntfy a las 9:35 desde el script). Una noticia sin `hora_confirmada` no congela.
+- **Regla**: de T−2 a T+2 (`[T−2, T+2)`) **no se abre nada; las salidas siguen**. Lo que cae ahí espera y entra a T+2 si sigue valiendo. No retroactiva (`noticias.DESDE`).
+- **Dónde**: Direccional automático (`processDirectionalEntry`, solo `TENDENCIA`), Reversión de apertura, IC 0DTE, Mediodía, Bot B opciones (la entrada queda pendiente; su edad cuenta desde T+2), Señales Sigma (`intentarAbrir` devuelve ESPERA), Iron Balls Pipe y Alejandro (`NOTICIA_ESPERA` + reintento a T+2 con `trasNoticia`; si el profe cerró mientras tanto, `YA_CERRADA`). Futuros A, B, D1–D4 en `simularDia` (`ponerFuenteNoticias`): la señal se corre a T+2 al precio de ese momento; si antes llega la contraria se anula; la contraria del CIAR igual **cierra** en su minuto. **C y MFFU real no se bloquean** (manuales): los botones de Discord data piden un clic más (`pasaNoticia`). Log: etapa `NOTICIA_CONGELA`, una vez por familia y noticia.
+- **Discord data**: aviso junto al selector (`noticiaDD`: próxima noticia, «⏸ Entradas congeladas hasta…», «sin calendario») y franja ámbar T−2…T+2 con línea punteada y etiqueta en SPX y MES 24h (`lienzoNoticias`).
+- Distinto de `CONFIG.noticiasT1` de `fondeo_demo.js` (regla de MFFU en FONDEADA: cierra lo abierto).
+
 ## 2 · Iron Condor (0DTE + 1DTE)
 
 > ### ⛔ El IC 1DTE está APAGADO desde el 22-dic-2026 (decisión de Guillermo del 21-dic)

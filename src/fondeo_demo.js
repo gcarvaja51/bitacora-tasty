@@ -357,6 +357,10 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
 // calculan sobre el SPX (velasDia), pero la entrada, el stop, la meta y los cierres se miden sobre el MES (opts.mes, velas de 1 min
 // con su minuto de sesión ms), que es lo que se opera en MFFU. Todos los minutos internos son de SESIÓN (0 = 6 pm de la víspera).
 // Sin velas del MES (días viejos, pruebas) se ejecuta sobre el SPX, como antes.
+// 22-dic: de dónde salen las horas de las noticias de 3 estrellas de un día (server.js la conecta a src/noticias.js)
+let fuenteNoticias = () => [];
+const ponerFuenteNoticias = (fn) => { fuenteNoticias = typeof fn === 'function' ? fn : () => []; };
+
 function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes, mesPrevias, stops }) {
   const C = CONFIG;
   // 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): tramos [desde, hasta,
@@ -391,6 +395,29 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     lista.sort((a, b) => a.fin - b.fin);
   }
   res.tt = tt; res.r30 = r30 != null ? r2(r30) : null;
+  // 22-dic (Guillermo: "si tenemos una posible entrada cerca de una noticia vamos a esperar... 2 minutos antes y hasta 2 minutos
+  // despues... para todas las estrategias... solo noticias 3 estrellas"): desde el 23-dic, una señal que cae entre T−2 y T+2 de una
+  // noticia de 3 estrellas de Investing no abre en su minuto: espera y entra a T+2 al precio de ese momento, salvo que antes llegue
+  // una señal contraria. La señal contraria del CIAR igual CIERRA en su minuto (las salidas no se congelan). C es manual: no aplica.
+  const congela = cuenta.id === 'C' ? [] : fuenteNoticias(fecha).map((h) => [msDeReal(mm(h)) - 2, msDeReal(mm(h)) + 2, h]);
+  if (congela.length) {
+    const enCongela = (m) => congela.find(([a, b]) => m >= a && m < b);
+    const nueva = [];
+    for (const s of lista) {
+      const w = !s.fija && enCongela(s.fin);
+      if (!w) { nueva.push(s); continue; }
+      if (s.ciar) nueva.push({ ...s, soloCierra: true });
+      const [, fin, h] = w, motivo = `noticia 3★ de las ${h}`;
+      const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), tt: s.tt ?? tt };
+      if (s.ciar && !s.abre) continue;   // no iba a abrir: solo cierra
+      if (lista.some((x) => x !== s && x.fin > s.fin && x.fin <= fin && x.lado !== s.lado)) { res.saltadas.push({ ...key, motivo: `${motivo}: anulada por una señal contraria antes de ${hmS(fin)}` }); continue; }
+      if (fin - 1 > ultMin) { res.saltadas.push({ ...key, motivo: `${motivo}: congelada, entra a las ${hmS(fin)} si sigue valiendo` }); continue; }
+      const c = precioEn(fin);
+      if (c == null) { res.saltadas.push({ ...key, motivo }); continue; }
+      nueva.push({ ...s, fin, c, horaClic: undefined, noticia: `${h} (señal ${s.horaClic || hmS(s.fin)})` });
+    }
+    lista.length = 0; lista.push(...nueva.sort((a, b) => a.fin - b.fin));
+  }
   const flat = msDeReal(planoReal(cierreMin));
   const enFondeada = estado.fase === 'FONDEADA';
   const noticias = enFondeada ? (C.noticiasT1[fecha] || []).map((h) => [msDeReal(mm(h)) - 2, msDeReal(mm(h)) + 2]) : [];
@@ -516,7 +543,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     avanzar(s.fin);
     if (res.quemada) break;
     // 1-dic (Guillermo: "la entrada se demoró mucho"): en C la hora es la del CLIC; la simulación vigila desde el minuto siguiente
-    const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), ...(s.origen ? { origen: s.origen } : {}), ...(s.suma ? { suma: s.suma } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
+    const key = { hora: s.horaClic || hmS(s.fin), senal: s.hm, lado: s.lado, orden: s.orden, precio: r2(s.c), ...(s.cSpx != null && s.cSpx !== s.c ? { precioSpx: r2(s.cSpx) } : {}), ...(s.noche ? { noche: true } : {}), ...(s.origen ? { origen: s.origen } : {}), ...(s.suma ? { suma: s.suma } : {}), ...(s.noticia ? { noticia: s.noticia } : {}), tt: s.tt ?? tt };   // ?? y no ||: la entrada manual tiene tt 0
+    if (s.soloCierra) { if (pos.length && pos[0].lado !== s.lado && s.fin < flat) for (const p of [...pos]) cerrar(p, r2(s.c), s.fin, 'señal contraria'); continue; }   // 22-dic: noticia
     if (enStop(s.fin)) { res.saltadas.push({ ...key, motivo: 'STOP manual' }); continue; }   // 11-dic: la cuenta está en STOP
     // 7-dic, cuenta D: la señal contraria cierra la abierta (al cierre de su vela de 5m); abre solo si va a favor de la tendencia de 15m
     if (s.ciar) {
@@ -1016,4 +1044,4 @@ class FondeoDemo {
   }
 }
 
-module.exports = { FondeoDemo, ventanasApertura, esperasApertura, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };
+module.exports = { FondeoDemo, ponerFuenteNoticias, ventanasApertura, esperasApertura, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };

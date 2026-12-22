@@ -2708,6 +2708,39 @@ seccion('Libro US500 futuros (src/us500_demo.js, 2026-12-03)');
   chequear('US500: arranca de cero el 4-dic con $10.000 (lo guardado con otro inicio se descarta)', CONFIG.inicio === '2026-12-04' && CONFIG.capital === 10000 && u.estado.dias.length === 0 && u.estado.inicio === '2026-12-04');
 }
 
+seccion('Noticias de 3 estrellas: entradas congeladas de T-2 a T+2 (src/noticias.js, 22-dic)');
+{
+  const nt = require('../src/noticias');
+  const ev = nt.limpiar([{ hora_et: '10:00', evento: 'Confianza', toros: 3 }, { hora_et: '08:30', evento: 'Otra', toros: 2 },
+    { hora_et: '14:00', evento: 'Fed', toros: 3, hora_confirmada: false }, { hora: '10:00', evento: 'Segunda' }]);
+  chequear('Noticias: solo 3 estrellas con hora confirmada; dos a la misma hora son una ventana',
+    ev.length === 1 && ev[0].hora === '10:00' && /Confianza · Segunda/.test(ev[0].evento), JSON.stringify(ev));
+  chequear('Noticias: la ventana es [T-2, T+2): 9:58 y 10:01:59 congelan; 9:57:59 y 10:02 no',
+    !!nt.ventana(ev, 598) && !!nt.ventana(ev, 601.99) && !nt.ventana(ev, 597.99) && !nt.ventana(ev, 602));
+  const os = require('os'), dd = require('fs').mkdtempSync(require('path').join(os.tmpdir(), 'not-'));
+  nt.guardar(dd, '2026-12-22', [{ hora_et: '10:00', evento: 'X', toros: 3 }], 'prueba'); nt.guardar(dd, '2026-12-23', [{ hora_et: '10:00', evento: 'X', toros: 3 }], 'prueba');
+  chequear('Noticias: rige desde el 23-dic (no es retroactiva) y "sin calendario" no congela nada',
+    nt.horasDelDia(dd, '2026-12-22').length === 0 && nt.horasDelDia(dd, '2026-12-23')[0] === '10:00' && nt.delDia(dd, '2026-12-24') === null && nt.horasDelDia(dd, '2026-12-24').length === 0);
+
+  const fd = require('../src/fondeo_demo');
+  const T = { ...fd.CUENTAS.find((c) => c.id === 'C'), id: 'T' };   // una cuenta automática con las señales a mano (C es manual: no se congela)
+  const velas = []; for (let m = 570; m <= 640; m++) { const p = m < 600 ? 7000 : 7000 + (m - 600); velas.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.5, l: p - 0.5, c: p }); }
+  const dec = (fin, lado) => ({ fecha: '2026-12-23', tt: 15, lado, fin, decision: 'aprobar', at: fin + 1, precio: 7000 });
+  const est = { saldo: 50000, piso: 48000, fase: 'EVALUACION' }, op = (d) => ({ completo: true, cierreMin: 960, decisiones: d });
+  fd.ponerFuenteNoticias((f) => (f === '2026-12-23' ? ['10:00'] : []));
+  let r = fd.simularDia(T, '2026-12-23', [], velas, est, op([dec(598, 'C')]));
+  chequear('Futuros: la señal de las 9:59 (noticia 10:00) espera y entra a las 10:02 al precio de ese momento',
+    r.trades.length > 0 && r.trades[0].hora === '10:02' && r.trades[0].entrada === 7001 && /10:00/.test(r.trades[0].noticia || ''), JSON.stringify(r.trades.map((t) => [t.hora, t.entrada, t.noticia]).slice(0, 2)));
+  r = fd.simularDia(T, '2026-12-23', [], velas, est, op([dec(598, 'C'), dec(599, 'V')]));
+  chequear('Futuros: si antes de T+2 llega la contraria, la primera se anula',
+    r.saltadas.some((x) => /anulada/.test(x.motivo)) && r.trades[0]?.lado === 'V' && r.trades[0]?.hora === '10:02', JSON.stringify({ s: r.saltadas, t: r.trades.map((t) => [t.hora, t.lado]) }));
+  r = fd.simularDia({ ...T, id: 'C' }, '2026-12-23', [], velas, est, op([dec(598, 'C')]));
+  chequear('Futuros: C (manual) no se congela', r.trades[0]?.hora === '09:59' && !r.trades[0]?.noticia, JSON.stringify(r.trades.map((t) => t.hora)));
+  r = fd.simularDia(T, '2026-12-23', [], velas.filter((v) => v.hora <= '10:00'), est, { ...op([dec(598, 'C')]), completo: false });
+  chequear('Futuros en vivo: dentro de la ventana la señal queda en espera, sin entrar', !r.trades.length && /congelada/.test(r.saltadas[0]?.motivo || ''), JSON.stringify(r.saltadas));
+  fd.ponerFuenteNoticias(() => []);
+}
+
 seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 2026-12-01)');
 {
   const { simularDia, CUENTAS } = require('../src/fondeo_demo');
