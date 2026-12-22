@@ -7961,20 +7961,22 @@ async function processDirectionalEntry(direction, meta = {}) {
       return false; // no se construyo señal
     }
 
-    // Filtro de gamma (22-dic-2026; Guillermo: "ahora pongamos el filtro de gamma en el direccional", excepción a la norma 2):
-    // solo a favor del régimen. Gamma NEGATIVO → solo bajistas; POSITIVO → solo alcistas. Sobre los 65 trades de la demo
-    // (10-nov→21-dic): −$189 → +$1.271 en 54 (alcista con gamma negativo 5 trades −$1.059; bajista con positivo 6, −$401;
-    // muestra chica). Solo TENDENCIA automático (no el clic ni BOT_B). Sin régimen conocido, deja pasar.
-    // Apagar: trading.filtroGammaDir.activo = false.
-    if (FAM === 'TENDENCIA' && !forzado && (spxConfig?.trading?.filtroGammaDir?.activo !== false)) {
-      const reg = effectiveGex?.regime;
+    // Filtro de gamma (22-dic-2026) — EN SOMBRA (Guillermo: "dejemos este esquema en la sombra... no lo ejecutemos todavia"):
+    // solo a favor del régimen (gamma NEGATIVO → solo bajistas; POSITIVO → solo alcistas). No bloquea: se anota en el log
+    // (FILTRO_GAMMA_SOMBRA) y en la ejecución (`filtroGamma`) para medir si los trades que habría quitado ganan o pierden.
+    // Sobre los 65 trades de la demo (10-nov→21-dic) habría dado −$189 → +$1.271 en 54 (muestra chica: quita 11).
+    // Para que bloquee: trading.filtroGammaDir.activo = true. Solo TENDENCIA automático (no el clic ni BOT_B).
+    let filtroGamma = null;
+    if (FAM === 'TENDENCIA' && !forzado) {
+      const reg = effectiveGex?.regime || null;
       const contra = (reg === 'NEGATIVO' && direction === 'BULLISH') || (reg === 'POSITIVO' && direction === 'BEARISH');
+      const bloquea = contra && spxConfig?.trading?.filtroGammaDir?.activo === true;
+      filtroGamma = { regimen: reg, contra, bloquea, modo: bloquea ? 'activo' : 'sombra' };
       if (contra) {
-        const reason = `Filtro de gamma: ${direction === 'BULLISH' ? 'alcista' : 'bajista'} con gamma ${reg} — solo se opera a favor del régimen`;
-        console.log(`[SPX] ❌ ${reason}`);
-        logStrategyEvent({ strategyFamily: FAM, stage: 'FILTRO_GAMMA', passed: false, reason, snapshot: buildStrategySnapshot(ctx, { direction, gex: effectiveGex, score: playbookResult.score }) });
-        if (meta.out) meta.out.reason = reason;
-        return false;
+        const reason = `Filtro de gamma${bloquea ? '' : ' (sombra, no bloquea)'}: ${direction === 'BULLISH' ? 'alcista' : 'bajista'} con gamma ${reg}`;
+        console.log(`[SPX] ${bloquea ? '❌' : '👁'} ${reason}`);
+        logStrategyEvent({ strategyFamily: FAM, stage: bloquea ? 'FILTRO_GAMMA' : 'FILTRO_GAMMA_SOMBRA', passed: !bloquea, reason, snapshot: buildStrategySnapshot(ctx, { direction, gex: effectiveGex, score: playbookResult.score }) });
+        if (bloquea) { if (meta.out) meta.out.reason = reason; return false; }
       }
     }
 
@@ -8512,6 +8514,7 @@ async function processDirectionalEntry(direction, meta = {}) {
                     bullish: !!ctx.indicators.m15.macd.bullish,
                     bearish: !!ctx.indicators.m15.macd.bearish }
                 : null,
+              filtroGamma,   // 22-dic: filtro de gamma en sombra (contra = lo habría quitado)
               isCredit:      !!signal.isCredit, // false = debito, para que checkDirectionalTPSL sepa que formula de P&L usar
               direction:     signal.direction,
               strikes:       signal.strikes,
