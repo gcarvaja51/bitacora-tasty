@@ -99,6 +99,10 @@ const CONFIG = {
     // 21-dic (Guillermo: "me parece que hice una compra de 12 contratos"): la compra de 10:58 (6 MES a 7.429,25 en Paper) convivió en C
     // con una fantasma de 10:48 (excluida aparte) y el tope de −$890 cerró las dos a 7.420,32; en TV se cerró a 7.423,75 a las 11:01:21.
     { fecha: '2026-12-21', fin: 658, sinMitad: true, fija: true, cierre: { at: 661, precio: 7423.75 } },
+    // 21-dic, 7:13 pm (sesión del 22-dic; Guillermo: "me faltó el registro en C del último trade ejecutado"): venta del clic maestro en
+    // MFFU real (Tradovate D76273686) que C rechazó por caer en los primeros 15 min de Asia. Fills reales: venta 6 MES 19:13:17 a 7.418,50
+    // → compra 6 a 7.415 a las 19:22:52 (cierre manual en Tradovate; la mitad no se llenó y quedó cancelada).
+    { fecha: '2026-12-22', agregar: { lado: 'V', at: 1153, precio: 7418.5, contratos: 6 }, fija: true, cierre: { at: 1162, precio: 7415 } },
   ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
@@ -522,7 +526,9 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (s.fin >= flat) { res.saltadas.push({ ...key, motivo: 'después del cierre' }); continue; }
     if (enNoticia(s.fin)) { res.saltadas.push({ ...key, motivo: 'noticia T1 (±2 min, fondeada)' }); continue; }
     { const ap = enApertura(s.fin); if (ap) { res.saltadas.push({ ...key, motivo: `5 min antes de la apertura de ${ap[2]}` }); continue; } }
-    { const ep = enEspera(s.fin); if (ep) { res.saltadas.push({ ...key, motivo: `primeros ${ep[1] - ep[0]} min de ${ep[2]}` }); continue; } }
+    // 21-dic (Guillermo: "me faltó el registro en C del último trade"): una corrección `fija` ya ocurrió en la cuenta real: la espera de
+    // los primeros minutos de una apertura no la borra
+    { const ep = !s.fija && enEspera(s.fin); if (ep) { res.saltadas.push({ ...key, motivo: `primeros ${ep[1] - ep[0]} min de ${ep[2]}` }); continue; } }
     if (s.filtro) { res.saltadas.push({ ...key, motivo: s.filtro }); continue; }   // 19-dic, D4: reloj / ADX (la contraria ya cerró)
     if (pos.length && !multiples) {
       // 6-dic (Guillermo: "si tenemos un 15 +1 ... vamos a meter contratos adicionales aunque ya esté abierta la señal anterior,
