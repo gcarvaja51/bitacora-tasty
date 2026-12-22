@@ -7906,7 +7906,9 @@ async function processDirectionalEntry(direction, meta = {}) {
     // porque desde el 27-ago tiene poder sobre el umbral: un impulso alcista
     // tardio (3ro o mas) exige 90 en vez de 80. Ver la cabecera del modulo para
     // la evidencia y para por que NO se aplica en bajista.
-    const s15Impulso = velas15mSesionOHLC({ maxEdadSeg: 1800 });
+    // 22-dic (bug): las velas de 15m de Sigma las empuja el gamma_daemon, parado desde el 2-dic, y Tradier esta apagado:
+    // el impulso no se calculaba nunca ("sin velas de 15m de la sesion en curso"). Respaldo: las de Yahoo.
+    const s15Impulso = velas15mSesionOHLC({ maxEdadSeg: 1800 }) || await velas15mSesionYahoo({ maxEdadSeg: 1800 });
     const lecturaImpulso = s15Impulso
       ? {
           ...evaluarImpulso({
@@ -9807,6 +9809,22 @@ function velas15mSesionOHLC({ maxEdadSeg = 1800 } = {}) {
   if (edadSeg > maxEdadSeg) return null;
 
   return { velas: delDia, edadSeg };
+}
+
+// Respaldo de velas15mSesionOHLC con Yahoo (22-dic): mismas velas de 15m de la sesion regular de hoy, solo las cerradas
+// (fetchBarsSPXFrescas descarta la vela en curso), en el formato de Sigma {t (ms), o, h, l, c}.
+async function velas15mSesionYahoo({ maxEdadSeg = 1800 } = {}) {
+  try {
+    const diaET = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const hoy = diaET(Date.now());
+    const velas = (await fetchBarsSPXFrescas('15min', 2))
+      .map((b) => ({ t: b.timestamp * 1000, o: b.open, h: b.high, l: b.low, c: b.close }))
+      .filter((v) => diaET(v.t) === hoy && calendario.minutosET(new Date(v.t)) >= 570 && calendario.minutosET(new Date(v.t)) < 960);
+    if (!velas.length) return null;
+    const edadSeg = edadDesdeCierre(velas[velas.length - 1], 15 * 60 * 1000);
+    if (edadSeg > maxEdadSeg) return null;
+    return { velas, edadSeg, fuente: 'yahoo' };
+  } catch (e) { console.error('[IMPULSO] velas de 15m de Yahoo:', e.message); return null; }
 }
 
 // Velas de 5m del SPX tal como las sirve Sigma (I:SPX via su proxy de Polygon),

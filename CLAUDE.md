@@ -822,6 +822,8 @@ La lectura se calcula **una vez**, antes del gate de score, y esa misma se cuelg
 Recalcularla después la haría sobre velas potencialmente distintas y el registro dejaría de
 explicar la decisión que de verdad se tomó.
 
+**Velas (22-dic, bug):** primero las de Sigma (`velas15mSesionOHLC`, las empuja el gamma_daemon, parado desde el 2-dic) y si no hay, las de Yahoo (`velas15mSesionYahoo`, solo las cerradas de la sesión de hoy). Del 2-dic al 21-dic el impulso no se calculó nunca (*"sin velas de 15m de la sesion en curso"*): sin escalera de TP ni listón de 90.
+
 **Falla abierta a propósito:** con menos de 4 velas de sesión no devuelve número
 (`aplica:false`, típico en los primeros 45 min) y **no se sube nada** — una entrada tan
 temprana es impulso 1 ó 2 por definición, que es justo lo que no hay que encarecer.
