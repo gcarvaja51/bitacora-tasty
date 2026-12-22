@@ -1786,6 +1786,7 @@ function lienzoNiveles() {
   lienzoSesiones(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
   lienzoNoticias(ctx, W, H);
+  lienzoStrikeGB(ctx, W, H);
   marcasLienzo = { W, H, izq };   // las marcas de entradas se dibujan después, en marcasArriba()
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
@@ -2027,6 +2028,41 @@ function lienzoNoticias(ctx, W, H) {
       `${e.evento}<br>Entradas congeladas de <b>${hmDe(t - 2)}</b> a <b>${hmDe(t + 2)}</b> en todas las estrategias automáticas (las salidas siguen).<br>Una señal que caiga ahí entra a las ${hmDe(t + 2)} si sigue valiendo.`,
       'Fuente: calendario de Investing (EE.UU., 3 estrellas) del premercado'));
   }
+  ctx.restore();
+}
+// 22-dic (Guillermo: "cuando el precio esté pasando por un strike de gexbot, quiero ver una línea punteada hacia la derecha que
+// marque ese nivel... solo la línea de gexbot donde el precio esté cerca... cuando el precio se mueva arriba o abajo de ese strike la
+// línea desaparece y aparece en la de arriba o la de abajo... actualización cada 1 minuto"): UNA línea punteada, desde la última vela
+// hacia la derecha, en el strike de GexBot Classic más cercano al precio. Se recalcula cada minuto (strikeGB), solo en SPX.
+let strikeGB = null;
+function calcStrikeGB() {
+  let nuevo = null;
+  if (!esMes() && !esLargo()) {
+    const g = ultimo((x) => (x.gexbot_classic?.barras?.length ? x.gexbot_classic : null));
+    const d = sBase.data ? sBase.data() : [], u = [...d].reverse().find((x) => x.value != null);
+    if (g && u) {
+      let mejor = null;
+      for (const [k, v] of g.v.barras) if (mejor == null || Math.abs(k - u.value) < Math.abs(mejor[0] - u.value)) mejor = [k, v];
+      if (mejor && Math.abs(mejor[0] - u.value) <= 10) nuevo = { k: mejor[0], v: mejor[1], at: g.at, precio: u.value, time: u.time };
+    }
+  }
+  const cambio = (nuevo && nuevo.k) !== (strikeGB && strikeGB.k) || (nuevo && strikeGB && nuevo.time !== strikeGB.time);
+  strikeGB = nuevo; if (cambio) pedirLienzo();
+}
+setInterval(calcStrikeGB, 60000); setTimeout(calcStrikeGB, 4000);
+function lienzoStrikeGB(ctx, W, H) {
+  if (!strikeGB || esMes() || esLargo()) return;
+  const ancho = W - gM.priceScale('right').width(), y = sBase.priceToCoordinate(strikeGB.k);
+  if (y == null || y < 0 || y > H - 28) return;
+  const x0 = Math.max(0, gM.timeScale().timeToCoordinate(strikeGB.time) ?? 0);
+  const col = strikeGB.v < 0 ? 'rgb(239,73,77)' : 'rgb(56,214,120)';
+  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(ancho, y); ctx.stroke(); ctx.setLineDash([]);
+  ctx.font = 'bold 10px Inter, system-ui'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+  const txt = 'GexBot ' + strikeGB.k; ctx.fillStyle = col; ctx.fillText(txt, ancho - 4, y - 2);
+  zona(x0, y - 4, ancho - x0, 8, caja('Strike de GexBot más cercano · ' + strikeGB.k, col,
+    `El precio (${fP(strikeGB.precio)}) está pasando por este strike. Gamma de GexBot Classic: <b>${strikeGB.v}</b> (${strikeGB.v < 0 ? 'negativa' : 'positiva'}).<br>Cuando el precio lo pase, la línea salta al strike de arriba o de abajo.`,
+    'Se actualiza cada minuto · captura de GexBot de las ' + String(strikeGB.at || '').slice(11, 16)));
   ctx.restore();
 }
 function lienzoSesiones(ctx, W, H) {
