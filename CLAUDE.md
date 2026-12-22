@@ -950,7 +950,11 @@ cadena de TastyTrade + `/orders/dry-run` (comisiones reales).
   mariposas de ala rota** (3–4 patas, mismo vencimiento) se copian como `p.multi` → `abrirMulti` (riesgo/ganancia máx. al
   vencimiento; rechaza riesgo ilimitado al alza); **sin TP ni stop**: salen con el CLOSED del profe aunque vayan en negativo, o a
   las 15:30 si vencen ese día. La clave de cierre usa strikes únicos (el centro repetido del iron butterfly). Emerson: solo
-  publica fotos de resultados (opera en vivo); si manda la captura de OptionStrat entra como Alejandro. Barrido cada 2 min de 9:45 a 16:00 ET. El 10-dic se arregló el parser de patas
+  publica fotos de resultados (opera en vivo); si manda la captura de OptionStrat entra como Alejandro.
+  **Lo que vence OTRO día** (mariposas a 3–38 días) se acepta hasta **60 min** después de publicada (`maxEdadAlertaMinMultiDia`)
+  y de **9:30 a 15:55**; las 0DTE siguen en 5 min y 9:31–15:15. El lector lee los grupos de Iron Balls desde las 9:30 (antes
+  9:45). Análisis 20-nov→21-dic: de 15 aperturas de Pipe, 8 se habrían copiado con 1 contrato (+$1.052 según sus cierres), 4
+  cerraron en 1–3 min (no copiables), y 3 mariposas multi-día quedaron fuera por edad/ventana (la del 23-nov: +$4.940). Barrido cada 2 min de 9:45 a 16:00 ET. El 10-dic se arregló el parser de patas
   (`Call 7245 (Dec 7, 2026 · SPXW PM)`): desde el ~17-nov no leía ninguna apertura de Pipe.
 - **Robot SPX**: desde el 10-dic las hojas leen el libro del demo (`/api/libros/filas`, clave
   `robot`); lo viejo de Tradier queda escondido (`window.DASH_TRADIER_VIEJO`). Reversión,

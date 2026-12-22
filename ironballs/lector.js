@@ -44,7 +44,7 @@ const AUTORES = {
 // Ventanas de barrido en minutos ET (Guillermo 2026-11-16, con las horas reales de 90 dias): Iron Balls 9:45-16:00
 // (una sola señal antes de las 10:00 en 90 dias), Sigma 9:30-16:00 (el pico de cierres es justo en la apertura).
 // Lo publicado fuera de la ventana se recoge en el primer barrido: se leen los ultimos 60 mensajes de cada grupo.
-const VENTANA_IRONBALLS = [9 * 60 + 45, 16 * 60];
+const VENTANA_IRONBALLS = [9 * 60 + 30, 16 * 60];   // 21-dic: 9:45 → 9:30 (Pipe publica a veces antes de las 9:45; las que vencen otro día se aceptan desde las 9:30)
 const VENTANA_SIGMA = [9 * 60 + 30, 16 * 60];
 const TODAS_FUENTES = [
   { id: 'canal', cuenta: 'usa', jid: '120363233546136336@g.us', grupo: 'Canal Oficial', modo: 'pipe', ventana: VENTANA_IRONBALLS },

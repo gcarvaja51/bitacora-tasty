@@ -8860,12 +8860,20 @@ async function procesarAlertaIronBalls({ alertId, mensajeAt, texto, yaCerrada, p
 
   if (yaCerrada) return terminar('YA_CERRADA', 'el CLOSED llegó junto con la alerta: Pipe ya había salido');
   if (v.expiry < fecha) return terminar('VENCIDA', `vence ${v.expiry}, hoy es ${fecha}`);
-  if (edadMin > (cfg.maxEdadAlertaMin ?? 5)) return terminar('TARDE', `la alerta tiene ${edadMin} min (máximo ${cfg.maxEdadAlertaMin ?? 5})`);
+  // 21-dic (Guillermo, con el análisis de las señales de Pipe): lo que vence OTRO día (mariposas de ala rota a 3–38 días) no se
+  // juega en minutos: se acepta hasta 60 min después de publicada y de 9:30 a 15:55. El 23-nov una de 9:15 (+$4.940 para Pipe)
+  // quedó fuera por el límite de 5 min y la ventana; el 17-dic otra llegó con 69 min (PC dormido) y el 21-dic otra a las 15:55.
+  // Las 0DTE siguen igual: máximo 5 min y 9:31–15:15.
+  const multiDia = dte >= 1;
+  const maxEdad = multiDia ? (cfg.maxEdadAlertaMinMultiDia ?? 60) : (cfg.maxEdadAlertaMin ?? 5);
+  if (edadMin > maxEdad) return terminar('TARDE', `la alerta tiene ${edadMin} min (máximo ${maxEdad}${multiDia ? ', vence otro día' : ''})`);
   // la prueba forzada puede correr fuera de horario (2026-11-03, Guillermo desde Madrid: "una prueba ficticia ahora"):
   // de madrugada las opciones del SPX cotizan en la sesion global de Cboe (GTH). Solo toca la demo, nunca Tradier.
   if (!prueba && !isMarketHours()) return terminar('FUERA_DE_HORARIO', 'mercado cerrado');
-  if (!prueba && !calendario.enVentanaET(hhmmAMin(cfg.ventanaDesdeET, 571), hhmmAMin(cfg.ventanaHastaET, 915))) {
-    return terminar('FUERA_DE_HORARIO', `fuera de la ventana ${cfg.ventanaDesdeET || '09:31'}–${cfg.ventanaHastaET || '15:15'} ET`);
+  const vDesde = multiDia ? 570 : hhmmAMin(cfg.ventanaDesdeET, 571), vHasta = multiDia ? 955 : hhmmAMin(cfg.ventanaHastaET, 915);
+  if (!prueba && !calendario.enVentanaET(vDesde, vHasta)) {
+    return terminar('FUERA_DE_HORARIO', multiDia ? 'fuera de la ventana 09:30–15:55 ET (vence otro día)'
+      : `fuera de la ventana ${cfg.ventanaDesdeET || '09:31'}–${cfg.ventanaHastaET || '15:15'} ET`);
   }
 
   // Cotizacion EN VIVO (Tasty) — se toma aunque este en sombra: es la medicion.
