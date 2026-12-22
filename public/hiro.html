@@ -1696,7 +1696,7 @@ function pedirLienzo() { if (!pendiente) { pendiente = true; requestAnimationFra
 // FINAL, encima de las etiquetas de nivel (POC, VAH, muros...): la entrada más reciente cae junto al eje y las etiquetas la tapaban
 let marcasLienzo = null;
 function lienzo() {
-  try { lienzoNiveles(); } finally { etiquetasNivel(); marcasArriba(); alinearInd(); }
+  try { lienzoNiveles(); } finally { etiquetasNivel(); marcasArriba(); alinearInd(); try { strikeGBArriba(); } catch (e) { /* solo dibujo */ } }
 }
 function marcasArriba() {
   if (!marcasLienzo) return;
@@ -1786,7 +1786,6 @@ function lienzoNiveles() {
   lienzoSesiones(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
   lienzoNoticias(ctx, W, H);
-  lienzoStrikeGB(ctx, W, H);
   marcasLienzo = { W, H, izq };   // las marcas de entradas se dibujan después, en marcasArriba()
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
@@ -2050,16 +2049,24 @@ function calcStrikeGB() {
   strikeGB = nuevo; if (cambio) pedirLienzo();
 }
 setInterval(calcStrikeGB, 60000); setTimeout(calcStrikeGB, 4000);
+// se dibuja al FINAL, encima de todo: el strike suele coincidir con otras líneas (Target, muros) y quedaba tapado
+function strikeGBArriba() {
+  if (!marcasLienzo) return;
+  const cv = $('lienzo'), dpr = window.devicePixelRatio || 1, ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, (marcasLienzo.izq || 0) * dpr, 0);
+  lienzoStrikeGB(ctx, marcasLienzo.W, marcasLienzo.H);
+}
 function lienzoStrikeGB(ctx, W, H) {
   if (!strikeGB || esMes() || esLargo()) return;
   const ancho = W - gM.priceScale('right').width(), y = sBase.priceToCoordinate(strikeGB.k);
   if (y == null || y < 0 || y > H - 28) return;
   const x0 = Math.max(0, gM.timeScale().timeToCoordinate(strikeGB.time) ?? 0);
   const col = strikeGB.v < 0 ? 'rgb(239,73,77)' : 'rgb(56,214,120)';
-  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+  ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]);
   ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(ancho, y); ctx.stroke(); ctx.setLineDash([]);
-  ctx.font = 'bold 10px Inter, system-ui'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-  const txt = 'GexBot ' + strikeGB.k; ctx.fillStyle = col; ctx.fillText(txt, ancho - 4, y - 2);
+  ctx.font = 'bold 10px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const txt = 'GexBot ' + strikeGB.k, tw = ctx.measureText(txt).width + 8, xt = x0 + 14;
+  ctx.fillStyle = col; ctx.fillRect(xt, y - 7, tw, 14); ctx.fillStyle = '#0e0e12'; ctx.fillText(txt, xt + 4, y + 0.5);
   zona(x0, y - 4, ancho - x0, 8, caja('Strike de GexBot más cercano · ' + strikeGB.k, col,
     `El precio (${fP(strikeGB.precio)}) está pasando por este strike. Gamma de GexBot Classic: <b>${strikeGB.v}</b> (${strikeGB.v < 0 ? 'negativa' : 'positiva'}).<br>Cuando el precio lo pase, la línea salta al strike de arriba o de abajo.`,
     'Se actualiza cada minuto · captura de GexBot de las ' + String(strikeGB.at || '').slice(11, 16)));
