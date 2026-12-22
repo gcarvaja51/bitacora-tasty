@@ -7908,7 +7908,8 @@ async function processDirectionalEntry(direction, meta = {}) {
     // la evidencia y para por que NO se aplica en bajista.
     // 22-dic (bug): las velas de 15m de Sigma las empuja el gamma_daemon, parado desde el 2-dic, y Tradier esta apagado:
     // el impulso no se calculaba nunca ("sin velas de 15m de la sesion en curso"). Respaldo: las de Yahoo.
-    const s15Impulso = velas15mSesionOHLC({ maxEdadSeg: 1800 }) || await velas15mSesionYahoo({ maxEdadSeg: 1800 });
+    // 22-dic (Guillermo: "si, prográmalo con tasty primero"): TastyTrade (dxLink) primero, luego Sigma, luego Yahoo.
+    const s15Impulso = await velas15mSesionTasty({ maxEdadSeg: 1800 }) || velas15mSesionOHLC({ maxEdadSeg: 1800 }) || await velas15mSesionYahoo({ maxEdadSeg: 1800 });
     const lecturaImpulso = s15Impulso
       ? {
           ...evaluarImpulso({
@@ -7922,6 +7923,7 @@ async function processDirectionalEntry(direction, meta = {}) {
           // si el conteo se hizo con velas viejas, el registro mide el atraso y no
           // la regla, y al revisar hay que poder separarlos.
           velasEdadSeg: s15Impulso.edadSeg,
+          velasFuente:  s15Impulso.fuente || 'sigma',
         }
       : { aplica: false, impulsoTardio: false, minScoreExigido: null,
           motivo: 'sin velas de 15m de la sesion en curso' };
@@ -9809,6 +9811,24 @@ function velas15mSesionOHLC({ maxEdadSeg = 1800 } = {}) {
   if (edadSeg > maxEdadSeg) return null;
 
   return { velas: delDia, edadSeg };
+}
+
+// Velas de 15m del SPX de TastyTrade por dxLink (22-dic): la fuente principal del conteo de impulsos. Usa el mismo pedido
+// de velas que el MES (mes.velasPeriodo, caché 30 s). Medido el 21-dic: 26 velas, mismos máximos y mínimos que Yahoo y
+// el mismo conteo. dxLink manda también la vela en curso: se descarta (solo cuentan las cerradas).
+async function velas15mSesionTasty({ maxEdadSeg = 1800 } = {}) {
+  try {
+    const diaET = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const hoy = diaET(Date.now()), ahora = Date.now();
+    const r = await Promise.race([mes.velasPeriodo('SPX', '15m', 1, 30000), new Promise((ok) => setTimeout(() => ok(null), 12000))]);
+    const velas = (r?.velas || []).map(([t, o, h, l, c]) => ({ t, o, h, l, c }))
+      .filter((v) => diaET(v.t) === hoy && v.t + 15 * 60000 <= ahora
+        && calendario.minutosET(new Date(v.t)) >= 570 && calendario.minutosET(new Date(v.t)) < 960);
+    if (!velas.length) return null;
+    const edadSeg = edadDesdeCierre(velas[velas.length - 1], 15 * 60 * 1000);
+    if (edadSeg > maxEdadSeg) return null;
+    return { velas, edadSeg, fuente: 'tastytrade' };
+  } catch (e) { console.error('[IMPULSO] velas de 15m de TastyTrade:', e.message); return null; }
 }
 
 // Respaldo de velas15mSesionOHLC con Yahoo (22-dic): mismas velas de 15m de la sesion regular de hoy, solo las cerradas
