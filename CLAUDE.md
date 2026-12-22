@@ -736,6 +736,8 @@ una medida mucho más directa. `loadSPXConfig()` migra `spx_config.json` de form
 valen exactamente **100**. No hay masa entre 90 y 100, así que **subir el listón de score
 casi no muerde** — para cambiar comportamiento hay que mover la salida, no la entrada.
 
+**Filtro de gamma (desde el 22-dic-2026, Guillermo: *"ahora pongamos el filtro de gamma en el direccional"*, excepción a la norma 2)**: el Direccional automático (`TENDENCIA`, no el clic ni `BOT_B`) solo opera **a favor del régimen**: gamma NEGATIVO → solo bajistas, POSITIVO → solo alcistas (`effectiveGex.regime`; sin régimen deja pasar). Va después del gate de score; etapa `FILTRO_GAMMA` en el log. Sobre los 65 trades de la demo (10-nov→21-dic): −$189 → +$1.271 en 54; las combinaciones que quita tenían 5 y 6 trades (muestra chica). Apagar: `trading.filtroGammaDir.activo = false` (gotchas 1 y 2).
+
 **Crédito vs débito** (`selectStrategy`, `src/spx.js`): **Gamma NEGATIVO fuerza débito**
 (`gammaForcesDebit`), sin importar IV Rank/VIX — vender prima en un régimen "motor" de
 movimiento explosivo, donde el precio puede volar el SL antes de que el tiempo compense, es

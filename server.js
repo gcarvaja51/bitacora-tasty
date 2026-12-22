@@ -7961,6 +7961,23 @@ async function processDirectionalEntry(direction, meta = {}) {
       return false; // no se construyo señal
     }
 
+    // Filtro de gamma (22-dic-2026; Guillermo: "ahora pongamos el filtro de gamma en el direccional", excepción a la norma 2):
+    // solo a favor del régimen. Gamma NEGATIVO → solo bajistas; POSITIVO → solo alcistas. Sobre los 65 trades de la demo
+    // (10-nov→21-dic): −$189 → +$1.271 en 54 (alcista con gamma negativo 5 trades −$1.059; bajista con positivo 6, −$401;
+    // muestra chica). Solo TENDENCIA automático (no el clic ni BOT_B). Sin régimen conocido, deja pasar.
+    // Apagar: trading.filtroGammaDir.activo = false.
+    if (FAM === 'TENDENCIA' && !forzado && (spxConfig?.trading?.filtroGammaDir?.activo !== false)) {
+      const reg = effectiveGex?.regime;
+      const contra = (reg === 'NEGATIVO' && direction === 'BULLISH') || (reg === 'POSITIVO' && direction === 'BEARISH');
+      if (contra) {
+        const reason = `Filtro de gamma: ${direction === 'BULLISH' ? 'alcista' : 'bajista'} con gamma ${reg} — solo se opera a favor del régimen`;
+        console.log(`[SPX] ❌ ${reason}`);
+        logStrategyEvent({ strategyFamily: FAM, stage: 'FILTRO_GAMMA', passed: false, reason, snapshot: buildStrategySnapshot(ctx, { direction, gex: effectiveGex, score: playbookResult.score }) });
+        if (meta.out) meta.out.reason = reason;
+        return false;
+      }
+    }
+
     // Detalle check-por-check (id/peso/ok/value) para los stages POSTERIORES al
     // gate de score (2026-07-28, a pedido del usuario) — antes SCORE_FAIL era el
     // UNICO stage que guardaba esto; STRATEGY_INVALID/NO_STRIKES/SIGNAL_BUILT
