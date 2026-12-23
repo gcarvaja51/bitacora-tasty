@@ -1273,6 +1273,7 @@ function filasTTD() {
   if (esMes()) { if (ap) fila('Acción precio 5m (MES)', fecha + 'T' + hmDe(Math.round((ahoraT() % 86400) / 60)), ap.c, ap.ob); else fila('Acción precio 5m (MES)', null, null, 'sin velas suficientes'); }
   else if (ap) fila(`Acción precio ${tf === 60 ? '1h' : tf + 'm'}`, fecha + 'T' + hmDe(Math.round((ahoraT() % 86400) / 60)), ap.c, ap.ob);
   else fila(`Acción precio ${tf === 60 ? '1h' : tf + 'm'}`, null, null, 'sin velas suficientes');
+  F[0].peso = 2;   // 22-dic (Guillermo): la acción de precio vale 2 votos (2 luces) en SPX y en MES; igual en src/semaforo_conf.js
   // GexBot Classic: hacia dónde tira el imán (la barra de gamma más grande cerca del precio) y régimen respecto del flip
   const g = ultimo((x) => (x.gexbot_classic?.barras?.length || x.gexbot_classic?.flip ? x.gexbot_classic : null));
   if (g && spx) {
@@ -1352,8 +1353,9 @@ function htmlFases() {
     + `<td class="pl">${x.tf}</td><td><span class="pt ${c}"></span></td></tr>`; }).join('');
   return `<table>${filas}</table>`;
 }
+const sumaVotos = (F, c) => F.filter((f) => f.vota && f.c === c).reduce((s, f) => s + (f.peso || 1), 0);
 function veredictoTTD(F, spx, gpos, b8) {
-  const votos = F.filter((f) => f.vota), V = votos.filter((f) => f.c === 'V').length, R = votos.filter((f) => f.c === 'R').length, B = votos.filter((f) => f.c === 'B').length;
+  const V = sumaVotos(F, 'V'), R = sumaVotos(F, 'R'), B = sumaVotos(F, 'B'), votos = F.filter((f) => f.vota);
   let veredicto, color, sug;
   // sin fases: mayoría de las 5 plataformas (al menos 3 de un lado y 2 más que el otro)
   if (R >= 3 && R - V >= 2) { veredicto = 'BAJISTA'; color = '#ef4444'; sug = ''; }
@@ -1382,13 +1384,13 @@ function pintarSemaforo() {
   const sinDiscord = esMes() && corte == null && !(nyAhora.slice(0, 10) === fecha && hmNy >= '09:30' && hmNy <= '16:00');
   // 20-dic (Guillermo): fuera de NY, en MES queda prendida solo la acción de precio del MES (5m, 24 h)
   const apMes = sinDiscord ? F.find((f) => f.pl === 'Acción precio 5m (MES)') : null;
-  const nV = sinDiscord ? (apMes && apMes.c === 'V' ? 1 : 0) : F.filter((f) => f.vota && f.c === 'V').length, nR = sinDiscord ? (apMes && apMes.c === 'R' ? 1 : 0) : F.filter((f) => f.vota && f.c === 'R').length;
+  const nV = sinDiscord ? (apMes && apMes.c === 'V' ? 2 : 0) : sumaVotos(F, 'V'), nR = sinDiscord ? (apMes && apMes.c === 'R' ? 2 : 0) : sumaVotos(F, 'R');
   // 17-dic (Guillermo): luces tipo Fórmula 1, ordenadas y sin huecos: arriba tantas verdes como plataformas alcistas,
   // abajo tantas rojas como bajistas (de 6). No importa cuál plataforma: el detalle está en la tabla (clic en el botón).
-  const fila = (n, c) => '<span style="display:inline-flex;gap:3px">' + [0, 1, 2, 3, 4, 5].map((i) => `<span style="width:6px;height:6px;border-radius:50%;background:${i < n ? c : '#262626'};${i < n ? 'box-shadow:0 0 4px ' + c : ''}"></span>`).join('') + '</span>';
+  const fila = (n, c) => '<span style="display:inline-flex;gap:3px">' + [0, 1, 2, 3, 4, 5, 6].map((i) => `<span style="width:6px;height:6px;border-radius:50%;background:${i < n ? c : '#262626'};${i < n ? 'box-shadow:0 0 4px ' + c : ''}"></span>`).join('') + '</span>';
   // 17-dic (Guillermo): sin el semáforo vertical; COMPRA arriba con sus luces y VENTA abajo con las suyas
   const lin = (t, n, c) => `<span style="display:grid;grid-template-columns:44px auto;align-items:center;gap:4px"><span style="color:#ddd;font-size:9.5px;line-height:1">${t}</span>${fila(n, c)}</span>`;
-  el.innerHTML = `<span style="display:inline-flex;flex-direction:column;gap:2px;padding:2px 5px;background:#111;border:1px solid #444;border-radius:4px" title="Compra: ${nV} de 6 · Venta: ${nR} de 6">${lin('COMPRA', nV, '#22c55e')}${lin('VENTA', nR, '#ef4444')}</span>`;
+  el.innerHTML = `<span style="display:inline-flex;flex-direction:column;gap:2px;padding:2px 5px;background:#111;border:1px solid #444;border-radius:4px" title="Compra: ${nV} de 7 · Venta: ${nR} de 7 (la acción de precio vale 2)">${lin('COMPRA', nV, '#22c55e')}${lin('VENTA', nR, '#ef4444')}</span>`;
   el.parentElement.title = `Semáforo (${ver || 'sin datos'}) · COMPRA: ${txt[c]} · VENTA: ${txt[v]} · clic: ver/ocultar las votaciones`;
 }
 function pintarTTD() {
@@ -1403,13 +1405,13 @@ function pintarTTD() {
   const { F, spx, gpos, b8 } = filasTTD();
   // 24-nov (Guillermo): columna "Reporte" con "ahora", "30 min", "2 h 40 min"... sin "hace" ni "no vota" (lo dice el color)
   const txtEdad = (e) => (e == null ? '—' : e < 1 ? 'ahora' : e >= 60 ? `${Math.floor(e / 60)} h ${Math.round(e % 60)} min` : `${Math.round(e)} min`);
-  const votos = F.filter((f) => f.vota), V = votos.filter((f) => f.c === 'V').length, R = votos.filter((f) => f.c === 'R').length, B = votos.filter((f) => f.c === 'B').length;
+  const V = sumaVotos(F, 'V'), R = sumaVotos(F, 'R'), B = sumaVotos(F, 'B');
   let { veredicto, color, sug } = veredictoTTD(F, spx, gpos, b8);
 
   const mini = !!est.conf.mini;   // clic en el título: versión chica (solo plataforma y punto), para no tapar el gráfico
   const filas = F.map((f) => {
     const cls = f.edad != null && f.edad > TTD_VIEJA ? 'vieja' : f.edad != null && f.edad > TTD_TENUE ? 'tenue' : '';
-    return `<tr class="${cls}" title="${f.ob}"><td class="pl">${f.pl}</td><td><span class="pt ${f.c || 'N'}"></span></td>`
+    return `<tr class="${cls}" title="${f.ob}"><td class="pl">${f.pl}${f.peso > 1 ? ' ×2' : ''}</td><td><span class="pt ${f.c || 'N'}"></span></td>`
       // 24-nov (Guillermo, viendo la tabla): sin la columna de observaciones; la nota queda al pasar el cursor por la fila
       + (mini ? '' : `<td class="ed">${txtEdad(f.edad)}</td>`) + '</tr>';
   }).join('');

@@ -38,6 +38,7 @@ function calcular({ fecha, capas, velasDia, velasPrevias = [], minRef, tf = 5 })
   const fila = (pl, at, c) => F.push({ pl, at, c });
   const ap = accionPrecio(fecha, velasDia, velasPrevias, tf);
   fila(`Acción precio ${tf}m`, ap ? fecha + 'T' + hmDe(minRef) : null, ap);
+  F[0].peso = 2;   // 22-dic (Guillermo): la acción de precio vale 2 votos (2 luces) en SPX y en MES
   const g = ultimo((x) => (x.gexbot_classic?.barras?.length || x.gexbot_classic?.flip ? x.gexbot_classic : null));
   let gpos = false;
   if (g && spx) {
@@ -67,13 +68,33 @@ function calcular({ fecha, capas, velasDia, velasPrevias = [], minRef, tf = 5 })
   if (b) { const fz = b.v.fuerza; fila('Bola 8', b.at, fz == null || fz < 0.6 ? 'B' : b.v.sesgo === 'bullish' ? 'V' : b.v.sesgo === 'bearish' ? 'R' : 'B'); }
   else fila('Bola 8', null, null);
   for (const f of F) { f.edad = f.at ? edad(f.at) : null; f.vota = f.c != null && !(f.edad != null && f.edad > TTD_VIEJA); }
-  const votos = F.filter((f) => f.vota), V = votos.filter((f) => f.c === 'V').length, R = votos.filter((f) => f.c === 'R').length, B = votos.filter((f) => f.c === 'B').length;
+  const votos = F.filter((f) => f.vota), suma = (c) => votos.filter((f) => f.c === c).reduce((s, f) => s + (f.peso || 1), 0);
+  const V = suma('V'), R = suma('R'), B = suma('B');
   let veredicto;
   if (R >= 3 && R - V >= 2) veredicto = 'BAJISTA';
   else if (V >= 3 && V - R >= 2) veredicto = 'ALCISTA';
   else if ((Math.abs(V - R) <= 1 || B > Math.max(V, R)) && gpos) veredicto = 'NEUTRAL';
   else veredicto = 'ESPERAR';
-  return { fecha, hora: hmDe(minRef), spx, nV: V, nR: R, veredicto, filas: F.map(({ pl, c, vota, edad }) => ({ pl, c, vota, edad })) };
+  return { fecha, hora: hmDe(minRef), spx, nV: V, nR: R, veredicto, filas: F.map(({ pl, c, vota, edad, peso }) => ({ pl, c, vota, edad, peso: peso || 1 })) };
 }
 
-module.exports = { calcular, accionPrecio };
+// 22-dic (Guillermo): fuera del horario de NY, en el MES queda la acción de precio de 5 min del MES (24 h), con sus 2 luces.
+// Misma regla que accionPrecioMes de hiro.html: velas de 5 min por minuto de sesión (ms), EMA 10/20 + cierre.
+// velas: [{ t, ms, c }] de las sesiones previas y la de hoy, en orden.
+function accionPrecioMes(velas) {
+  const vm = [];
+  for (const v of velas || []) {
+    if (v.c == null) continue;
+    const k = Math.floor(v.ms / 5) * 5, ses = v.t - v.ms * 60000, u = vm[vm.length - 1];
+    if (u && u.k === k && Math.abs(u.ses - ses) < 3600000) u.c = v.c; else vm.push({ k, ses, c: v.c });
+  }
+  if (vm.length < 21) return null;
+  let e10 = null, e20 = null, lado = null; const a10 = 2 / 11, a20 = 2 / 21;
+  for (const x of vm) {
+    e10 = e10 == null ? x.c : a10 * x.c + (1 - a10) * e10; e20 = e20 == null ? x.c : a20 * x.c + (1 - a20) * e20;
+    if (e10 > e20 && x.c > e10 && x.c > e20) lado = 'V'; else if (e10 < e20 && x.c < e10 && x.c < e20) lado = 'R';
+  }
+  return lado || (e10 > e20 ? 'V' : 'R');
+}
+
+module.exports = { calcular, accionPrecio, accionPrecioMes };

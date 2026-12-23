@@ -945,7 +945,9 @@ class Maestro:
             det = " · ".join(f"{f['pl']}: {nom.get(f['c'], 'sin dato') if f['vota'] else 'sin dato / viejo'}" for f in o.get("filas") or [])
             d = {"nV": o.get("nV", 0), "nR": o.get("nR", 0), "hora": o.get("hora", ""), "detalle": f"{o.get('veredicto')} · {det}"}
             # la hora va sin «:» (el CIAR separa los campos con «:»): 16:02 → 16h02
-            txt = f"{o.get('nV', 0)}:{o.get('nR', 0)}:{str(o.get('hora', '')).replace(':', 'h')}:{1 if o.get('vivo') else 0}"
+            # 22-dic: fuera del horario de NY llega solo la acción de precio del MES (soloPrecio): se dibuja con su rótulo
+            hora_txt = str(o.get('hora', '')).replace(':', 'h') + (" · solo acción precio MES" if o.get('soloPrecio') else "")
+            txt = f"{o.get('nV', 0)}:{o.get('nR', 0)}:{hora_txt}:{1 if (o.get('vivo') or o.get('soloPrecio')) else 0}"
             r = self.tv.confluencia_ciar(txt)   # la tabla del CIAR (se ve en el PC y en el celular)
             if txt != getattr(self, "conf_firma", None):
                 log.info("   confluencia → CIAR: %s (%s)", txt, r)

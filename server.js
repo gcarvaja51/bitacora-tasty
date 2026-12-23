@@ -17714,6 +17714,14 @@ app.get('/api/semaforo-conf', async (req, res) => {
     const r = require('./src/semaforo_conf').calcular({ fecha, capas, velasDia, velasPrevias: semaforoPrevias.fecha === fecha ? semaforoPrevias.velas : [], minRef });
     // 17-dic: fuera del horario de NY de hoy no hay Discord en vivo: el vigilante deja las luces apagadas en TradingView
     const m = calendario.minutosET(), vivo = fecha === calendario.fechaET() && m >= 570 && m <= 960;
+    // 22-dic (Guillermo: "que ahí se registren las luces de la acción de precio a esta hora, los demás no"): fuera del horario de
+    // NY queda solo la acción de precio de 5 min del MES (2 luces); el vigilante la dibuja en el CIAR con «solo acción precio MES».
+    if (!vivo && !req.query.fecha) {
+      const ses = fondeoDemo.sesionAhora(), apm = require('./src/semaforo_conf').accionPrecioMes([...mes.previas(ses.dia, 5), ...mes.sesion(ses.dia)]);
+      const hm = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+      return res.json({ ok: true, vivo: false, soloPrecio: true, fecha, hora: hm, nV: apm === 'V' ? 2 : 0, nR: apm === 'R' ? 2 : 0,
+        veredicto: 'SOLO PRECIO MES', filas: [{ pl: 'Acción precio 5m (MES)', c: apm, vota: !!apm, edad: 0, peso: 2 }], dia: r });
+    }
     res.json({ ok: true, vivo, ...r });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
