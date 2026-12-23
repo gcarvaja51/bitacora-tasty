@@ -1895,7 +1895,7 @@ const FUCSIA = '#ff00ff';
 // de la PRIMERA entrada; el resto queda en su color. Las entradas siguientes en la misma vela no pintan más (si no, la vela queda
 // toda fucsia, como el 8-dic con la V15 de 7240,50 y la manual de 7234,25 en la misma vela de 15 min): van como raya fucsia
 // horizontal con su etiqueta. ents: [{p, compra, txt, ayuda, tipo: 'C' | 'S'}] en orden de hora.
-function pintarVelaEntrada(ctx, x, bs, vela, ents, ancho) {
+function pintarVelaEntrada(ctx, x, bs, vela, ents, ancho, extra = 0) {   // extra: px que ocupan otras etiquetas (señales de noche) en ese lado de la vela
   const Y = (p) => sBase.priceToCoordinate(p), yh = Y(vela.h), yl = Y(vela.l), yo = Y(vela.o), yc = Y(vela.c);
   if ([yh, yl, yo, yc].some((y) => y == null)) return;
   const yDe = (p) => { const y = Y(Math.min(vela.h, Math.max(vela.l, p))); return y == null ? null : y; };
@@ -1912,7 +1912,7 @@ function pintarVelaEntrada(ctx, x, bs, vela, ents, ancho) {
     if (i > 0) { ctx.strokeStyle = FUCSIA; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - wCuerpo / 2 - 3, ye); ctx.lineTo(x + wCuerpo / 2 + 3, ye); ctx.stroke(); }
     const tw = ctx.measureText(e.txt).width + 8, th = 13;
     if (e.tipo === 'C' && i === 0) {   // la primera de C: recuadro fucsia debajo (compra) o encima (venta) de la vela, como antes
-      const yt = e.compra ? Math.max(yl, ye) + 6 : Math.min(yh, ye) - 6 - th;
+      const yt = e.compra ? Math.max(yl, ye) + 6 + extra : Math.min(yh, ye) - 6 - extra - th;   // 22-dic: más afuera que las etiquetas de señal de la misma vela
       ctx.fillStyle = FUCSIA; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - tw / 2, yt, tw, th, 3); else ctx.rect(x - tw / 2, yt, tw, th); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.fillText(e.txt, x, yt + th / 2 + 0.5);
       zona(x - tw / 2, yt, tw, th, e.ayuda);
@@ -2206,7 +2206,14 @@ function lienzoEntradasC(ctx, W, H) {
   for (const { vela, ents } of porVela.values()) {
     const x = gM.timeScale().timeToCoordinate(vela.time); if (x == null || x < 0 || x > ancho) continue;
     ents.sort((a, z) => a.min - z.min);
-    pintarVelaEntrada(ctx, x, bs, vela, ents, ancho);
+    // 22-dic (Guillermo: "la marca fucsia queda por arriba y se pierde la alerta que dice 5+2"): en MES, si en la misma vela hay
+    // señales de noche del mismo lado, la etiqueta de C va más afuera que ellas (cada una ocupa 21 px, como en lienzoNocheMes)
+    let extra = 0;
+    if (esMes() && est.senal && est.senal.on) {
+      const lado = ents[0].compra ? 'C' : 'V', n = (mesData.senales || []).filter((s) => s.noche && s.lado === lado && (est.senal.reentradas || !s.reentrada) && Math.floor((s.ms - 1) / tf) * tf === vela.k).length;
+      if (n) extra = n * 21 + 2;
+    }
+    pintarVelaEntrada(ctx, x, bs, vela, ents, ancho, extra);
   }
   ctx.restore();
 }
