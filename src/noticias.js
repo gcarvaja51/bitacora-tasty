@@ -22,7 +22,8 @@ const aMin = (hhmm) => +hhmm.slice(0, 2) * 60 + +hhmm.slice(3, 5);
 // Deja solo EE.UU. 3 estrellas con hora HH:MM; acepta la forma del premercado ({hora_et, evento, toros}) o {hora, evento}
 function limpiar(eventos) {
   const out = [];
-  for (const e of Array.isArray(eventos) ? eventos : []) {
+  // PowerShell 5.1 puede mandar una lista de un solo evento como objeto suelto
+  for (const e of Array.isArray(eventos) ? eventos : (eventos && typeof eventos === 'object' ? [eventos] : [])) {
     if (!e) continue;
     const toros = e.toros != null ? Number(e.toros) : 3;
     const hora = String(e.hora_et || e.hora || '').trim().slice(0, 5);
@@ -37,9 +38,18 @@ function limpiar(eventos) {
 }
 
 const cache = {};
-function guardar(dataDir, fecha, eventos, fuente) {
+// opts.unir (23-dic): conserva las horas ya cargadas ese día que la carga nueva no trae (el premercado de las 9:05 ya no borra
+// las noticias de las 8:30 que dejó la lectura temprana de las 7:45 de scripts/noticias_temprano.ps1)
+function guardar(dataDir, fecha, eventos, fuente, opts = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fecha || ''))) throw new Error('falta fecha AAAA-MM-DD');
-  const reg = { fecha, eventos: limpiar(eventos), fuente: String(fuente || 'manual').slice(0, 40), recibidoEn: new Date().toISOString() };
+  let lista = limpiar(eventos);
+  if (opts.unir) {
+    const prev = delDia(dataDir, fecha);
+    const horas = new Set(lista.map((e) => e.hora));
+    for (const e of (prev && prev.eventos) || []) if (!horas.has(e.hora)) lista.push(e);
+    lista.sort((a, b) => aMin(a.hora) - aMin(b.hora));
+  }
+  const reg = { fecha, eventos: lista, fuente: String(fuente || 'manual').slice(0, 40), recibidoEn: new Date().toISOString() };
   fs.mkdirSync(carpeta(dataDir), { recursive: true });
   fs.writeFileSync(archivoDe(dataDir, fecha), JSON.stringify(reg, null, 2), 'utf8');
   if (/^prueba/.test(reg.fuente)) delete cache[fecha]; else cache[fecha] = reg;

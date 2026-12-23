@@ -2739,6 +2739,11 @@ seccion('Noticias de 3 estrellas: entradas congeladas de T-2 a T+2 (src/noticias
   chequear('Noticias: rige desde el 23-dic (no es retroactiva) y "sin calendario" no congela nada',
     nt.horasDelDia(dd, '2026-12-22').length === 0 && nt.horasDelDia(dd, '2026-12-23')[0] === '10:00' && nt.delDia(dd, '2026-12-24') === null && nt.horasDelDia(dd, '2026-12-24').length === 0);
 
+  nt.guardar(dd, '2026-12-28', [{ hora_et: '08:30', evento: 'PIB', toros: 3 }, { hora_et: '10:00', evento: 'Viviendas', toros: 3 }], 'investing_chrome_745');
+  nt.guardar(dd, '2026-12-28', [{ hora_et: '10:00', evento: 'Viviendas nuevas', toros: 3 }, { hora_et: '10:30', evento: 'Crudo', toros: 3 }], 'premercado', { unir: true });
+  chequear('Noticias: el premercado suma a la lectura temprana sin borrar la de las 8:30',
+    nt.horasDelDia(dd, '2026-12-28').join(',') === '08:30,10:00,10:30' && /nuevas/.test(nt.delDia(dd, '2026-12-28').eventos[1].evento), JSON.stringify(nt.delDia(dd, '2026-12-28').eventos));
+
   const fd = require('../src/fondeo_demo');
   const T = { ...fd.CUENTAS.find((c) => c.id === 'C'), id: 'T' };   // una cuenta automática con las señales a mano (C es manual: no se congela)
   const velas = []; for (let m = 570; m <= 640; m++) { const p = m < 600 ? 7000 : 7000 + (m - 600); velas.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.5, l: p - 0.5, c: p }); }

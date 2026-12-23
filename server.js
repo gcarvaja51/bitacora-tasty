@@ -5614,7 +5614,7 @@ app.post('/api/premercado', (req, res) => {
     // 22-dic: las noticias de 3 estrellas del premercado congelan las entradas (src/noticias.js). Sin el campo no se toca nada.
     // (PowerShell 5.1 puede mandar una lista de un solo evento como objeto suelto)
     const cat = Array.isArray(b.catalizadores) ? b.catalizadores : (b.catalizadores && typeof b.catalizadores === 'object' ? [b.catalizadores] : null);
-    if (cat) { try { noticias.guardar(DATA_DIR, b.fecha, cat, 'premercado'); } catch (e) { console.error('[NOTICIAS]', e.message); } }
+    if (cat) { try { noticias.guardar(DATA_DIR, b.fecha, cat, 'premercado', { unir: true }); } catch (e) { console.error('[NOTICIAS]', e.message); } }
     res.json({ ok: true, fecha: b.fecha, probabilidades: entrada.probabilidades });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
@@ -5624,7 +5624,7 @@ app.get('/api/noticias', (req, res) => {
   res.json({ ok: true, ...noticias.estado(DATA_DIR, f) });
 });
 app.post('/api/noticias', (req, res) => {
-  try { const b = req.body || {}; const r = noticias.guardar(DATA_DIR, b.fecha, b.eventos, b.fuente || 'manual'); res.json({ ok: true, ...r }); }
+  try { const b = req.body || {}; const r = noticias.guardar(DATA_DIR, b.fecha, b.eventos, b.fuente || 'manual', { unir: b.unir === true }); res.json({ ok: true, ...r }); }
   catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
 app.get('/api/premercado/hoy', (req, res) => {
