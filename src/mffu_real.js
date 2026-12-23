@@ -194,7 +194,7 @@ function resumen(dataDir) {
     diasOperados: operados, aprobada: gan >= R.meta && operados >= R.diasMin && mejor <= R.consistencia * gan,
     quemada: dias.some((d) => d.saldo <= d.piso),
     operaciones: trades.length, ganadas: trades.filter((t) => t.neto > 0).length,
-    dias, trades: trades.reverse(), cargas: est.cargas.slice(-10).reverse(),
+    dias, trades: trades.reverse(), cargas: est.cargas.slice(-10).reverse(), quitados: est.quitados || [],
   };
 }
 

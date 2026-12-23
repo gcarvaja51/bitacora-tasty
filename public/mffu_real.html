@@ -98,12 +98,11 @@ function pintar() {
   $('tDias').innerHTML = '<tr><th>Sesión</th><th class="n">Oper.</th><th class="n">Contratos</th><th class="n">Bruto</th><th class="n">Comisiones</th><th class="n">Neto</th><th class="n">Saldo</th><th class="n">Piso</th></tr>'
     + (D.dias.length ? [...D.dias].reverse().map((d) => `<tr><td>${d.dia}</td><td class="n">${d.n} <span class="dim">(${d.ganadas}✔)</span></td><td class="n">${d.contratos}</td><td class="n">${us(d.bruto)}</td><td class="n">${us(d.comision, d.comisionEstimada)}</td><td class="n"><b>${us(d.neto, d.comisionEstimada)}</b></td><td class="n">${plano(d.saldo)}</td><td class="n dim">${plano(d.piso)}</td></tr>`).join('')
       : '<tr><td colspan="8" class="dim" style="padding:16px 8px">Todavía no hay datos. Carga el reporte de Tradovate.</td></tr>');
-  $('tOps').innerHTML = '<tr><th>Sesión</th><th>Entrada</th><th>Salida</th><th>Lado</th><th class="n">Ctr.</th><th class="n">Precio entrada</th><th class="n">Precio salida</th><th class="n">Puntos</th><th class="n">Bruto</th><th class="n">Comisión</th><th class="n">Neto</th><th></th></tr>'
+  $('tOps').innerHTML = '<tr><th>Sesión</th><th>Entrada</th><th>Salida</th><th>Lado</th><th class="n">Ctr.</th><th class="n">Precio entrada</th><th class="n">Precio salida</th><th class="n">Puntos</th><th class="n">Bruto</th><th class="n">Comisión</th><th class="n">Neto</th></tr>'
     + (D.trades.length ? D.trades.map((t) => `<tr><td>${t.dia}</td><td>${t.fechaEntrada.slice(5)} ${t.horaEntrada.slice(0, 5)}</td><td>${t.horaSalida.slice(0, 5)}</td>
       <td>${t.lado === 'C' ? '<span class="pos">▲ compra</span>' : '<span class="neg">▼ venta</span>'}</td><td class="n">${t.contratos}</td><td class="n">${t.entrada}</td><td class="n">${t.salida}</td>
-      <td class="n">${t.puntos > 0 ? '+' : ''}${t.puntos}</td><td class="n">${us(t.bruto)}</td><td class="n">${us(t.comision, t.comisionEstimada)}</td><td class="n"><b>${us(t.neto, t.comisionEstimada)}</b></td>
-      <td><button class="x" title="Quitar esta operación (si se cargó mal)" onclick="quitar('${encodeURIComponent(t.id)}')">✕</button></td></tr>`).join('')
-      : '<tr><td colspan="12" class="dim" style="padding:16px 8px">Sin operaciones.</td></tr>');
+      <td class="n">${t.puntos > 0 ? '+' : ''}${t.puntos}</td><td class="n">${us(t.bruto)}</td><td class="n">${us(t.comision, t.comisionEstimada)}</td><td class="n"><b>${us(t.neto, t.comisionEstimada)}</b></td></tr>`).join('')
+      : '<tr><td colspan="11" class="dim" style="padding:16px 8px">Sin operaciones.</td></tr>');
   $('cargas').innerHTML = D.cargas.length ? 'Últimas cargas: ' + D.cargas.map((c) => `<span class="dim">${c.cuando.slice(0, 16).replace('T', ' ')} UTC · ${c.tipo === 'caja' ? 'Cash History' : 'Desempeño'}${c.nombre ? ' (' + c.nombre + ')' : ''} · ${c.nuevos} nuevas${c.repetidos ? ', ' + c.repetidos + ' repetidas' : ''}</span>`).join(' · ') : '';
   curva();
 }
@@ -126,11 +125,7 @@ function curva() {
     ${pts.map((x, i) => (pts.length <= 12 || i % Math.ceil(pts.length / 12) === 0) ? `<text x="${X(i) - 14}" y="${H - 6}">${x.dia === 'inicio' ? 'inicio' : x.dia.slice(5)}</text>` : '').join('')}
   </svg>`;
 }
-async function quitar(id) {
-  const r = await fetch('/api/mffu-real/quitar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: decodeURIComponent(id) }) }).then((x) => x.json());
-  $('msg').innerHTML = r.ok ? '<span class="dim">Operación quitada.</span>' : `<span class="neg">${r.error}</span>`;
-  cargar();
-}
+// 22-dic (Guillermo: "en MFFU no aplica, el reporte es de Tradovate"): sin botón para quitar operaciones; lo que dice Tradovate manda
 $('arch').onchange = async (ev) => {
   const out = [];
   for (const f of ev.target.files) {

@@ -18302,9 +18302,8 @@ app.post('/api/mffu-real/cargar', (req, res) => {
     res.json({ ok: true, ...mffuReal.cargar(DATA_DIR, texto, b.nombre) });
   } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
 });
-app.post('/api/mffu-real/quitar', (req, res) => {
-  try { mffuReal.quitar(DATA_DIR, String((req.body || {}).id || '')); res.json({ ok: true }); } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
-});
+// 22-dic (Guillermo): en MFFU real no se quitan operaciones (el reporte de Tradovate manda): la ruta queda cerrada
+app.post('/api/mffu-real/quitar', (req, res) => res.status(410).json({ ok: false, error: 'En MFFU real no se quitan operaciones: manda el reporte de Tradovate' }));
 app.get('/api/maestro/registro', (req, res) => {
   try {
     const info = fondeoDemo.info(), cC = info.cuentas.find((x) => x.id === 'C');
