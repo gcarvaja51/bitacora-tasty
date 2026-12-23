@@ -2823,6 +2823,15 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     chequear('STOP: después de reanudar vuelve a entrar', r.trades.length > 0 && !r.saltadas.length, JSON.stringify({ t: r.trades.length, s: r.saltadas }));
     r = simularDia(C, '2026-12-01', [], velas, est, op2([dec(580, 581, 'C', 7000)], [[-Infinity, Infinity, null]]));
     chequear('STOP de un día anterior que sigue: no abre nada en todo el día', !r.trades.length && r.saltadas.length === 1, JSON.stringify(r.saltadas)); }
+  { // 23-dic: STOP general — todas las visibles (no D3 en sombra ni las quemadas); las que ya estaban se saltan
+    const { FondeoDemo } = require('../src/fondeo_demo');
+    const stops = new Set(['A']);
+    const fake = { estado: { cuentas: [{ id: 'A' }, { id: 'B' }, { id: 'C' }, { id: 'D3' }, { id: 'D4', estado: 'QUEMADA' }] },
+      enStop: (id) => stops.has(id), stopCuenta: ({ cuenta, accion }) => { accion === 'stop' ? stops.add(cuenta) : stops.delete(cuenta); return { ok: true }; }, stopsActivos: () => [...stops] };
+    let g = FondeoDemo.prototype.stopTodas.call(fake, 'stop');
+    chequear('STOP general: detiene B y C (A ya estaba), no toca D3 (sombra) ni la quemada', g.ok && g.hechas.join() === 'B,C' && [...stops].sort().join() === 'A,B,C', JSON.stringify(g));
+    g = FondeoDemo.prototype.stopTodas.call(fake, 'reanudar');
+    chequear('STOP general: reanudar libera todas', g.ok && stops.size === 0 && g.hechas.join() === 'A,B,C', JSON.stringify(g)); }
   // 1-dic: reglas estrictas de MFFU
   { const d1 = dec(585, 586, 'C', 7000); d1.contratos = 6;
     r = simularDia(C, '2026-12-01', [], velas, est, op([d1]));

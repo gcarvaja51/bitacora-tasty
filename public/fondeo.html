@@ -92,6 +92,7 @@
 <div class="sub">Trades virtuales de <b>MES</b> medidos con el precio del propio MES (desde el 2-dic; antes, con el SPX) con las entradas de la señal 15m/2m de Discord data. De noche, la cuenta C opera lo que apruebes en el <a href="/mes.html" style="color:#a78bfa">gráfico MES 24h</a>. No se envía ninguna orden a ningún bróker. Mismas reglas de la evaluación; ver abajo.</div>
 <div id="tablero"></div>
 <div class="tabs"><button id="t-vivo" class="on">En vivo</button><button id="t-sim">Simulación noviembre (2–27 nov)</button></div>
+<div id="stopGeneral" style="margin:8px 0"></div>
 <div id="cuentas"></div>
 <div id="decisiones"></div>
 <div id="editorNota"><div style="font-size:12.5px;margin-bottom:6px"><b>Comentario</b> · <span id="enTit" class="dim"></span></div>
@@ -326,6 +327,11 @@ function pintar() {
   vistas = new Set();
   const cfg = datos.config;
   pintarTablero(cfg);
+  // 23-dic: botón general (todas las cuentas visibles a la vez). Si todas están en STOP ofrece reanudar; si no, detener las que falten.
+  { const vivas = modo === 'vivo' ? datos.cuentas.filter((c) => c.estado !== 'QUEMADA') : [], enSt = vivas.filter((c) => (datos.stops || []).some((x) => x.cuenta === c.id));
+    $('stopGeneral').innerHTML = !vivas.length ? '' : enSt.length === vivas.length
+      ? `<button class="bStop reanudar" style="font-size:14px;padding:6px 16px;margin:0" data-c="todas" data-a="reanudar">▶ Reanudar TODAS las cuentas</button> <span class="badge b-mal">Todas en STOP</span>`
+      : `<button class="bStop" style="font-size:14px;padding:6px 16px;margin:0" data-c="todas" data-a="stop" title="Cierra lo abierto de todas las cuentas al precio de ahora y no abren nada hasta reanudar">⏹ STOP TODAS las cuentas</button>${enSt.length ? ` <span class="dim">(${enSt.length} de ${vivas.length} ya en STOP)</span>` : ''}`; }
   // 10-dic (Guillermo: "el C en una sola línea para que lo gestionado se vea en filas ordenadas... A, B, D abajo para comparar"):
   // en vivo, C va sola a todo el ancho arriba y las demás en una fila de 3 debajo
   const cC = modo === 'vivo' ? datos.cuentas.filter((c) => c.id === 'C') : [];
@@ -375,7 +381,7 @@ document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('.bStop'); if (!b) return;
   ev.stopPropagation();
   const parar = b.dataset.a === 'stop';
-  if (parar && !confirm(`¿STOP de la cuenta ${b.dataset.c}? Cierra lo abierto al precio de ahora y no abre nada hasta reanudar.`)) return;
+  if (parar && !confirm(b.dataset.c === 'todas' ? '¿STOP de TODAS las cuentas de fondeo? Cierra lo abierto de cada una al precio de ahora y no abren nada hasta reanudar.' : `¿STOP de la cuenta ${b.dataset.c}? Cierra lo abierto al precio de ahora y no abre nada hasta reanudar.`)) return;
   b.disabled = true; b.textContent = parar ? 'deteniendo…' : 'reanudando…';
   const r = await fetch('/api/fondeo-demo/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cuenta: b.dataset.c, accion: b.dataset.a }) })
     .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));

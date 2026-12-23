@@ -806,6 +806,16 @@ class FondeoDemo {
     this.guardar();
     return { ok: true, cuenta, accion, stops: this.stopsActivos() };
   }
+  // 23-dic (Guillermo: "un botón que ponga en stop todas las cuentas de fondeo... cuando vea que el precio está muy horizontal"):
+  // STOP / REANUDAR de todas las cuentas visibles (no D3 en sombra ni las quemadas), con el mismo STOP de cada cuenta. Las que ya
+  // estaban como se pide se saltan sin error.
+  stopTodas(accion) {
+    if (accion !== 'stop' && accion !== 'reanudar') return { ok: false, error: 'accion: stop | reanudar' };
+    const ids = this.estado.cuentas.filter((c) => c.estado !== 'QUEMADA' && !(CUENTAS.find((x) => x.id === c.id) || {}).sombra).map((c) => c.id);
+    const hechas = [];
+    for (const id of ids) if (accion === 'stop' ? !this.enStop(id) : this.enStop(id)) { const r = this.stopCuenta({ cuenta: id, accion }); if (r.ok) hechas.push(id); }
+    return { ok: true, cuenta: 'todas', accion, hechas, stops: this.stopsActivos() };
+  }
   tick() { if (this._ocupado) { this._otra = true; return this._promesa; } this._promesa = this._tick(); return this._promesa; }
   async _tick() {
     this._ocupado = true; this._otra = false; this._ultTick = Date.now();
