@@ -2100,7 +2100,11 @@ function lienzoNivelesAle(ctx, W, H) {
   if (esLargo() || !nivelesAleDD || !nivelesAleDD.items || !nivelesAleDD.items.length) return;
   const ancho = W - gM.priceScale('right').width();
   ctx.save(); ctx.font = '9px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-  for (const n of nivelesAleDD.items) {
+  const items = nivelesAleDD.items;
+  for (const n of items) {
+    // el mismo nivel en la foto y en un texto se dibuja una vez (gana el de control, si no el de la foto)
+    if (n.tipo === 'texto' && items.some((o) => o !== n && o.tipo !== 'texto' && Math.abs(o.precio - n.precio) < 0.5)) continue;
+    if (n.tipo === 'foto' && items.some((o) => o.tipo === 'control' && Math.abs(o.precio - n.precio) < 0.5)) continue;
     const y = sBase.priceToCoordinate(n.precio);
     if (y == null || y < 0 || y > H - 28) continue;
     const ctl = n.tipo === 'control', viejo = n.deFecha && n.deFecha !== nivelesAleDD.fecha;
@@ -2108,7 +2112,8 @@ function lienzoNivelesAle(ctx, W, H) {
     ctx.strokeStyle = col; ctx.lineWidth = ctl ? 1.4 : 1; ctx.setLineDash(ctl ? [] : [6, 4]);
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ancho, y); ctx.stroke(); ctx.setLineDash([]);
     const dm = viejo ? ' (del ' + n.deFecha.slice(8) + '-' + ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+n.deFecha.slice(5, 7) - 1] + ')' : '';
-    const txt = 'Niveles Alejandro · ' + fP(n.precio) + (n.etiqueta ? ' · ' + n.etiqueta : '') + (ctl && n.direccion ? (n.direccion === 'BEARISH' ? ' ▼' : ' ▲') : '') + dm;
+    const et = String(n.etiqueta || '').replace(/\s*\(.*\)\s*$/, '');   // «Evalue Entrada ( Analice tendencia )» → «Evalue Entrada»
+    const txt = 'Niveles Alejandro · ' + fP(n.precio) + (et ? ' · ' + et : '') + (ctl && n.direccion ? (n.direccion === 'BEARISH' ? ' ▼' : ' ▲') : '') + dm;
     ctx.fillStyle = col; ctx.fillText(txt, 6, y - 2);
     zona(0, y - 4, ancho, 8, caja('Niveles Alejandro · ' + fP(n.precio), col,
       `${n.etiqueta || 'Nivel'}${ctl ? (n.direccion === 'BEARISH' ? ' — entrada bajista, no debe traspasar al alza' : n.direccion === 'BULLISH' ? ' — entrada alcista, no debe traspasar a la baja' : '') : ''}<br>`
