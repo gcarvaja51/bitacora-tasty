@@ -2100,7 +2100,7 @@ function lienzoNivelesAle(ctx, W, H) {
   if (esLargo() || !nivelesAleDD || !nivelesAleDD.items || !nivelesAleDD.items.length) return;
   const ancho = W - gM.priceScale('right').width();
   ctx.save(); ctx.font = '9px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-  const items = nivelesAleDD.items;
+  const items = nivelesAleDD.items, puestos = [];
   for (const n of items) {
     // el mismo nivel en la foto y en un texto se dibuja una vez (gana el de control, si no el de la foto)
     if (n.tipo === 'texto' && items.some((o) => o !== n && o.tipo !== 'texto' && Math.abs(o.precio - n.precio) < 0.5)) continue;
@@ -2114,7 +2114,11 @@ function lienzoNivelesAle(ctx, W, H) {
     const dm = viejo ? ' (del ' + n.deFecha.slice(8) + '-' + ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+n.deFecha.slice(5, 7) - 1] + ')' : '';
     const et = String(n.etiqueta || '').replace(/\s*\(.*\)\s*$/, '');   // «Evalue Entrada ( Analice tendencia )» → «Evalue Entrada»
     const txt = 'Niveles Alejandro · ' + fP(n.precio) + (et ? ' · ' + et : '') + (ctl && n.direccion ? (n.direccion === 'BEARISH' ? ' ▼' : ' ▲') : '') + dm;
-    ctx.fillStyle = col; ctx.fillText(txt, 6, y - 2);
+    // a la izquierda pero después del cuadro de temporalidades (2m…W); si otro rótulo quedó a menos de 10 px de altura, va a continuación
+    let xt = 90;
+    for (const q of puestos) if (Math.abs(q.y - y) < 10) xt = Math.max(xt, q.x1 + 10);
+    const tw = ctx.measureText(txt).width; puestos.push({ y, x1: xt + tw });
+    ctx.fillStyle = col; ctx.fillText(txt, xt, y - 2);
     zona(0, y - 4, ancho, 8, caja('Niveles Alejandro · ' + fP(n.precio), col,
       `${n.etiqueta || 'Nivel'}${ctl ? (n.direccion === 'BEARISH' ? ' — entrada bajista, no debe traspasar al alza' : n.direccion === 'BULLISH' ? ' — entrada alcista, no debe traspasar a la baja' : '') : ''}<br>`
       + `${n.tipo === 'foto' ? 'De su foto «Niveles estructurales para el día de hoy»' : 'De su mensaje'}${n.hora ? ' de las ' + n.hora + ' NY' : ''}${viejo ? ' del ' + n.deFecha + ' (ese día no mandó foto nueva)' : ''}.`
