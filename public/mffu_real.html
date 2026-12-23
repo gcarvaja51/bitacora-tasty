@@ -38,6 +38,19 @@ td.n, th.n { text-align:right; }
 #msg { font-size:12px; }
 svg text { fill:var(--muted); font-size:10px; }
 .ayuda { font-size:12px; color:var(--muted); line-height:1.55; }
+/* 23-dic: comentario y foto por operación (mismo sistema que A/B/C de /fondeo.html: /api/fondeo-demo/notas, clave R|…) */
+.bNota { background:none; border:1px solid var(--border); border-radius:4px; color:var(--text); cursor:pointer; font-size:11.5px; padding:1px 6px; }
+.bNota.con { border-color:#b45309; background:#2a1f0a; }
+td.com { white-space:normal; min-width:160px; max-width:320px; font-size:11.5px; color:#fbbf24; font-style:italic; }
+#editorNota { display:none; position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--azul); padding:10px 14px; z-index:50; box-shadow:0 -6px 20px #0008; }
+#editorNota.ver { display:block; } #editorNota textarea { width:100%; min-height:90px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px; font:inherit; }
+#editorNota .bt { display:flex; gap:8px; margin-top:6px; justify-content:flex-end; } #editorNota button { background:transparent; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; }
+#editorNota button.ok { border-color:var(--azul); color:var(--azul); }
+#enFotoZona { display:flex; align-items:center; gap:10px; margin-top:6px; font-size:12px; flex-wrap:wrap; }
+#enFotoPrev { max-height:110px; max-width:220px; border:1px solid var(--border); border-radius:6px; cursor:zoom-in; display:none; }
+img.mini { height:28px; border-radius:3px; border:1px solid var(--border); vertical-align:middle; margin-left:6px; cursor:zoom-in; }
+#verFoto { position:fixed; inset:0; background:#000d; z-index:60; display:none; align-items:center; justify-content:center; cursor:zoom-out; }
+#verFoto img { max-width:96vw; max-height:94vh; border-radius:6px; }
 </style>
 </head>
 <body>
@@ -65,14 +78,23 @@ svg text { fill:var(--muted); font-size:10px; }
   Mientras falte el Cash History de un día, su comisión se <b>estima</b> en $<span id="cl">0,94</span> por contrato y lado (la medida del 20-dic) y sale con <b>≈</b>.
   <div id="cargas" style="margin-top:8px"></div>
 </div>
+<div id="editorNota"><div style="font-size:12.5px;margin-bottom:6px"><b>Comentario</b> · <span id="enTit" class="dim"></span></div>
+  <textarea id="enTxt" maxlength="2000" placeholder="¿Qué pasó? ¿Por qué entraste? ¿Qué error cometiste o qué hiciste bien? ¿Qué harías distinto?"></textarea>
+  <div id="enFotoZona"><img id="enFotoPrev" alt="foto del trade"><button id="enFotoElegir" type="button">📷 Foto</button><button id="enFotoQuitar" type="button" style="display:none">Quitar foto</button><span class="dim">o pégala con Ctrl+V</span><input id="enFotoArchivo" type="file" accept="image/*" style="display:none"></div>
+  <div class="bt"><span id="enEst" class="dim" style="margin-right:auto;font-size:12px"></span><button id="enBorrar">Borrar</button><button id="enCancelar">Cancelar</button><button id="enGuardar" class="ok">Guardar</button></div></div>
+<div id="verFoto"><img alt=""></div>
 <script>
 const $ = (id) => document.getElementById(id);
 const us = (x, est) => x == null ? '<span class="dim">—</span>' : `<span class="${x >= 0 ? 'pos' : 'neg'}">${est ? '≈' : ''}${x >= 0 ? '+' : '−'}$${Math.abs(x).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>`;
 const plano = (x) => '$' + x.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-let D = null;
+let D = null, notas = {}, editando = null, fotoNueva;
+const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const urlFoto = (id) => '/api/fondeo-demo/notas/foto/' + encodeURIComponent(id);
+const claveR = (t) => `R|${t.fechaEntrada}|${t.horaEntrada.slice(0, 5)}|${t.lado}`;
 async function cargar() {
   try {
-    D = await fetch('/api/mffu-real', { cache: 'no-store' }).then((r) => r.json());
+    const [d, n] = await Promise.all([fetch('/api/mffu-real', { cache: 'no-store' }).then((r) => r.json()), fetch('/api/fondeo-demo/notas', { cache: 'no-store' }).then((r) => r.json()).catch(() => null)]);
+    D = d; if (n && n.ok) notas = n.notas || {};
     if (!D.ok) throw new Error(D.error);
     pintar();
   } catch (e) { $('msg').innerHTML = `<span class="neg">Error: ${e.message}</span>`; }
@@ -98,11 +120,11 @@ function pintar() {
   $('tDias').innerHTML = '<tr><th>Sesión</th><th class="n">Oper.</th><th class="n">Contratos</th><th class="n">Bruto</th><th class="n">Comisiones</th><th class="n">Neto</th><th class="n">Saldo</th><th class="n">Piso</th></tr>'
     + (D.dias.length ? [...D.dias].reverse().map((d) => `<tr><td>${d.dia}</td><td class="n">${d.n} <span class="dim">(${d.ganadas}✔)</span></td><td class="n">${d.contratos}</td><td class="n">${us(d.bruto)}</td><td class="n">${us(d.comision, d.comisionEstimada)}</td><td class="n"><b>${us(d.neto, d.comisionEstimada)}</b></td><td class="n">${plano(d.saldo)}</td><td class="n dim">${plano(d.piso)}</td></tr>`).join('')
       : '<tr><td colspan="8" class="dim" style="padding:16px 8px">Todavía no hay datos. Carga el reporte de Tradovate.</td></tr>');
-  $('tOps').innerHTML = '<tr><th>Sesión</th><th>Entrada</th><th>Salida</th><th>Lado</th><th class="n">Ctr.</th><th class="n">Precio entrada</th><th class="n">Precio salida</th><th class="n">Puntos</th><th class="n">Bruto</th><th class="n">Comisión</th><th class="n">Neto</th></tr>'
+  $('tOps').innerHTML = '<tr><th>Sesión</th><th>Entrada</th><th>Salida</th><th>Lado</th><th class="n">Ctr.</th><th class="n">Precio entrada</th><th class="n">Precio salida</th><th class="n">Puntos</th><th class="n">Bruto</th><th class="n">Comisión</th><th class="n">Neto</th><th>Comentario</th></tr>'
     + (D.trades.length ? D.trades.map((t) => `<tr><td>${t.dia}</td><td>${t.fechaEntrada.slice(5)} ${t.horaEntrada.slice(0, 5)}</td><td>${t.horaSalida.slice(0, 5)}</td>
       <td>${t.lado === 'C' ? '<span class="pos">▲ compra</span>' : '<span class="neg">▼ venta</span>'}</td><td class="n">${t.contratos}</td><td class="n">${t.entrada}</td><td class="n">${t.salida}</td>
-      <td class="n">${t.puntos > 0 ? '+' : ''}${t.puntos}</td><td class="n">${us(t.bruto)}</td><td class="n">${us(t.comision, t.comisionEstimada)}</td><td class="n"><b>${us(t.neto, t.comisionEstimada)}</b></td></tr>`).join('')
-      : '<tr><td colspan="11" class="dim" style="padding:16px 8px">Sin operaciones.</td></tr>');
+      <td class="n">${t.puntos > 0 ? '+' : ''}${t.puntos}</td><td class="n">${us(t.bruto)}</td><td class="n">${us(t.comision, t.comisionEstimada)}</td><td class="n"><b>${us(t.neto, t.comisionEstimada)}</b></td>${celdaNota(t)}</tr>`).join('')
+      : '<tr><td colspan="12" class="dim" style="padding:16px 8px">Sin operaciones.</td></tr>');
   $('cargas').innerHTML = D.cargas.length ? 'Últimas cargas: ' + D.cargas.map((c) => `<span class="dim">${c.cuando.slice(0, 16).replace('T', ' ')} UTC · ${c.tipo === 'caja' ? 'Cash History' : 'Desempeño'}${c.nombre ? ' (' + c.nombre + ')' : ''} · ${c.nuevos} nuevas${c.repetidos ? ', ' + c.repetidos + ' repetidas' : ''}</span>`).join(' · ') : '';
   curva();
 }
@@ -135,8 +157,57 @@ $('arch').onchange = async (ev) => {
   }
   $('msg').innerHTML = out.join('<br>'); ev.target.value = ''; cargar();
 };
+// 23-dic (Guillermo: "en el registro de MFFU REAL no veo espacio para comentarios de los trades"): comentario + foto por operación
+function celdaNota(t) {
+  const k = claveR(t), n = notas[k], tit = `${t.fechaEntrada} ${t.horaEntrada.slice(0, 5)} · ${t.lado === 'C' ? 'compra' : 'venta'} ${t.contratos} MES · ${t.neto >= 0 ? '+' : '−'}$${Math.abs(t.neto).toFixed(2)}`;
+  return `<td class="com"><button class="bNota${n ? ' con' : ''}" data-k="${esc(k)}" data-tit="${esc(tit)}">${n ? '✏️' : '💬 Comentar'}</button>`
+    + (n && n.texto ? ` ${esc(n.texto)}` : '') + (n && n.foto ? `<img class="mini" src="${urlFoto(n.foto)}" data-grande="${urlFoto(n.foto)}" alt="foto">` : '') + '</td>';
+}
+document.addEventListener('click', (ev) => {
+  const im = ev.target.closest('img.mini'); if (im) { verFotoGrande(im.dataset.grande); return; }
+  const b = ev.target.closest('.bNota'); if (!b) return;
+  editando = b.dataset.k; $('enTit').textContent = b.dataset.tit; $('enTxt').value = (notas[editando] || {}).texto || '';
+  $('enEst').textContent = notas[editando] ? 'guardado ' + new Date(notas[editando].cuando).toLocaleString('es-CO') : '';
+  fotoNueva = undefined; mostrarFoto((notas[editando] || {}).foto ? urlFoto(notas[editando].foto) : null);
+  $('editorNota').classList.add('ver'); $('enTxt').focus();
+});
+function mostrarFoto(src) { const im = $('enFotoPrev'); im.src = src || ''; im.style.display = src ? 'block' : 'none'; $('enFotoQuitar').style.display = src ? '' : 'none'; $('enFotoElegir').textContent = src ? '📷 Cambiar foto' : '📷 Foto'; }
+function achicarFoto(archivo) {
+  return new Promise((ok, mal) => { const url = URL.createObjectURL(archivo), im = new Image();
+    im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
+      cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url); ok(cv.toDataURL('image/jpeg', 0.85)); };
+    im.onerror = () => { URL.revokeObjectURL(url); mal(new Error('no se pudo leer la imagen')); }; im.src = url; });
+}
+async function tomarFoto(archivo) {
+  if (!archivo || !/^image\//.test(archivo.type)) return;
+  try { fotoNueva = await achicarFoto(archivo); mostrarFoto(fotoNueva); $('enEst').textContent = 'foto lista: falta Guardar'; } catch (e) { $('enEst').textContent = e.message; }
+}
+$('enFotoElegir').onclick = () => $('enFotoArchivo').click();
+$('enFotoArchivo').onchange = (ev) => { tomarFoto(ev.target.files[0]); ev.target.value = ''; };
+$('enFotoQuitar').onclick = () => { fotoNueva = null; mostrarFoto(null); $('enEst').textContent = 'se quitará al Guardar'; };
+document.addEventListener('paste', (ev) => { if (!editando) return;
+  const it = [...(ev.clipboardData ? ev.clipboardData.items : [])].find((x) => x.kind === 'file' && /^image\//.test(x.type));
+  if (it) { ev.preventDefault(); tomarFoto(it.getAsFile()); } });
+$('enFotoPrev').onclick = () => verFotoGrande($('enFotoPrev').src);
+function verFotoGrande(src) { if (!src) return; const v = $('verFoto'); v.querySelector('img').src = src; v.style.display = 'flex'; }
+$('verFoto').onclick = () => { $('verFoto').style.display = 'none'; };
+async function guardarNota(texto, borrarTodo) {
+  $('enEst').textContent = 'guardando…';
+  const cuerpo = { clave: editando, texto };
+  if (borrarTodo) cuerpo.foto = null; else if (fotoNueva !== undefined) cuerpo.foto = fotoNueva;
+  const r = await fetch('/api/fondeo-demo/notas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) }).then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));
+  if (!r.ok) { $('enEst').textContent = 'no se pudo: ' + r.error; return; }
+  if (r.nota) notas[editando] = r.nota; else delete notas[editando];
+  cerrarEditor();
+}
+function cerrarEditor() { editando = null; fotoNueva = undefined; $('editorNota').classList.remove('ver'); pintar(); }
+$('enGuardar').onclick = () => guardarNota($('enTxt').value);
+$('enBorrar').onclick = () => guardarNota('', true);
+$('enCancelar').onclick = cerrarEditor;
 window.addEventListener('resize', () => D && curva());
-cargar(); setInterval(cargar, 60000);
+cargar(); setInterval(() => { if (!editando) cargar(); }, 60000);
 </script>
 </body>
 </html>

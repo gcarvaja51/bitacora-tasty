@@ -18476,7 +18476,9 @@ app.get('/api/fondeo-demo/notas', (req, res) => res.json({ ok: true, notas: leer
 // se pide cada 5–30 s y con la imagen adentro pesaría cientos de KB. `foto` en el POST: data URL = poner o cambiar, null = quitar,
 // ausente = dejar la que está. La nota se borra solo si queda sin texto y sin foto.
 const FONDEO_FOTOS = path.join(DATA_DIR, 'fondeo_fotos');
-const CLAVE_NOTA_FONDEO = /^[ABC]\|\d{4}-\d{2}-\d{2}\|\d{2}:\d{2}\|[CV]x?$/;
+// 23-dic (Guillermo: "en el registro de MFFU REAL no veo espacio para comentarios"): 'R' = operación de la cuenta real de MFFU
+// (R|fecha de entrada|hora de entrada|lado), desde /mffu_real.html
+const CLAVE_NOTA_FONDEO = /^[ABCR]\|\d{4}-\d{2}-\d{2}\|\d{2}:\d{2}\|[CV]x?$/;
 const borrarFotoFondeo = (id) => { if (id && /^[\w.-]+$/.test(id)) fs.unlink(path.join(FONDEO_FOTOS, id), () => {}); };
 app.post('/api/fondeo-demo/notas', (req, res) => {
   try {
