@@ -9360,6 +9360,33 @@ app.post('/api/ironballs/ale', async (req, res) => {
   }
 });
 
+// 22-dic (Guillermo: "pintemoslos en el grafico...pongamos un label que diga niveles alejandro"): niveles de Alejandro para
+// Discord data (src/niveles_alejandro.js). Solo dibujo. GET ?fecha= ; POST (clave de Iron Balls) para cargar una foto o texto pasado.
+const nivelesAle = require('./src/niveles_alejandro');
+async function registrarNivelesAle({ fecha, alertId, mensajeAt, texto, imagenB64, mime }) {
+  const l = await nivelesAle.leerFotoNiveles({ b64: imagenB64, mime: mime || 'image/jpeg' });
+  const niveles = l.es_niveles ? l.niveles : [];
+  const r = nivelesAle.guardar(DATA_DIR, fecha, niveles, { alertId, mensajeAt, texto, fuente: 'foto' });
+  console.log(`[NIVELES_ALE] ${fecha}: ${niveles.map((n) => n.precio).join(', ')} (${l.ms} ms)`);
+  return { ...r, niveles };
+}
+app.get('/api/niveles-alejandro', (req, res) => {
+  const f = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.fecha || '')) ? req.query.fecha : calendario.fechaET();
+  res.json({ ok: true, ...nivelesAle.estado(DATA_DIR, f) });
+});
+app.post('/api/niveles-alejandro', async (req, res) => {
+  const clave = process.env.IRONBALLS_TOKEN, dada = String(req.get('x-ironballs-token') || '');
+  if (!clave || dada.length !== clave.length || !require('crypto').timingSafeEqual(Buffer.from(dada), Buffer.from(clave))) return res.status(401).json({ ok: false, error: 'clave inválida' });
+  const { alertId, mensajeAt, texto, imagenB64, mime } = req.body || {};
+  if (!mensajeAt || isNaN(new Date(mensajeAt))) return res.status(400).json({ ok: false, error: 'falta mensajeAt (ISO)' });
+  const fecha = calendario.fechaET(new Date(mensajeAt));
+  try {
+    if (imagenB64) return res.json({ ok: true, ...(await registrarNivelesAle({ fecha, alertId, mensajeAt, texto, imagenB64, mime })) });
+    const nv = nivelesAle.nivelesDeTexto(texto);
+    res.json({ ok: true, niveles: nv, ...nivelesAle.guardar(DATA_DIR, fecha, nv, { alertId, mensajeAt, texto, fuente: 'texto' }) });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+
 async function procesarAle({ alertId, mensajeAt, texto, imagenB64, mime, autor, grupo, prueba }) {
   const previa = loadIronBallsAlertas().find(a => a.alertId === alertId);
   if (previa) return { ok: true, repetida: true, estado: previa.estado, motivo: 'ya procesada' };
@@ -9371,6 +9398,7 @@ async function procesarAle({ alertId, mensajeAt, texto, imagenB64, mime, autor, 
   const base = { alertId, mensajeAt, recibidaAt: ahora.toISOString(), edadMin, version: ironballsAle.VERSION, fuente: 'ALEJANDRO',
                  autor, grupo, texto: texto.slice(0, 500), ...(prueba ? { prueba: true } : {}) };
   const textoAle = ironballsAle.parsearTextoAle(texto);
+  const fechaMsg = calendario.fechaET(new Date(mensajeAt));
   const terminar = (tipo, estado, motivo, extra = {}) => {
     guardarIronBallsAlerta({ ...base, tipo, estado, motivo, ...extra });
     logStrategyEvent({ strategyFamily: 'IRONBALLS', etTime, stage: `IRONBALLS_ALE_${estado}`, passed: ['DEMO_ABIERTA', 'CIERRE_DEMO'].includes(estado),
@@ -9378,6 +9406,16 @@ async function procesarAle({ alertId, mensajeAt, texto, imagenB64, mime, autor, 
     console.log(`[IRONBALLS_ALE] ${estado} — ${autor}: ${motivo}`);
     return { ok: true, estado, motivo, ...extra };
   };
+
+  // ── 22-dic: NIVELES DE ALEJANDRO (foto «Niveles estructurales» y textos con «Nivel …»): solo se dibujan en Discord data ──
+  if (imagenB64 && nivelesAle.esFotoNiveles(texto)) {
+    let r;
+    try { r = await registrarNivelesAle({ fecha: fechaMsg, alertId, mensajeAt, texto, imagenB64, mime }); }
+    catch (e) { return terminar('niveles', 'NIVELES_ILEGIBLE', `no se pudo leer la foto de niveles: ${e.message}`); }
+    return terminar('niveles', 'NIVELES', `${r.agregados} niveles del ${fechaMsg} para Discord data`, { niveles: r.niveles });
+  }
+  const nivTxt = imagenB64 ? [] : nivelesAle.nivelesDeTexto(texto);
+  if (nivTxt.length) { try { nivelesAle.guardar(DATA_DIR, fechaMsg, nivTxt, { alertId, mensajeAt, texto, fuente: 'texto' }); } catch (e) { console.error('[NIVELES_ALE]', e.message); } }
 
   // ── FOTO: ¿es una tarjeta de OptionStrat? → abrir ──
   if (imagenB64) {
@@ -9414,6 +9452,7 @@ async function procesarAle({ alertId, mensajeAt, texto, imagenB64, mime, autor, 
   }
 
   // ── TEXTO ──
+  if (!textoAle && nivTxt.length) return terminar('nivel', 'NIVEL_ANOTADO', `niveles ${nivTxt.map((n) => n.precio).join(', ')} para Discord data`);
   if (!textoAle) return terminar('texto', 'IGNORADA', 'charla');
   if (textoAle.salida) {
     let d;

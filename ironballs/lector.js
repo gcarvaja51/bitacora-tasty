@@ -29,6 +29,7 @@ const fs = require('fs');
 const path = require('path');
 const ib = require('../src/ironballs');
 const ale = require('../src/ironballs_ale');
+const nivelesAle = require('../src/niveles_alejandro');
 const sigma = require('../src/sigma_senales');
 const calendario = require('../src/calendario_nyse');
 
@@ -207,8 +208,9 @@ function clasificar(f, m, msgs) {
   }
   if (!m.media_type && TEXTO_AUTORES.has(m.sender_jid)) {
     const t = ale.parsearTextoAle(m.content || '');
-    if (!t) return null;
-    return { ruta: '/api/ironballs/ale', resumen: `texto de ${autor}: ${Object.keys(t).join('+')} "${(m.content || '').slice(0, 40)}"`,
+    // 22-dic: también los textos con niveles («Atentos al Nivel 7304.10», «zona del 7317,13…»), para dibujarlos en Discord data
+    if (!t && !nivelesAle.nivelesDeTexto(m.content || '').length) return null;
+    return { ruta: '/api/ironballs/ale', resumen: `texto de ${autor}: ${t ? Object.keys(t).join('+') : 'nivel'} "${(m.content || '').slice(0, 40)}"`,
              cuerpo: { alertId: m.id, mensajeAt: m.timestamp, texto: m.content, autor, grupo: f.grupo } };
   }
   return null;

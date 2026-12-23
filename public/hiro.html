@@ -1206,6 +1206,17 @@ async function pintarNoticias() {
   if (JSON.stringify(noticiasDD) !== antes) pedirLienzo();
 }
 pintarNoticias(); setInterval(pintarNoticias, 20000);
+// 22-dic (Guillermo: "pintemoslos en el grafico...pongamos un label que diga niveles alejandro"): los niveles que manda Alejandro
+// en «Operaciones by Iron Balls» (foto «Niveles estructurales» y textos «Nivel de control…», «Atentos al Nivel…»), de
+// GET /api/niveles-alejandro. Solo dibujo (lienzoNivelesAle). Si ese día no mandó foto, se ven los de su última foto.
+let nivelesAleDD = null;
+async function cargarNivelesAle() {
+  const r = await fetch('/api/niveles-alejandro' + (fecha ? '?fecha=' + fecha : '')).then((x) => x.json()).catch(() => null);
+  if (!r || !r.ok) return;
+  const antes = JSON.stringify(nivelesAleDD); nivelesAleDD = r;
+  if (antes !== JSON.stringify(r)) pedirLienzo();
+}
+setTimeout(cargarNivelesAle, 3000); setInterval(cargarNivelesAle, 60000);
 // en una entrada manual durante la noticia, el botón pide un clic más (no bloquea: C y MFFU real los opera Guillermo)
 let okNoticiaTs = 0;
 function pasaNoticia(boton, avisar) {
@@ -1788,6 +1799,7 @@ function lienzoNiveles() {
   lienzoSesiones(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
   lienzoNoticias(ctx, W, H);
+  lienzoNivelesAle(ctx, W, H);
   marcasLienzo = { W, H, izq };   // las marcas de entradas se dibujan después, en marcasArriba()
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
@@ -2079,6 +2091,31 @@ function lienzoStrikeGB(ctx, W, H) {
   zona(x0, y - 4, ancho - x0, 8, caja('Strike de GexBot más cercano · ' + strikeGB.k, col,
     `El precio (${fP(strikeGB.precio)}) está pasando por este strike. Gamma de GexBot Classic: <b>${strikeGB.v}</b> (${strikeGB.v < 0 ? 'negativa' : 'positiva'}).<br>Cuando el precio lo pase, la línea salta al strike de arriba o de abajo.`,
     'Se actualiza cada minuto · captura de GexBot de las ' + String(strikeGB.at || '').slice(11, 16)));
+  ctx.restore();
+}
+// Niveles de Alejandro: línea punteada de lado a lado, amarilla suave (como sus «Evalue Entrada»); el «Nivel de control» en
+// naranja y continua. Rótulo «Niveles Alejandro · precio · etiqueta» a la izquierda (a la derecha va el de GexBot). En MES 24h
+// las velas van restando la base MES−SPX, así que el nivel del SPX se dibuja tal cual y el eje muestra los dos precios.
+function lienzoNivelesAle(ctx, W, H) {
+  if (esLargo() || !nivelesAleDD || !nivelesAleDD.items || !nivelesAleDD.items.length) return;
+  const ancho = W - gM.priceScale('right').width();
+  ctx.save(); ctx.font = '9px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  for (const n of nivelesAleDD.items) {
+    const y = sBase.priceToCoordinate(n.precio);
+    if (y == null || y < 0 || y > H - 28) continue;
+    const ctl = n.tipo === 'control', viejo = n.deFecha && n.deFecha !== nivelesAleDD.fecha;
+    const col = ctl ? 'rgba(251,146,60,.85)' : viejo ? 'rgba(250,225,140,.4)' : 'rgba(250,225,140,.65)';
+    ctx.strokeStyle = col; ctx.lineWidth = ctl ? 1.4 : 1; ctx.setLineDash(ctl ? [] : [6, 4]);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ancho, y); ctx.stroke(); ctx.setLineDash([]);
+    const dm = viejo ? ' (del ' + n.deFecha.slice(8) + '-' + ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+n.deFecha.slice(5, 7) - 1] + ')' : '';
+    const txt = 'Niveles Alejandro · ' + fP(n.precio) + (n.etiqueta ? ' · ' + n.etiqueta : '') + (ctl && n.direccion ? (n.direccion === 'BEARISH' ? ' ▼' : ' ▲') : '') + dm;
+    ctx.fillStyle = col; ctx.fillText(txt, 6, y - 2);
+    zona(0, y - 4, ancho, 8, caja('Niveles Alejandro · ' + fP(n.precio), col,
+      `${n.etiqueta || 'Nivel'}${ctl ? (n.direccion === 'BEARISH' ? ' — entrada bajista, no debe traspasar al alza' : n.direccion === 'BULLISH' ? ' — entrada alcista, no debe traspasar a la baja' : '') : ''}<br>`
+      + `${n.tipo === 'foto' ? 'De su foto «Niveles estructurales para el día de hoy»' : 'De su mensaje'}${n.hora ? ' de las ' + n.hora + ' NY' : ''}${viejo ? ' del ' + n.deFecha + ' (ese día no mandó foto nueva)' : ''}.`
+      + (n.texto && n.tipo !== 'foto' ? '<br><i>' + n.texto.replace(/[<>]/g, '').replace(/[*_]/g, '').slice(0, 160) + '</i>' : ''),
+      'Grupo «Operaciones by Iron Balls» · solo referencia, no abre ni cierra nada'));
+  }
   ctx.restore();
 }
 function lienzoSesiones(ctx, W, H) {
@@ -2952,6 +2989,7 @@ async function cargar() {
     if (gj && gj.ok) { gpTodo = (inc ? gpTodo : []).concat(gj.lecturas || []); gpDe = fecha; }
   }
   $('selFecha').value = fecha; cargarCapturas();
+  if (nivelesAleDD && nivelesAleDD.fecha !== fecha) cargarNivelesAle();
   {   // en MES el encabezado dice el día de la sesión del MES (desde las 6 pm de la víspera), no el último día del SPX
     const fs = fechaSesion(), largo = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     $('fecha').textContent = esMes() && fs !== fecha ? largo(fs) + ' · sesión MES' : largo(fecha);

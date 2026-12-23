@@ -2708,6 +2708,23 @@ seccion('Libro US500 futuros (src/us500_demo.js, 2026-12-03)');
   chequear('US500: arranca de cero el 4-dic con $10.000 (lo guardado con otro inicio se descarta)', CONFIG.inicio === '2026-12-04' && CONFIG.capital === 10000 && u.estado.dias.length === 0 && u.estado.inicio === '2026-12-04');
 }
 
+seccion('Niveles de Alejandro para Discord data (src/niveles_alejandro.js, 22-dic)');
+{
+  const na = require('../src/niveles_alejandro');
+  const fsN = require('fs'), osN = require('os'), pathN = require('path');
+  const c = na.nivelesDeTexto('*Nivel de control alrededor del 7346 ( No debe traspasar al alza )*');
+  chequear('NIVELES ALE: «Nivel de control 7346 … al alza» es control bajista', c.length === 1 && c[0].precio === 7346 && c[0].tipo === 'control' && c[0].direccion === 'BEARISH');
+  chequear('NIVELES ALE: «zona del 7317,13 … Nivel Diario» lee 7317.13 Nivel Diario', JSON.stringify(na.nivelesDeTexto('_Aguardando que info muestre el precio en la zona del 7317,13; que tambien es un Nivel Diario_').map((n) => [n.precio, n.etiqueta])) === '[[7317.13,"Nivel Diario"]]');
+  chequear('NIVELES ALE: «7.317» con punto de miles es 7317', na.nivelesDeTexto('zona de decisión entre los 7.317 y los 7.350').map((n) => n.precio).join() === '7317,7350');
+  chequear('NIVELES ALE: un mensaje sin número no da niveles', na.nivelesDeTexto('Familia recuerden los Niveles').length === 0);
+  chequear('NIVELES ALE: la foto se reconoce por «Niveles estructurales»', na.esFotoNiveles('*_Los Niveles estructurales para el día de hoy_*') && !na.esFotoNiveles('Entrada alcista en Nivel'));
+  const tmp = fsN.mkdtempSync(pathN.join(osN.tmpdir(), 'nivale-'));
+  na.guardar(tmp, '2026-12-21', [{ precio: 7317.13, etiqueta: 'Evalue Entrada' }], { fuente: 'foto', alertId: 'a1', mensajeAt: '2026-12-21T17:01:27Z' });
+  na.guardar(tmp, '2026-12-21', [{ precio: 7317.13, etiqueta: 'Evalue Entrada' }], { fuente: 'foto', alertId: 'a1' });
+  const e = na.estado(tmp, '2026-12-22');
+  chequear('NIVELES ALE: el día sin foto muestra los de la última foto, con su fecha', e.items.length === 1 && e.items[0].deFecha === '2026-12-21');
+  chequear('NIVELES ALE: el mismo mensaje no se guarda dos veces', na.estado(tmp, '2026-12-21').items.length === 1);
+}
 seccion('Noticias de 3 estrellas: entradas congeladas de T-2 a T+2 (src/noticias.js, 22-dic)');
 {
   const nt = require('../src/noticias');
