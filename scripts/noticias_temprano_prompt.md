@@ -1,6 +1,6 @@
 Tarea corta y fija (sin análisis, sin preguntar nada): traer las noticias de 3 estrellas de EE.UU. de HOY del calendario de Investing y mandarlas a la Bitácora.
 
-1. Con Claude in Chrome abre una pestaña nueva en https://es.investing.com/economic-calendar/ (es el Chrome de Guillermo, con su sesión y su filtro de EE.UU. y 3 estrellas). No hagas clic en nada, no aceptes ni cambies nada en la página.
+1. Carga las herramientas de Chrome con ToolSearch (query "select:mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_create_mcp,mcp__claude-in-chrome__navigate,mcp__claude-in-chrome__javascript_tool,mcp__claude-in-chrome__tabs_close_mcp"). Con Claude in Chrome abre una pestaña nueva en https://es.investing.com/economic-calendar/ (es el Chrome de Guillermo, con su sesión y su filtro de EE.UU. y 3 estrellas). No hagas clic en nada, no aceptes ni cambies nada en la página.
 2. Ejecuta EXACTAMENTE este JavaScript en esa pestaña con javascript_tool y toma su resultado:
 
 ```js

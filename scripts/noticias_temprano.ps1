@@ -38,7 +38,7 @@ Set-Location $REPO
 Log "lanzando Claude para leer Investing"
 $out = Join-Path $datos "noticias_temprano_salida.txt"
 $err = Join-Path $datos "noticias_temprano_stderr.txt"
-$p = Start-Process -FilePath "claude.cmd" -ArgumentList '-p', ('"' + ($texto -replace '"', '\"') + '"'), '--chrome', '--model', 'sonnet', '--allowedTools', '"mcp__claude-in-chrome__*"' `
+$p = Start-Process -FilePath "claude.cmd" -ArgumentList '-p', ('"' + ($texto -replace '"', '\"') + '"'), '--chrome', '--model', 'sonnet', '--allowedTools', '"ToolSearch mcp__claude-in-chrome__*"' `
     -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
 $null = $p.Handle
 if (-not $p.WaitForExit(600000)) { try { $p.Kill() } catch {}; Log "TIMEOUT (10 min)" }
@@ -54,7 +54,7 @@ if (-not $m.Success) {
 try {
     $cuerpo = $m.Groups[1].Value
     $obj = $cuerpo | ConvertFrom-Json
-    if ($obj.fecha -ne $hoy) { Log "el JSON trae la fecha $($obj.fecha), no $hoy: no se manda"; exit 1 }
+    if ($obj.fecha -ne $hoy) { Log "el JSON trae la fecha $($obj.fecha), no ${hoy}: no se manda"; exit 1 }
     $obj | Add-Member -NotePropertyName unir -NotePropertyValue $true -Force   # no borra lo que ya estuviera cargado hoy
     $cuerpo = $obj | ConvertTo-Json -Depth 6
     $r = Invoke-RestMethod -Uri "$BASE/api/noticias" -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($cuerpo)) -TimeoutSec 30
