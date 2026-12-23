@@ -1681,7 +1681,9 @@ function etiquetasNivel() {
     const c0 = g.items[0].color;
     ctx.globalAlpha = 1; ctx.fillStyle = c0; ctx.fillRect(x0 + 1, y - ALTO / 2, anchoEje - 2, ALTO);
     ctx.fillStyle = luzColor(c0) > 150 ? '#111' : '#fff'; ctx.textAlign = 'left';
-    ctx.fillText((Math.round((g.p + baseVista()) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }), x0 + 5, y + 0.5);   // 3-dic: en MES 24h, precio real del MES
+    // 23-dic (Guillermo: "ponle, sobre esa misma línea, el valor de MES, porque ahora solo aparece SPX"): el precio del nivel
+    // sobre el eje va con los dos valores, como el resto del eje (precioEje: SPX · MES en SPX; MES · SPX en MES 24h)
+    ctx.fillText(precioEje(g.p), x0 + 5, y + 0.5);
     // etiquetas, de derecha a izquierda, pegadas al eje
     let x = x0 - 4;
     ctx.textAlign = 'right';
