@@ -103,6 +103,12 @@ const CONFIG = {
     // MFFU real (Tradovate D76273686) que C rechazó por caer en los primeros 15 min de Asia. Fills reales: venta 6 MES 19:13:17 a 7.418,50
     // → compra 6 a 7.415 a las 19:22:52 (cierre manual en Tradovate; la mitad no se llenó y quedó cancelada).
     { fecha: '2026-12-22', agregar: { lado: 'V', at: 1153, precio: 7418.5, contratos: 6 }, fija: true, cierre: { at: 1162, precio: 7415 } },
+    // 23-dic, noche (sesión del 24-dic; Guillermo: "me marca posiciones abiertas en C, no tengo nada abierto"): las dos ventas del
+    // clic maestro en MFFU real se cerraron en Tradovate mientras TastyTrade estaba sin acceso (grant desactivado, sin MES): el
+    // vigilante no pudo emparejar los cierres y C las dejó abiertas. Fills reales (mffu_real): venta 3 MES 19:29:03 a 7.448 →
+    // compra 3 a 7.443,50 a las 19:48:06; venta 6 MES 20:29:20 a 7.443,58 → compra 6 a 7.446,50 a las 20:33:51. Sin mitad.
+    { fecha: '2026-12-24', fin: 1169, sinMitad: true, fija: true, cierre: { at: 1188, precio: 7443.5 } },
+    { fecha: '2026-12-24', fin: 1229, sinMitad: true, fija: true, cierre: { at: 1233, precio: 7446.5 } },
   ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
