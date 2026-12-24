@@ -191,7 +191,7 @@ function tarjeta(c, cfg) {
   const pctPiso = Math.max(0, Math.min(100, (100 * c.aPiso) / (cfg.drawdown + Math.max(0, gan))));
   // 11-dic: botón STOP / REANUDAR por cuenta (solo en vivo)
   const st = modo === 'vivo' ? (datos.stops || []).find((x) => x.cuenta === c.id) : null;
-  const bStop = modo !== 'vivo' || c.estado === 'QUEMADA' ? '' : st ? `<button class="bStop reanudar" data-c="${c.id}" data-a="reanudar" title="En STOP desde las ${st.hora} (${st.dia})${st.precio != null ? ' · cerró en ' + p1(st.precio) : ''}">▶ Reanudar</button>` : `<button class="bStop" data-c="${c.id}" data-a="stop" title="Cierra lo abierto de ${c.etiqueta || c.id} al precio de ahora y no abre nada hasta reanudar">⏹ STOP</button>`;
+  const bStop = modo !== 'vivo' || c.estado === 'QUEMADA' ? '' : st ? `<button class="bStop reanudar" data-c="${c.id}" data-a="reanudar" title="En STOP desde las ${st.hora} (${st.dia})${st.soloEntradas ? ' · las abiertas siguen' : st.precio != null ? ' · cerró en ' + p1(st.precio) : ''}">▶ Reanudar</button>` : `<button class="bStop" data-c="${c.id}" data-a="stop" title="${c.etiqueta || c.id} no abre nada nuevo hasta reanudar; lo abierto sigue con su stop y su meta">⏹ STOP</button>`;
   let html = `<div class="card${st ? ' detenida' : ''}"><div class="titulo"><b>${c.etiqueta || c.id} · ${c.nombre}</b>${st ? `<span class="badge b-mal">EN STOP desde ${st.hora}</span>` : ''}${badge}${bStop}</div>
     <div class="kpis"><div class="kpi"><div class="l">Saldo sobre ${usd(cfg.drawdown)}${c.hoy ? ' (en vivo)' : ''}</div><div class="v">${usd(aBase(cfg, c.saldoVivo))}</div></div>
       <div class="kpi"><div class="l">Ganancia${c.hoy ? ' (con hoy)' : ''} · rentabilidad</div><div class="v">${sg(gan)} <span class="${gan >= 0 ? 'pos' : 'neg'}" style="font-size:.8em">${rentab(cfg, gan)}</span></div></div>
@@ -331,7 +331,7 @@ function pintar() {
   { const vivas = modo === 'vivo' ? datos.cuentas.filter((c) => c.estado !== 'QUEMADA') : [], enSt = vivas.filter((c) => (datos.stops || []).some((x) => x.cuenta === c.id));
     $('stopGeneral').innerHTML = !vivas.length ? '' : enSt.length === vivas.length
       ? `<button class="bStop reanudar" style="font-size:14px;padding:6px 16px;margin:0" data-c="todas" data-a="reanudar">▶ Reanudar TODAS las cuentas</button> <span class="badge b-mal">Todas en STOP</span>`
-      : `<button class="bStop" style="font-size:14px;padding:6px 16px;margin:0" data-c="todas" data-a="stop" title="Cierra lo abierto de todas las cuentas al precio de ahora y no abren nada hasta reanudar">⏹ STOP TODAS las cuentas</button>${enSt.length ? ` <span class="dim">(${enSt.length} de ${vivas.length} ya en STOP)</span>` : ''}`; }
+      : `<button class="bStop" style="font-size:14px;padding:6px 16px;margin:0" data-c="todas" data-a="stop" title="Ninguna cuenta abre nada nuevo hasta reanudar; lo abierto sigue con su stop y su meta">⏹ STOP TODAS las cuentas</button>${enSt.length ? ` <span class="dim">(${enSt.length} de ${vivas.length} ya en STOP)</span>` : ''}`; }
   // 10-dic (Guillermo: "el C en una sola línea para que lo gestionado se vea en filas ordenadas... A, B, D abajo para comparar"):
   // en vivo, C va sola a todo el ancho arriba y las demás en una fila de 3 debajo
   const cC = modo === 'vivo' ? datos.cuentas.filter((c) => c.id === 'C') : [];
@@ -381,7 +381,7 @@ document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('.bStop'); if (!b) return;
   ev.stopPropagation();
   const parar = b.dataset.a === 'stop';
-  if (parar && !confirm(b.dataset.c === 'todas' ? '¿STOP de TODAS las cuentas de fondeo? Cierra lo abierto de cada una al precio de ahora y no abren nada hasta reanudar.' : `¿STOP de la cuenta ${b.dataset.c}? Cierra lo abierto al precio de ahora y no abre nada hasta reanudar.`)) return;
+  if (parar && !confirm(b.dataset.c === 'todas' ? '¿STOP de TODAS las cuentas de fondeo? No abren nada nuevo hasta reanudar; lo abierto sigue con su stop y su meta.' : `¿STOP de la cuenta ${b.dataset.c}? No abre nada nuevo hasta reanudar; lo abierto sigue con su stop y su meta.`)) return;
   b.disabled = true; b.textContent = parar ? 'deteniendo…' : 'reanudando…';
   const r = await fetch('/api/fondeo-demo/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cuenta: b.dataset.c, accion: b.dataset.a }) })
     .then((x) => x.json()).catch((e) => ({ ok: false, error: e.message }));

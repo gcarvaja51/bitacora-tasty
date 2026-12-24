@@ -2822,7 +2822,10 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     r = simularDia(C, '2026-12-01', [], velas, est, op2([dec(620, 621, 'C', 7020)], [[605 + 360, 615 + 360, 7004]]));
     chequear('STOP: después de reanudar vuelve a entrar', r.trades.length > 0 && !r.saltadas.length, JSON.stringify({ t: r.trades.length, s: r.saltadas }));
     r = simularDia(C, '2026-12-01', [], velas, est, op2([dec(580, 581, 'C', 7000)], [[-Infinity, Infinity, null]]));
-    chequear('STOP de un día anterior que sigue: no abre nada en todo el día', !r.trades.length && r.saltadas.length === 1, JSON.stringify(r.saltadas)); }
+    chequear('STOP de un día anterior que sigue: no abre nada en todo el día', !r.trades.length && r.saltadas.length === 1, JSON.stringify(r.saltadas));
+    // 24-dic: STOP solo de entradas (4.º elemento false): la abierta sigue y la nueva se salta
+    r = simularDia(C, '2026-12-01', [], velas, est, op2([dec(585, 586, 'C', 7000), dec(612, 613, 'C', 7012)], [[605 + 360, 615 + 360, 7004, false]]));
+    chequear('STOP soloEntradas: no cierra la abierta y salta la nueva', !r.trades.some((t) => t.motivo === 'STOP manual') && r.trades.length > 0 && r.saltadas.length === 1 && /STOP manual/.test(r.saltadas[0].motivo), JSON.stringify({ t: r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]), s: r.saltadas })); }
   { // 23-dic: STOP general — todas las visibles (no D3 en sombra ni las quemadas); las que ya estaban se saltan
     const { FondeoDemo } = require('../src/fondeo_demo');
     const stops = new Set(['A']);

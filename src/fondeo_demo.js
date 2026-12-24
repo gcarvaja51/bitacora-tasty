@@ -481,7 +481,8 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
       // 16-dic: una posición `fija` (corrección con los fills reales de TV) solo la cierra su cierre real: ni topes, ni stop, ni meta
       const vivas2 = pos.filter((p) => v.m >= p.desde && !p.fija); vivas.length = 0; vivas.push(...vivas2);
       if (!vivas.length) continue;
-      { const sp = enStop(v.m); if (sp) { for (const p of vivas) cerrar(p, v.m === sp[0] && sp[2] != null ? sp[2] : v.o, v.m, 'STOP manual'); continue; } }
+      // 24-dic: un STOP con soloEntradas (sp[3] false) no cierra lo abierto: solo impide abrir
+      { const sp = enStop(v.m); if (sp && sp[3] !== false) { for (const p of vivas) cerrar(p, v.m === sp[0] && sp[2] != null ? sp[2] : v.o, v.m, 'STOP manual'); continue; } }
       if (v.m >= flat) { for (const p of vivas) cerrar(p, v.o, v.m, 'cierre ' + hmS(flat)); continue; }
       if (enNoticia(v.m)) { for (const p of vivas) cerrar(p, v.o, v.m, 'noticia T1'); continue; }   // plano a T−2 min
       { const ap = enApertura(v.m); if (ap) { for (const p of vivas) cerrar(p, v.o, v.m, 'antes de la apertura de ' + ap[2]); continue; } }   // 3-dic: plano 5 min antes de Asia, Londres y NY
@@ -601,7 +602,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   // 3-dic: un cierre manual ya pedido se asienta en el acto, aunque la vela de su minuto todavía no haya llegado
   for (const p of [...pos]) if (p.manual && p.manual.m != null && p.manual.fin === p.manual.m && !res.quemada && !res.pausa && !res.techo) cerrar(p, p.manual.precio, p.manual.m, p.manual.motivo || 'cierre manual');
   // 11-dic: un STOP pedido en un minuto cuya vela todavía no llegó se asienta en el acto, al precio del clic (como el cierre manual)
-  if (pos.length && !res.quemada && !res.pausa && !res.techo) { const sp = STOPS.find(([a, b, pr]) => pr != null && a > ultMin && a < b); if (sp) for (const p of [...pos]) if (p.desde <= sp[0]) cerrar(p, sp[2], sp[0], 'STOP manual'); }
+  if (pos.length && !res.quemada && !res.pausa && !res.techo) { const sp = STOPS.find(([a, b, pr, cierra]) => cierra !== false && pr != null && a > ultMin && a < b); if (sp) for (const p of [...pos]) if (p.desde <= sp[0]) cerrar(p, sp[2], sp[0], 'STOP manual'); }
   if (pos.length && completo) { const u = velas.filter((v) => v.m < flat).pop() || velas[velas.length - 1]; for (const p of [...pos]) cerrar(p, u.c, u.m, 'cierre del día'); }
   // 1-dic (Guillermo: "muevo el stop pero no se queda, vuelve a donde estaba"): en vivo, un ajuste que todavía no rige (rige desde
   // el minuto siguiente al cambio) ya se muestra en la posición abierta, marcado pendiente. Solo presentación: cada minuto la
@@ -785,18 +786,19 @@ class FondeoDemo {
   // 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): STOP por cuenta.
   // estado.stops = [{cuenta, dia, m, precio, fuente, cuando, fin: null | {dia, m, cuando}}] (día y minuto de SESIÓN). Al poner el STOP
   // se cierra lo abierto de esa cuenta al precio del clic y no abre nada hasta reanudar (aunque pasen días). No toca las demás.
+  // Desde el 24-dic (soloEntradas) ya no cierra lo abierto.
   stopsDe(id, fecha) {
     const out = [];
     for (const s of this.estado.stops || []) {
       if (s.cuenta !== id || s.dia > fecha || (s.fin && s.fin.dia < fecha)) continue;
       const a = s.dia === fecha ? s.m : -Infinity;
       const b = !s.fin || s.fin.dia > fecha ? Infinity : Math.max(s.fin.m, s.dia === fecha ? s.m + 1 : -Infinity);
-      out.push([a, b, s.dia === fecha ? s.precio : null]);
+      out.push([a, b, s.dia === fecha ? s.precio : null, !s.soloEntradas]);
     }
     return out;
   }
   enStop(id) { return (this.estado.stops || []).find((s) => s.cuenta === id && !s.fin) || null; }
-  stopsActivos() { return (this.estado.stops || []).filter((s) => !s.fin).map((s) => ({ cuenta: s.cuenta, dia: s.dia, hora: hmS(s.m), precio: s.precio, cuando: s.cuando })); }
+  stopsActivos() { return (this.estado.stops || []).filter((s) => !s.fin).map((s) => ({ cuenta: s.cuenta, dia: s.dia, hora: hmS(s.m), precio: s.precio, cuando: s.cuando, soloEntradas: !!s.soloEntradas })); }
   stopCuenta({ cuenta, accion }) {
     if (!this.estado.cuentas.some((c) => c.id === cuenta)) return { ok: false, error: 'cuenta inválida' };
     const { dia, ms } = this.sesionAhora(), activo = this.enStop(cuenta);
@@ -804,7 +806,9 @@ class FondeoDemo {
     if (accion === 'stop') {
       if (activo) return { ok: false, error: `ya estaba en STOP desde las ${hmS(activo.m)}` };
       const { precio, fuente } = this.ultimoPrecio(dia);
-      this.estado.stops.push({ cuenta, dia, m: ms, precio, fuente, cuando: new Date().toISOString(), fin: null });
+      // 24-dic (Guillermo: "que el stop no cierre las abiertas"): desde ahora el STOP solo impide abrir; lo abierto sigue con su
+      // stop y su meta. Los STOP anteriores conservan su cierre (no retroactivo).
+      this.estado.stops.push({ cuenta, dia, m: ms, precio, fuente, cuando: new Date().toISOString(), fin: null, soloEntradas: true });
     } else if (accion === 'reanudar') {
       if (!activo) return { ok: false, error: 'no estaba en STOP' };
       activo.fin = { dia, m: ms, cuando: new Date().toISOString() };
