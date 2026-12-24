@@ -18131,6 +18131,13 @@ app.post('/api/fondeo-demo/stop', async (req, res) => {
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// 24-dic: botón «Cerrar» de la hoja Posiciones (cuentas A/B/D de la prueba de fondeo): cierra lo abierto de esa cuenta ya
+app.post('/api/fondeo-demo/cerrar-cuenta', async (req, res) => {
+  try { const r = fondeoDemo.cerrarCuenta(String((req.body || {}).cuenta || ''));
+    if (r.ok) { await Promise.race([fondeoDemo.tick(), new Promise((ok) => setTimeout(ok, 8000))]); console.log(`[fondeo-demo] cierre manual cuenta ${r.cuenta} a ${r.precio}`); }
+    res.json(r);
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.post('/api/fondeo-demo/decision', async (req, res) => {
   try { const b = req.body || {};
     // 10-dic (clic maestro; Guillermo: "dejemos la posibilidad de ejecutar desde discord o celular hacia TV"): con el vigilante del PC

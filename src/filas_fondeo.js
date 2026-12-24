@@ -59,7 +59,7 @@ function filaCerrada(c, fecha, o, comision) {
 function filaAbierta(c, fecha, o, viva) {
   const parcial = o.contratosCerrados ? o.usd : 0;
   return {
-    grupo: grupoDe(c), dia: null, diaApertura: fecha, descripcion: descripcion(o, viva ? viva.contratos : o.contratos),
+    grupo: grupoDe(c), cuenta: c.id, dia: null, diaApertura: fecha, descripcion: descripcion(o, viva ? viva.contratos : o.contratos),
     abiertaAt: isoSesion(fecha, o.hora), cerradaAt: null,
     entrada: o.entrada, salida: null, comisiones: null, neto: null,
     latente: r2((viva ? viva.usd || 0 : 0) + parcial), estado: 'abierto',

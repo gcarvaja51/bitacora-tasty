@@ -818,6 +818,21 @@ class FondeoDemo {
     this.guardar();
     return { ok: true, cuenta, accion, stops: this.stopsActivos() };
   }
+  // 24-dic (Guillermo: "podemos hacer un cierre manual? en la hoja de posiciones no tengo esa opción"): botón «Cerrar» de A/B/D
+  // en la hoja Posiciones. Es un STOP que cierra lo abierto y se reanuda en el mismo minuto: cierra al precio del momento (motivo
+  // «STOP manual») y la cuenta sigue operando. No toca un STOP que la cuenta ya tuviera. C tiene su propio cierre (también en TV).
+  cerrarCuenta(cuenta) {
+    if (cuenta === 'C') return { ok: false, error: 'la cuenta C se cierra con su propio botón (también cierra en TradingView)' };
+    if (!this.estado.cuentas.some((c) => c.id === cuenta)) return { ok: false, error: 'cuenta inválida' };
+    const v = this.vivo && this.vivo[cuenta], abiertas = (v && (v.abiertas || (v.abierta ? [v.abierta] : []))) || [];
+    const { dia, ms } = this.sesionAhora(), { precio, fuente } = this.ultimoPrecio(dia);
+    if (precio == null) return { ok: false, error: 'sin precio' };
+    this.estado.stops = this.estado.stops || [];
+    const cuando = new Date().toISOString();
+    this.estado.stops.push({ cuenta, dia, m: ms, precio, fuente, cuando, fin: { dia, m: ms, cuando }, soloEntradas: false, cierreManual: true });
+    this.guardar();
+    return { ok: true, cuenta, precio, abiertasAntes: abiertas.length };
+  }
   // 23-dic (Guillermo: "un botón que ponga en stop todas las cuentas de fondeo... cuando vea que el precio está muy horizontal"):
   // STOP / REANUDAR de todas las cuentas visibles (no D3 en sombra ni las quemadas), con el mismo STOP de cada cuenta. Las que ya
   // estaban como se pide se saltan sin error.
