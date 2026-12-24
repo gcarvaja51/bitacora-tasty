@@ -64,6 +64,7 @@ img.mini { height:28px; border-radius:3px; border:1px solid var(--border); verti
   <button class="btn2" onclick="cargar()">↻</button>
 </div>
 <div id="msg"></div>
+<div id="alertaInact"></div>
 <div class="kpis" id="kpis"></div>
 <div class="card" style="margin-bottom:12px"><div class="dim" style="margin-bottom:4px">Saldo al cierre de cada sesión · meta y piso del drawdown EOD</div><div id="curva"></div></div>
 <div class="sec">Por día de sesión (6 pm → 4:10 pm NY)</div>
@@ -105,6 +106,19 @@ function pintar() {
   $('cl').textContent = String(D.comisionLado).replace('.', ',');
   const pctMeta = Math.max(0, Math.min(100, g / R.meta * 100)), pctPiso = Math.max(0, Math.min(100, D.aPiso / R.drawdown * 100));
   const estado = D.quemada ? '<span class="neg">QUEMADA</span>' : D.aprobada ? '<span class="pos">APROBADA ✔</span>' : 'En evaluación';
+  // 24-dic (Guillermo: "genera una alerta de 1 trade cada 7 días"): días de calendario (hora de NY) desde el último trade.
+  // Desde el día 4 sin operar, aviso ámbar arriba; desde el día 6, rojo. 7 días sin operar = la cuenta se quema por inactividad.
+  const inact = (() => {
+    const ult = D.trades.reduce((m, t) => { const x = (t.fechaSalida || t.fechaEntrada || '') + ' ' + (t.horaSalida || t.horaEntrada || ''); return x > m ? x : m; }, '');
+    if (!ult.trim()) return null;
+    const hoyNY = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), dUlt = ult.slice(0, 10);
+    const dias = Math.round((Date.parse(hoyNY) - Date.parse(dUlt)) / 864e5), vence = new Date(Date.parse(dUlt) + 7 * 864e5).toISOString().slice(0, 10);
+    return { dias, quedan: 7 - dias, vence, dUlt, nivel: dias >= 6 ? 'rojo' : dias >= 4 ? 'ambar' : 'ok' };
+  })();
+  const fVence = (f) => new Date(f + 'T12:00:00Z').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  $('alertaInact').innerHTML = inact && inact.nivel !== 'ok' && !D.quemada
+    ? `<div style="margin:0 0 12px;padding:10px 14px;border-radius:8px;font-size:15px;font-weight:600;${inact.nivel === 'rojo' ? 'background:rgba(239,68,68,.18);border:1px solid #ef4444;color:#fca5a5' : 'background:rgba(245,158,11,.15);border:1px solid #f59e0b;color:#fcd34d'}">${inact.nivel === 'rojo' ? '🔴' : '🟠'} Inactividad: ${inact.dias} días sin operar en MFFU (último trade el ${inact.dUlt}). ${inact.quedan > 0 ? `Hay que hacer al menos 1 trade antes del ${fVence(inact.vence)} (${inact.quedan === 1 ? 'queda 1 día' : `quedan ${inact.quedan} días`}).` : 'Se cumplieron 7 días: revisa la cuenta en MFFU.'}</div>`
+    : '';
   $('kpis').innerHTML = [
     ['Saldo', plano(D.saldo), `${estado} · inicial ${plano(R.saldoInicial)}`],
     ['Ganancia neta', us(g), `${D.operaciones} operaciones · ${D.ganadas} ganadas (netas)<div class="barra"><i style="width:${pctMeta}%;background:var(--verde)"></i></div>`],
@@ -115,6 +129,8 @@ function pintar() {
         pct = D.ganancia > 0 ? Math.round(100 * D.mejorDia / D.ganancia) : null;
       return ['Consistencia 30 %', enCamino ? '<span class="pos">🟢 En camino</span>' : `<span class="neg">🔴 Alerta: la meta sube a ${plano(D.minimoParaConsistencia)}</span>`,
         `mejor día ${us(D.mejorDia)} · tope por día ${plano(topeMeta)}${pct != null ? `<br><small>hoy el mejor día es el ${pct} % de lo ganado</small>` : ''}`]; })(),
+    ['1 trade cada 7 días', !inact ? '<span class="dim">sin trades</span>' : inact.nivel === 'ok' ? '<span class="pos">🟢 Al día</span>' : inact.nivel === 'ambar' ? `<span style="color:#f59e0b">🟠 quedan ${inact.quedan} días</span>` : `<span class="neg">🔴 ${inact.quedan > 0 ? (inact.quedan === 1 ? 'queda 1 día' : `quedan ${inact.quedan} días`) : 'vencido'}</span>`,
+      inact ? `último trade ${inact.dUlt} (hace ${inact.dias} día${inact.dias === 1 ? '' : 's'})<br><small>operar antes del ${fVence(inact.vence)}</small>` : '7 días sin operar quema la cuenta'],
     ['Días operados', `${D.diasOperados} / ${R.diasMin}`, `límite diario ${plano(R.limiteDiario)}`],
   ].map(([t, b, s]) => `<div class="card"><h4>${t}</h4><div class="big">${b}</div><div class="sub">${s}</div></div>`).join('');
   $('tDias').innerHTML = '<tr><th>Sesión</th><th class="n">Oper.</th><th class="n">Contratos</th><th class="n">Bruto</th><th class="n">Comisiones</th><th class="n">Neto</th><th class="n">Saldo</th><th class="n">Piso</th></tr>'
