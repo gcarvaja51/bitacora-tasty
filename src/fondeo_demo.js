@@ -799,7 +799,7 @@ class FondeoDemo {
   }
   enStop(id) { return (this.estado.stops || []).find((s) => s.cuenta === id && !s.fin) || null; }
   stopsActivos() { return (this.estado.stops || []).filter((s) => !s.fin).map((s) => ({ cuenta: s.cuenta, dia: s.dia, hora: hmS(s.m), precio: s.precio, cuando: s.cuando, soloEntradas: !!s.soloEntradas })); }
-  stopCuenta({ cuenta, accion }) {
+  stopCuenta({ cuenta, accion, cerrar }) {
     if (!this.estado.cuentas.some((c) => c.id === cuenta)) return { ok: false, error: 'cuenta inválida' };
     const { dia, ms } = this.sesionAhora(), activo = this.enStop(cuenta);
     this.estado.stops = this.estado.stops || [];
@@ -808,7 +808,9 @@ class FondeoDemo {
       const { precio, fuente } = this.ultimoPrecio(dia);
       // 24-dic (Guillermo: "que el stop no cierre las abiertas"): desde ahora el STOP solo impide abrir; lo abierto sigue con su
       // stop y su meta. Los STOP anteriores conservan su cierre (no retroactivo).
-      this.estado.stops.push({ cuenta, dia, m: ms, precio, fuente, cuando: new Date().toISOString(), fin: null, soloEntradas: true });
+      // 24-dic (Guillermo: "cierralas"): con `cerrar: true` el STOP cierra lo abierto de esa cuenta al precio del momento (cierre manual
+      // de A/B/D, que no tienen botón propio); se reanuda aparte si no se quiere dejar la cuenta frenada.
+      this.estado.stops.push({ cuenta, dia, m: ms, precio, fuente, cuando: new Date().toISOString(), fin: null, soloEntradas: !cerrar });
     } else if (accion === 'reanudar') {
       if (!activo) return { ok: false, error: 'no estaba en STOP' };
       activo.fin = { dia, m: ms, cuando: new Date().toISOString() };

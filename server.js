@@ -18126,7 +18126,7 @@ app.get('/api/bot-b-opciones', (req, res) => res.json({ ok: true, regla: BOT_B_O
 // STOP cierra lo abierto de esa cuenta al precio del clic y no abre nada hasta reanudar. {cuenta: 'A'|'B'|'C'|'D'|'D2', accion: 'stop'|'reanudar'}
 app.post('/api/fondeo-demo/stop', async (req, res) => {
   try { const b = req.body || {};
-    const r = String(b.cuenta) === 'todas' ? fondeoDemo.stopTodas(String(b.accion || '')) : fondeoDemo.stopCuenta({ cuenta: String(b.cuenta || ''), accion: String(b.accion || '') });
+    const r = String(b.cuenta) === 'todas' ? fondeoDemo.stopTodas(String(b.accion || '')) : fondeoDemo.stopCuenta({ cuenta: String(b.cuenta || ''), accion: String(b.accion || ''), cerrar: b.cerrar === true });
     if (r.ok) { await Promise.race([fondeoDemo.tick(), new Promise((ok) => setTimeout(ok, 8000))]); console.log(`[fondeo-demo] ${r.accion === 'stop' ? 'STOP' : 'REANUDAR'} cuenta ${r.cuenta}`); }
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
