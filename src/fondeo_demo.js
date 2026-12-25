@@ -109,6 +109,13 @@ const CONFIG = {
     // compra 3 a 7.443,50 a las 19:48:06; venta 6 MES 20:29:20 a 7.443,58 → compra 6 a 7.446,50 a las 20:33:51. Sin mitad.
     { fecha: '2026-12-24', fin: 1169, sinMitad: true, fija: true, cierre: { at: 1188, precio: 7443.5 } },
     { fecha: '2026-12-24', fin: 1229, sinMitad: true, fija: true, cierre: { at: 1233, precio: 7446.5 } },
+    // 24-dic (Guillermo: "busca las entradas en trading view paper MES y las replicas"): tres operaciones de 6 MES en Paper Trading
+    // que C no vio porque el vigilante quedó colgado desde las 10:25 (sin latido). Fills reales leídos del historial de TV:
+    // compra 10:26:49 a 7.491 → venta 10:48:03 a 7.494; venta 11:09:07 a 7.489,25 → compra 11:11:47 a 7.493,25;
+    // compra 11:13:32 a 7.496 → venta 11:27:07 a 7.496,50. El día ya estaba cerrado: se rehace una vez (REHACER_DIAS).
+    { fecha: '2026-12-24', agregar: { lado: 'C', at: 626, precio: 7491, contratos: 6 }, fija: true, cierre: { at: 648, precio: 7494 } },
+    { fecha: '2026-12-24', agregar: { lado: 'V', at: 669, precio: 7489.25, contratos: 6 }, fija: true, cierre: { at: 671, precio: 7493.25 } },
+    { fecha: '2026-12-24', agregar: { lado: 'C', at: 673, precio: 7496, contratos: 6 }, fija: true, cierre: { at: 687, precio: 7496.5 } },
   ],
   reglaAB: { desdeDia: '2026-12-03', desdeMs: 700, contratos: 6, metaPts: 10, metaPorTT: { 5: 10, 15: 12 }, mitadPorTT: { 5: 5, 15: 8 } },
   // 3-dic, más tarde (Guillermo: "ponme en caso C lo mismo, por default 6 contratos"): las entradas NUEVAS de C (aprobadas y
@@ -664,6 +671,8 @@ function cerrarDia(cta, dia) {
   }
 }
 
+const REHACER_DIAS = [{ cuenta: 'C', fecha: '2026-12-24' }];
+
 function cuentaNueva(c, inicio) {
   return { ...c, inicio, fase: 'EVALUACION', estado: 'ACTIVA', saldo: CONFIG.saldoInicial, maxEOD: CONFIG.saldoInicial, piso: CONFIG.saldoInicial - CONFIG.drawdown, dias: [] };
 }
@@ -702,6 +711,30 @@ class FondeoDemo {
     this.file = path.join(dataDir, 'fondeo_demo.json');
     this.estado = this.leer();
     this.vivo = {}; this.sim = null; this._ocupado = false;
+    this.rehacerDias(REHACER_DIAS);
+  }
+  // 24-dic: un día ya cerrado al que se le agregaron correcciones de fills reales (CONFIG.correccionesTv) se rehace UNA vez: se
+  // saca el día (si es el último de la cuenta), se recalculan saldo, máximo EOD, piso y último trade con los días que quedan, y el
+  // tick siguiente lo vuelve a simular y cerrar con las correcciones. Queda anotado en estado.rehechos para no repetirlo.
+  rehacerDias(lista) {
+    if (!this.estado || !Array.isArray(this.estado.cuentas)) return;
+    this.estado.rehechos = this.estado.rehechos || [];
+    let cambio = false;
+    for (const { cuenta, fecha } of lista) {
+      const k = cuenta + '|' + fecha;
+      if (this.estado.rehechos.includes(k)) continue;
+      this.estado.rehechos.push(k); cambio = true;
+      const cta = this.estado.cuentas.find((c) => c.id === cuenta);
+      const ult = cta && cta.dias[cta.dias.length - 1];
+      if (!cta || cta.estado === 'QUEMADA' || cta.aprobada || !ult || ult.fecha !== fecha) { this.log(`[fondeo-demo] rehacer ${k}: no aplica`); continue; }
+      cta.dias.pop();
+      let saldo = CONFIG.saldoInicial, maxEOD = saldo, ultTrade = null;
+      for (const d of cta.dias) { saldo = r2(saldo + d.pnl); maxEOD = Math.max(maxEOD, saldo); if (d.n) ultTrade = d.fecha; }
+      Object.assign(cta, { saldo, maxEOD, piso: maxEOD - CONFIG.drawdown });
+      if (ultTrade) cta.ultimoTrade = ultTrade; else delete cta.ultimoTrade;
+      this.log(`[fondeo-demo] rehacer ${k}: día sacado (pnl ${ult.pnl}), saldo ${saldo}`);
+    }
+    if (cambio) this.guardar();
   }
   leer() {
     try {
