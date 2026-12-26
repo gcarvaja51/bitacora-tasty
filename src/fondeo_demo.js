@@ -15,7 +15,7 @@ const { agruparPiernas } = require('./agrupar_trades');
 const fs = require('fs');
 const path = require('path');
 const { senalAlejandro, esMaduraTT } = require('../public/senal_alejandro.js');
-const { sesionDe, msDeReal, realDeMs } = require('./mes');
+const { sesionDe, msDeReal, realDeMs, contratoDe } = require('./mes');
 
 const CONFIG = {
   saldoInicial: 50000, meta: 3000, drawdown: 2000, consistencia: 0.30, diasMin: 4,
@@ -197,6 +197,17 @@ const CONFIG = {
   // INFORME_D2_RELOJ90_ADX15_2026-12-19.pdf`. Visible; arranca la sesión del lunes 21-dic (no retroactivo).
   cuentaD4: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900,
     alinear: true, retroceso: true, relojMin: 90, adxMin: 15, desdeDia: '2026-12-21', desdeMs: 0 },
+  // 26-dic (sábado; Guillermo: "programa solo la D1 en MNQ en cuenta demo a ver como nos va"): D1 MNQ = D1 (CIAR-5) tal cual, pero
+  // sobre las velas de 1 min del Micro Nasdaq (MNQ, src/mes.js) y con 3 contratos ($2 por punto). Los puntos del MES van ×5 (el rango
+  // de 5m del NQ es ~5,45 veces el del ES): stop fijo 100, mitad +37,5 (cierra 2 de 3), resto +75 → $600 de riesgo, el mismo de 6 MES
+  // con stop 20. Comisión $1,90 ida y vuelta (lista de MFFU). Mismos horarios, noticias, topes ±890 y reglas de MFFU que las demás.
+  // Backtest Databento 2 años (19-dic-2024 → 18-dic-2026, este mismo simulador, sin deslizamiento): +$11.485, 2.170 operaciones, 52 %,
+  // 8 de 26 evaluaciones aprobadas; con $1 de deslizamiento por contrato y lado, −$8.318 (la ventaja es del tamaño del costo).
+  // Detalle: `01. prueba de fondeo/backtesting/BACKTEST_D4MES_D1MNQ_MINUTO_2026-12-26.md`. Visible; arranca la sesión del lunes 28-dic.
+  cuentaD1MNQ: { tfSenal: 5, tfTendencia: 15, atrLen: 1, atrMult: 2.5, contratos: 3, metaPts: 75, mitadPts: 37.5, desdeDia: '2026-12-28', desdeMs: 0 },
+  // 26-dic: lo que cambia por instrumento. simularDia lo pone encima de CONFIG solo para la cuenta que lo usa (`instr` en CUENTAS);
+  // el MES sigue con lo de arriba. MFFU Rapid 50K: 30 micros de máximo también en MNQ.
+  instrumentos: { MNQ: { usdPunto: 2, comision: 1.9, stopPts: 100, trailingPts: 100, parcialPts: 100 } },
   // 10-dic, 1:25 pm (Guillermo: "mantén la ganancia diaria máxima de 900 dólares y pérdida máxima de 900"): D2 también cierra y
   // deja de operar el día cuando lo cerrado + lo abierto llega a +$900 (`gananciaDiaria`; reemplaza en D2 al tope de +800 de A–D1).
 };
@@ -240,7 +251,12 @@ const CUENTAS = [
   // la entrega (ni pantallas, ni libros, ni IA); solo GET /api/fondeo-demo/sombra
   { id: 'D3', etiqueta: 'D3 · CIAR-2 Alinear', nombre: 'CIAR-2 + entrada al alinearse con 15m (sombra)', modo: 'ciar', cfg: 'cuentaD3', sombra: true },
   { id: 'D4', etiqueta: 'D4 · CIAR-2 Filtro', nombre: 'CIAR-2 + reloj 90 + ADX 5m > 15 · solo NY', modo: 'ciar', cfg: 'cuentaD4', inicio: '2026-12-21' },
+  // 26-dic: D1 en el Micro Nasdaq. `instr` = de qué velas sale su precio (src/mes.js) y qué cambia de CONFIG (CONFIG.instrumentos)
+  { id: 'D1MNQ', etiqueta: 'D1 MNQ · CIAR-5', nombre: 'CIAR 5m a favor de 15m en el MNQ · 3 contratos', modo: 'ciar', cfg: 'cuentaD1MNQ', inicio: '2026-12-28', instr: 'MNQ' },
 ];
+// 26-dic: instrumento de una cuenta (MES salvo D1 MNQ) y la CONFIG con lo de ese instrumento encima ($ por punto, comisión, stop)
+const instrDe = (id) => (CUENTAS.find((c) => c.id === id) || {}).instr || 'MES';
+const cfgInstr = (instr) => (instr && instr !== 'MES' && CONFIG.instrumentos[instr] ? { ...CONFIG, ...CONFIG.instrumentos[instr] } : CONFIG);
 const VENCE_MIN = 10;
 // ¿una señal de noche (minuto de sesión s.fin, ATR de su temporalidad en s.det.a15) pasa el filtro de la cuenta A o B?
 function pasaFiltroNoche(id, s, fecha) {
@@ -375,13 +391,14 @@ let fuenteNoticias = () => [];
 const ponerFuenteNoticias = (fn) => { fuenteNoticias = typeof fn === 'function' ? fn : () => []; };
 
 function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierreMin, decisiones, mes, mesPrevias, stops }) {
-  const C = CONFIG;
+  const defCuenta = CUENTAS.find((c) => c.id === cuenta.id) || cuenta;
+  // 26-dic: la cuenta de otro instrumento (D1 MNQ) recibe sus velas en `mes` y usa su $ por punto, comisión y stop (CONFIG.instrumentos)
+  const instr = defCuenta.instr || 'MES', C = cfgInstr(instr);
   // 11-dic (Guillermo: "programa un botón de stop en la bitácora, por estrategia, para usarla a discreción"): tramos [desde, hasta,
   // precio] en minutos de sesión en que la cuenta está en STOP. En el minuto del clic se cierra lo abierto al precio del clic y,
   // mientras dure, no se abre nada (las señales salen como «no se tomó: STOP manual»).
   const STOPS = stops || [];
   const enStop = (m) => STOPS.find(([a, b]) => m >= a && m < b);
-  const defCuenta = CUENTAS.find((c) => c.id === cuenta.id) || cuenta;
   // 10-dic: D2 tiene su propio tope diario ($900); las demás, el límite diario de MFFU
   const topesC = fecha >= C.topesTodas.desdeDia ? C.topesTodas   // 12-dic: ±890 en todas las cuentas desde el 14-dic
     : cuenta.id === 'C' && fecha >= C.topesC.desdeDia ? C.topesC : null;   // 10-dic: C con topes ±950 desde el 11-dic
@@ -390,7 +407,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const TECHO = (topesC && topesC.gananciaDiaria) || (C[defCuenta.cfg] && C[defCuenta.cfg].gananciaDiaria) || null;   // 10-dic, D2: +$900 cierra y para el día
   const spx = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
   const velas = (mes && mes.length ? mes.map((v) => ({ ...v, m: v.ms })) : spx.map((v) => ({ ...v, m: v.m + 360 }))).sort((a, b) => a.m - b.m);
-  const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, pausa: null, abierta: null, abiertas: [], tt: null, r30: null, precio: mes && mes.length ? 'MES' : 'SPX' };
+  const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, pausa: null, abierta: null, abiertas: [], tt: null, r30: null, precio: mes && mes.length ? instr : 'SPX' };
   if (!velas.length) return res;
   const ultMin = velas[velas.length - 1].m;
   const ultSpx = spx.length ? spx[spx.length - 1].m : -1;
@@ -399,10 +416,10 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const { tt, r30 } = sen;
   // señales del SPX (minuto real) → minuto de sesión y precio del MES al cierre de su vela
   const precioEn = (ms) => { let u = null; for (const v of velas) { if (v.m >= ms) break; u = v; } return u ? u.c : null; };
-  const lista = sen.lista.map((x) => (x.ses ? x : { ...x, fin: msDeReal(x.fin), c: res.precio === 'MES' ? (precioEn(msDeReal(x.fin)) ?? x.c) : x.c, cSpx: x.c }));
-  // de noche, A y B: señales del propio MES con su filtro (solo si hay velas del MES)
-  if (res.precio === 'MES' && cuenta.modo === 'ciar') lista.push(...senalesCiar(fecha, mesPrevias, mes, (x) => x.fin <= ultMin + (completo ? 1 : 0), C[defCuenta.cfg || 'cuentaD']));
-  if (res.precio === 'MES' && cuenta.modo !== 'validada' && cuenta.modo !== 'ciar') {
+  const lista = sen.lista.map((x) => (x.ses ? x : { ...x, fin: msDeReal(x.fin), c: res.precio !== 'SPX' ? (precioEn(msDeReal(x.fin)) ?? x.c) : x.c, cSpx: x.c }));
+  // de noche, A y B: señales del propio MES con su filtro (solo si hay velas del MES). 26-dic: el CIAR de D1 MNQ, sobre las del MNQ
+  if (res.precio !== 'SPX' && cuenta.modo === 'ciar') lista.push(...senalesCiar(fecha, mesPrevias, mes, (x) => x.fin <= ultMin + (completo ? 1 : 0), C[defCuenta.cfg || 'cuentaD']));
+  if (res.precio !== 'SPX' && cuenta.modo !== 'validada' && cuenta.modo !== 'ciar') {
     const id = cuenta.modo === 'principal' ? 'A' : 'B';
     lista.push(...senalesNoche(id, fecha, mesPrevias, mes, (x) => x.fin <= ultMin + (completo ? 1 : 0)));
     lista.sort((a, b) => a.fin - b.fin);
@@ -691,8 +708,10 @@ function resumen(cta, hoy) {
   const opsDias = cta.dias.map((d) => agruparPiernas(d.trades));
   const todas = [...opsDias.flat(), ...opsHoy.filter((o) => !o.abierta)];
   const ganadas = todas.filter((t) => t.usd > 0).length;
+  const instr = instrDe(cta.id), CI = cfgInstr(instr);   // 26-dic: las pantallas rotulan los contratos y calculan el R con esto
   return {
     id: cta.id, etiqueta: (CUENTAS.find((c) => c.id === cta.id) || {}).etiqueta || cta.id, nombre: (CUENTAS.find((c) => c.id === cta.id) || cta).nombre, modo: cta.modo, inicio: cta.inicio, fase: cta.fase, estado: cta.estado, fechaEstado: cta.fechaEstado || null, motivoEstado: cta.motivoEstado || null, aprobada: cta.aprobada || null,
+    instr, usdPunto: CI.usdPunto, comision: CI.comision, stopPts: CI.stopPts,
     saldo: cta.saldo, saldoVivo, gananciaViva: r2(saldoVivo - C.saldoInicial), piso: cta.piso, aPiso: r2(saldoVivo - cta.piso), ganancia: gan,
     faltaMeta: cta.fase === 'EVALUACION' ? r2(Math.max(0, C.meta - gan)) : null,
     mejorDia: mejor, maxDiaPermitido: cta.fase === 'EVALUACION' ? r2(Math.max(C.consistencia * Math.max(gan, C.meta), 0)) : null,
@@ -766,12 +785,16 @@ class FondeoDemo {
     if (s) return s;
     return { dia: this.cal.fechaET(), ms: msDeReal(this.cal.minutosET()) };   // fuera de sesión (fin de semana, 5–6 pm): el día de calendario
   }
-  mesPrevias(fecha) { try { return this.mes ? this.mes.previas(fecha, 3) : []; } catch { return []; } }
-  velasMes(fecha) { try { return this.mes ? this.mes.sesion(fecha) : []; } catch (e) { this.log('[fondeo-demo] MES: ' + e.message); return []; } }
+  // 26-dic: `instr` = MES (por defecto) o MNQ (la cuenta D1 MNQ); las velas salen del mismo colector (src/mes.js)
+  mesPrevias(fecha, instr = 'MES') { try { return this.mes ? this.mes.previas(fecha, 3, instr) : []; } catch { return []; } }
+  velasMes(fecha, instr = 'MES') { try { return this.mes ? this.mes.sesion(fecha, contratoDe(fecha, instr).simbolo) : []; } catch (e) { this.log(`[fondeo-demo] ${instr}: ` + e.message); return []; } }
+  ultimaVela(instr = 'MES') { return this.mes ? this.mes.ultima(contratoDe(this.cal.fechaET(), instr).simbolo) : null; }
   // último precio para una aprobación / cierre manual: el del MES si está fresco, si no el del SPX
-  ultimoPrecio(fecha) {
-    const m = this.velasMes(fecha), um = m[m.length - 1];
-    if (um && Date.now() - um.t < 5 * 60000) return { precio: r2(um.c), fuente: 'MES' };
+  // 26-dic: para el MNQ solo su propio precio (el SPX no sirve): sin vela fresca, sin precio
+  ultimoPrecio(fecha, instr = 'MES') {
+    const m = this.velasMes(fecha, instr), um = m[m.length - 1];
+    if (um && Date.now() - um.t < 5 * 60000) return { precio: r2(um.c), fuente: instr };
+    if (instr !== 'MES') return { precio: null, fuente: null };
     const v = this.hiro.serie(this.cal.fechaET()).velas, u = v[v.length - 1];
     return u ? { precio: r2(u.c), fuente: 'SPX' } : { precio: null, fuente: null };
   }
@@ -805,12 +828,16 @@ class FondeoDemo {
   // simulación es la misma, solo corre antes.
   vigilarNiveles() {
     try {
-      const vivas = Object.values(this.vivo || {}).flatMap((r) => (r && r.abiertas) || []);
-      if (!vivas.length || !this.mes || this._ocupado) return;
-      const u = this.mes.ultima(); if (!u) return;
-      const cruza = vivas.some((p) => {
-        const d = p.lado === 'C' ? 1 : -1, toca = (n) => n != null && (d > 0 ? u.h >= n : u.l <= n);
-        return (d > 0 ? u.l <= p.stop : u.h >= p.stop) || toca(p.meta) || (!p.parcialHecho && toca(p.mitad));
+      // 26-dic: cada cuenta contra la última vela de SU instrumento (las del MNQ no se comparan con el MES)
+      const porInstr = {};
+      for (const [id, r] of Object.entries(this.vivo || {})) for (const p of (r && r.abiertas) || []) (porInstr[instrDe(id)] = porInstr[instrDe(id)] || []).push(p);
+      if (!Object.keys(porInstr).length || !this.mes || this._ocupado) return;
+      const cruza = Object.entries(porInstr).some(([instr, vivas]) => {
+        const u = this.ultimaVela(instr); if (!u) return false;
+        return vivas.some((p) => {
+          const d = p.lado === 'C' ? 1 : -1, toca = (n) => n != null && (d > 0 ? u.h >= n : u.l <= n);
+          return (d > 0 ? u.l <= p.stop : u.h >= p.stop) || toca(p.meta) || (!p.parcialHecho && toca(p.mitad));
+        });
       });
       const ahora = Date.now();
       if ((cruza && ahora - (this._ultTick || 0) > 3000) || ahora - (this._ultTick || 0) > 15000) this.tick();
@@ -838,7 +865,7 @@ class FondeoDemo {
     this.estado.stops = this.estado.stops || [];
     if (accion === 'stop') {
       if (activo) return { ok: false, error: `ya estaba en STOP desde las ${hmS(activo.m)}` };
-      const { precio, fuente } = this.ultimoPrecio(dia);
+      const { precio, fuente } = this.ultimoPrecio(dia, instrDe(cuenta));   // 26-dic: el precio de SU instrumento (D1 MNQ: el MNQ)
       // 24-dic (Guillermo: "que el stop no cierre las abiertas"): desde ahora el STOP solo impide abrir; lo abierto sigue con su
       // stop y su meta. Los STOP anteriores conservan su cierre (no retroactivo).
       // 24-dic (Guillermo: "cierralas"): con `cerrar: true` el STOP cierra lo abierto de esa cuenta al precio del momento (cierre manual
@@ -858,7 +885,7 @@ class FondeoDemo {
     if (cuenta === 'C') return { ok: false, error: 'la cuenta C se cierra con su propio botón (también cierra en TradingView)' };
     if (!this.estado.cuentas.some((c) => c.id === cuenta)) return { ok: false, error: 'cuenta inválida' };
     const v = this.vivo && this.vivo[cuenta], abiertas = (v && (v.abiertas || (v.abierta ? [v.abierta] : []))) || [];
-    const { dia, ms } = this.sesionAhora(), { precio, fuente } = this.ultimoPrecio(dia);
+    const { dia, ms } = this.sesionAhora(), { precio, fuente } = this.ultimoPrecio(dia, instrDe(cuenta));
     if (precio == null) return { ok: false, error: 'sin precio' };
     this.estado.stops = this.estado.stops || [];
     const cuando = new Date().toISOString();
@@ -892,7 +919,8 @@ class FondeoDemo {
           if (!terminado) break;
           const [velas, previas] = [await this.velasDe(f), await this.hiro.velasPrevias(f)];
           if (!velas.length || !previas) break;   // sin datos todavía: se reintenta en el próximo tick
-          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones, mes: this.velasMes(f), mesPrevias: this.mesPrevias(f), stops: this.stopsDe(cta.id, f) }));
+          const instr = instrDe(cta.id);   // 26-dic: D1 MNQ se simula sobre las velas del MNQ
+          cerrarDia(cta, simularDia(cta, f, previas, velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: true, cierreMin: this.cierreDe(f), decisiones: this.estado.decisiones, mes: this.velasMes(f, instr), mesPrevias: this.mesPrevias(f, instr), stops: this.stopsDe(cta.id, f) }));
           cambio = true;
           if (cta.estado === 'QUEMADA') break;
         }
@@ -906,9 +934,12 @@ class FondeoDemo {
         const mes = this.velasMes(hoy);
         const velas = hoy === this.cal.fechaET() ? this.hiro.serie(hoy).velas : [];
         const previas = velas.length ? await this.hiro.velasPrevias(hoy) : [];
+        const porInstr = { MES: { mes, previas: null } };   // 26-dic: velas de cada instrumento una vez por tick (D1 MNQ: las del MNQ)
+        const delInstr = (instr) => { const x = porInstr[instr] = porInstr[instr] || { mes: this.velasMes(hoy, instr), previas: null }; if (!x.previas) x.previas = this.mesPrevias(hoy, instr); return x; };
         if ((velas.length && previas) || mes.length) for (const cta of this.estado.cuentas) {
           if (cta.estado === 'QUEMADA' || cta.dias.some((d) => d.fecha === hoy)) continue;
-          this.vivo[cta.id] = simularDia(cta, hoy, previas || [], velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones, mes, mesPrevias: this.mesPrevias(hoy), stops: this.stopsDe(cta.id, hoy) });
+          const px = delInstr(instrDe(cta.id));
+          this.vivo[cta.id] = simularDia(cta, hoy, previas || [], velas, { saldo: cta.saldo, piso: cta.piso, fase: cta.fase }, { completo: false, cierreMin: this.cierreDe(hoy), decisiones: this.estado.decisiones, mes: px.mes, mesPrevias: px.previas, stops: this.stopsDe(cta.id, hoy) });
         }
       }
     } catch (e) { this.log('[fondeo-demo] ' + e.message); } finally { this._ocupado = false; }
@@ -1114,4 +1145,4 @@ class FondeoDemo {
   }
 }
 
-module.exports = { FondeoDemo, ponerFuenteNoticias, ventanasApertura, esperasApertura, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS };
+module.exports = { FondeoDemo, ponerFuenteNoticias, ventanasApertura, esperasApertura, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS, instrDe, cfgInstr };

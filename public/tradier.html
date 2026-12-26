@@ -154,7 +154,7 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
     <!-- 8-dic-2026: futuros de la prueba de fondeo (A, B, C y D) como libro de la Demo Tasty. El detalle vive en /fondeo.html -->
     <div id="panel-libro-fondeo" class="panel">
       <div class="kpi-row cols-4" id="fd-kpis"></div>
-      <div class="card"><div class="card-header">Cómo leerlo</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Las cuentas de la prueba de fondeo (A · PB-15, B · PB-15+5, C · PB-Manual, D1 · CIAR-5, D2 · CIAR-2 y D4 · CIAR-2 Filtro) (MES, $5 por punto, reglas de MyFundedFutures) están en todas las hojas del menú: Calendario, Posiciones, Historial, Reportes, Curvas y Hoy. Arriba de cada hoja marcas una cuenta, varias o todas para verlas juntas o separadas. El día es el de la sesión de MFFU (6 pm de la víspera a 5 pm). Reglas, saldos y aprobación: <a href="/fondeo.html" style="color:#f472b6">Prueba de fondeo</a>.</div></div>
+      <div class="card"><div class="card-header">Cómo leerlo</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Las cuentas de la prueba de fondeo (A · PB-15, B · PB-15+5, C · PB-Manual, D1 · CIAR-5, D2 · CIAR-2 y D4 · CIAR-2 Filtro en MES, $5 por punto; D1 MNQ · CIAR-5 en MNQ, el Micro Nasdaq, $2 por punto; reglas de MyFundedFutures) están en todas las hojas del menú: Calendario, Posiciones, Historial, Reportes, Curvas y Hoy. Arriba de cada hoja marcas una cuenta, varias o todas para verlas juntas o separadas. El día es el de la sesión de MFFU (6 pm de la víspera a 5 pm). Reglas, saldos y aprobación: <a href="/fondeo.html" style="color:#f472b6">Prueba de fondeo</a>.</div></div>
     </div>
     <div id="panel-libro-fondeosim" class="panel">
       <div class="card"><div class="card-header">Futuros simulados · noviembre</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Del 2 al 27 de noviembre, antes de que arrancara la prueba de fondeo, simulados con las reglas de hoy sobre las mismas señales: cuenta A (15m) y B (sombra). La C no tiene decisiones tuyas en esas fechas y la D no tiene precio del MES de noviembre, por eso no salen. En noviembre no había precio del MES guardado: se simula sobre el SPX. Es un ensayo, no plata ni la prueba real; la prueba real (desde el 30-nov) está en 🏁 Futuros fondeo. Usa el menú: Calendario, Historial, Reportes, Curvas.</div></div>
@@ -1669,9 +1669,11 @@ function reporteFuturos(cer) {
   const fs = cer.filter((f) => f.futuro && f.futuro.r != null);
   if (!fs.length) return '';
   const prom = (l, k) => (l.length ? l.reduce((a, f) => a + (f.futuro[k] || 0), 0) / l.length : null);
+  // 26-dic: los puntos del MNQ (cuenta D1 MNQ, futuro.k = 5) se pasan a puntos del MES al promediar con otras cuentas
+  const pe = (f, k) => (f.futuro[k] || 0) / (f.futuro.k || 1), promE = (l, k) => (l.length ? l.reduce((a, f) => a + pe(f, k), 0) / l.length : null);
   const g = fs.filter((f) => f.neto > 0), p = fs.filter((f) => f.neto < 0);
   const ctr = fs.reduce((a, f) => a + (f.futuro.contratos || 0), 0);
-  const ptsCtr = ctr ? fs.reduce((a, f) => a + (f.futuro.pts || 0) * (f.futuro.contratos || 0), 0) / ctr : null;
+  const ptsCtr = ctr ? fs.reduce((a, f) => a + pe(f, 'pts') * (f.futuro.contratos || 0), 0) / ctr : null;
   const n2 = (v, suf = '') => (v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(2) + suf);
   const colR = (v) => (v == null ? null : v >= 0 ? 'var(--green)' : 'var(--red)');
   const tramos = [['≤ −1 R', (r) => r <= -1], ['−1 a −0,5', (r) => r > -1 && r <= -0.5], ['−0,5 a 0', (r) => r > -0.5 && r < 0], ['0 a 0,5', (r) => r >= 0 && r < 0.5], ['0,5 a 1', (r) => r >= 0.5 && r < 1], ['1 a 2', (r) => r >= 1 && r < 2], ['≥ 2 R', (r) => r >= 2]];
@@ -1684,14 +1686,14 @@ function reporteFuturos(cer) {
   const conM = fs.filter((f) => f.futuro.mfe != null);
   const mm = conM.length
     ? (() => { const gm = conM.filter((f) => f.neto > 0), pm = conM.filter((f) => f.neto < 0);
-        const devuelto = gm.length ? gm.reduce((a, f) => a + Math.max(0, f.futuro.mfe - (f.futuro.pts || 0)), 0) / gm.length : null;
-        const aFavorPerd = pm.length ? pm.reduce((a, f) => a + f.futuro.mfe, 0) / pm.length : null;
-        return `<div class="kpi-row cols-4">${kpiL('A favor (MFE) prom.', n2(prom(conM, 'mfe'), ' pts'), 'lo máximo que llegó a ganar', 'var(--green)')}${kpiL('En contra (MAE) prom.', conM.length ? '−' + prom(conM, 'mae').toFixed(2) + ' pts' : '—', 'lo máximo que llegó a perder', 'var(--red)')}${kpiL('Ganadoras: devolvieron', devuelto == null ? '—' : devuelto.toFixed(2) + ' pts', 'del mejor punto a la salida (por contrato)')}${kpiL('Perdedoras: estuvieron a favor', aFavorPerd == null ? '—' : aFavorPerd.toFixed(2) + ' pts', 'antes de terminar en pérdida')}</div>`
+        const devuelto = gm.length ? gm.reduce((a, f) => a + Math.max(0, pe(f, 'mfe') - pe(f, 'pts')), 0) / gm.length : null;
+        const aFavorPerd = pm.length ? pm.reduce((a, f) => a + pe(f, 'mfe'), 0) / pm.length : null;
+        return `<div class="kpi-row cols-4">${kpiL('A favor (MFE) prom.', n2(promE(conM, 'mfe'), ' pts'), 'lo máximo que llegó a ganar', 'var(--green)')}${kpiL('En contra (MAE) prom.', conM.length ? '−' + promE(conM, 'mae').toFixed(2) + ' pts' : '—', 'lo máximo que llegó a perder', 'var(--red)')}${kpiL('Ganadoras: devolvieron', devuelto == null ? '—' : devuelto.toFixed(2) + ' pts', 'del mejor punto a la salida (por contrato)')}${kpiL('Perdedoras: estuvieron a favor', aFavorPerd == null ? '—' : aFavorPerd.toFixed(2) + ' pts', 'antes de terminar en pérdida')}</div>`
           + tablaL(['Día', 'Cuenta', 'Operación', 'A favor', 'En contra', 'Salida (pts)', 'Neto'], conM.slice().sort((a, b) => String(b.cerradaAt).localeCompare(String(a.cerradaAt))).slice(0, 30)
             .map((f) => [f.dia, escL(f.grupo), escL(f.descripcion), '+' + f.futuro.mfe, '−' + f.futuro.mae, n2(f.futuro.pts), netoL(f.neto)])); })()
     : '<div style="color:var(--muted);font-size:12px;padding:6px 0;">Se guarda desde el 8-dic: aparece con las operaciones que cierren de aquí en adelante.</div>';
   return `<div class="kpi-row cols-4">${kpiL('Puntos por contrato', n2(ptsCtr, ' pts'), `promedio de ${ctr} contratos`, colR(ptsCtr))}${kpiL('Esperanza en R', n2(prom(fs, 'r'), ' R'), 'resultado ÷ lo arriesgado al entrar', colR(prom(fs, 'r')))}${kpiL('R ganadora prom.', n2(prom(g, 'r'), ' R'), `${g.length} operaciones`, 'var(--green)')}${kpiL('R perdedora prom.', n2(prom(p, 'r'), ' R'), `${p.length} operaciones`, 'var(--red)')}</div>`
-    + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">${tarjetaL('Distribución en R', histo, '1 R = la distancia al stop de entrada (20 pts) × contratos × $5')}${tarjetaL('Puntos y R por cuenta', tablaL(['Cuenta', 'Operaciones', 'Contratos', 'Pts/contrato', 'R prom.', 'R ganadora', 'R perdedora'], filasC))}</div>`
+    + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">${tarjetaL('Distribución en R', histo, '1 R = la distancia al stop de entrada (20 pts) × contratos × $5 · D1 MNQ: 100 pts × $2')}${tarjetaL('Puntos y R por cuenta', tablaL(['Cuenta', 'Operaciones', 'Contratos', 'Pts/contrato', 'R prom.', 'R ganadora', 'R perdedora'], filasC))}</div>`
     + tarjetaL('Recorrido a favor y en contra (MFE / MAE)', mm, 'en puntos por contrato; dice si el stop está muy apretado o si se sale muy pronto');
 }
 
@@ -1894,6 +1896,9 @@ const HOJA_LIBRO = {
 // varias cuentas marcadas) va una línea por cuenta y la línea gruesa del acumulado; con una sola cuenta, su curva. Todo en P&L
 // acumulado desde cero (cada cuenta arranca con su propio capital); el saldo va en el detalle. Clic en la leyenda: oculta la línea.
 const PALETA_CURVAS = ['#22d3ee', '#f59e0b', '#e879f9', '#34d399', '#f87171', '#a78bfa', '#22d3ee', '#facc15'];
+// 26-dic: color FIJO por cuenta (antes salía del orden alfabético: «D1 MNQ · CIAR-5» queda antes de «D1 · CIAR-5» y les cambiaba el color a
+// D1, D2 y D4). Las de siempre conservan el que tenían; una cuenta nueva sin color propio toma la paleta.
+const COLOR_GRUPO_L = { 'A · PB-15': '#22d3ee', 'B · PB-15+5': '#f59e0b', 'C · PB-Manual': '#e879f9', 'D1 · CIAR-5': '#34d399', 'D2 · CIAR-2': '#f87171', 'D4 · CIAR-2 Filtro': '#a78bfa', 'D1 MNQ · CIAR-5': '#facc15' };
 function curvasFuturosL(x) {
   const cer = cerradosL(x.filas).filter((f) => f.neto != null);
   // las cuentas del libro COMPLETO (x.filas ya viene filtrado): cada cuenta conserva su color y su capital con cualquier filtro
@@ -1910,7 +1915,7 @@ function curvasFuturosL(x) {
   let acum = 0, pico = 0, dd = 0; const acumT = [0];
   totalDia.forEach((v) => { acum = r2(acum + v); pico = Math.max(pico, acum); dd = Math.min(dd, acum - pico); acumT.push(acum); });
   const capCuenta = x.capitalCuenta || (todos.length ? (Number(x.capital) || 0) / todos.filter((g) => !esGrupoReal(g)).length : 0);
-  const series = grupos.map((g) => { let a = 0; return { nombre: g, color: esGrupoReal(g) ? '#ef4444' : PALETA_CURVAS[Math.max(0, todos.indexOf(g)) % PALETA_CURVAS.length],
+  const series = grupos.map((g) => { let a = 0; return { nombre: g, color: esGrupoReal(g) ? '#ef4444' : COLOR_GRUPO_L[g] || PALETA_CURVAS[Math.max(0, todos.indexOf(g)) % PALETA_CURVAS.length],
     v: [0, ...dias.map((d) => (a = r2(a + ((porGD[g] || {})[d] || 0))))], dia: [null, ...dias.map((d) => (porGD[g] || {})[d] ?? null)],
     n: [null, ...dias.map((d) => cer.filter((f) => (f.grupo || '—') === g && f.dia === d).length || null)] }; });
   const varias = series.length > 1;
@@ -2238,7 +2243,7 @@ async function cargarLibroFondeo() {
   const k = $('fd-kpis'); if (!k) return;
   try {
     const d = await (await fetch('/api/fondeo-demo')).json(), ini = d.config?.saldoInicial || 50000;
-    const corto = { A: 'A · PB-15', B: 'B · PB-15+5', C: 'C · PB-Manual', D: 'D1 · CIAR-5', D2: 'D2 · CIAR-2', D4: 'D4 · CIAR-2 Filtro' };
+    const corto = { A: 'A · PB-15', B: 'B · PB-15+5', C: 'C · PB-Manual', D: 'D1 · CIAR-5', D2: 'D2 · CIAR-2', D4: 'D4 · CIAR-2 Filtro', D1MNQ: 'D1 MNQ · CIAR-5' };
     k.innerHTML = (d.cuentas || []).map((c) => { const g = corto[c.id] || c.id, v = c.saldoVivo ?? c.saldo;
       const cfg = d.config || {}, hoyPnl = (c.hoy?.pnl || 0) + (c.hoy?.abiertas || []).reduce((a, x) => a + (x.usd || 0), 0);
       const barra = (txt, val, tope, malo) => { const pct = tope ? Math.max(0, Math.min(100, 100 * val / tope)) : 0, col = malo ? (pct > 80 ? 'var(--red)' : pct > 50 ? '#f59e0b' : 'var(--green)') : (pct >= 100 ? 'var(--green)' : '#60a5fa');

@@ -17850,11 +17850,13 @@ app.get('/api/mes', async (req, res) => {
 });
 // 6-dic (Guillermo: "arriba en Discord data aparece el resultado de SPX, pon también el de MES"): último precio del MES y cierre
 // de la sesión anterior, liviano (la cabecera de Discord data lo pide cada 15 s también en la vista SPX; /api/mes pesa ~370 KB).
+// 26-dic: ?raiz=MNQ → lo mismo del Micro Nasdaq (el precio de la cuenta D1 MNQ de la prueba de fondeo)
 app.get('/api/mes/ultimo', (req, res) => {
   try {
-    const ses = fondeoDemo.sesionAhora(), velas = mes.sesion(ses.dia), previas = mes.previas(ses.dia, 1);
+    const raiz = req.query.raiz === 'MNQ' ? 'MNQ' : 'MES', ses = fondeoDemo.sesionAhora(), sim = (contratoMes(ses.dia, raiz) || {}).simbolo;
+    const velas = mes.sesion(ses.dia, sim), previas = mes.previas(ses.dia, 1, raiz);
     const u = velas[velas.length - 1] || previas[previas.length - 1] || null, p = velas.length ? previas[previas.length - 1] : null;
-    res.json({ ok: true, contrato: (contratoMes(ses.dia) || {}).simbolo || null, dia: ses.dia, precio: u ? u.c : null, t: u ? u.t : null, cierrePrevio: p ? p.c : null });
+    res.json({ ok: true, raiz, contrato: sim || null, dia: ses.dia, precio: u ? u.c : null, t: u ? u.t : null, cierrePrevio: p ? p.c : null });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // 1-dic: temporalidades largas del gráfico MES 24h (30m, 1h, 4h del contrato vigente; 1D, 1W, 1M del continuo). Solo lectura.
@@ -18868,12 +18870,13 @@ app.post('/api/ai-chat-futuros', async (req, res) => {
 REGLAS DE MFFU (simuladas): meta $3.000, drawdown EOD $2.000 (piso que sube con el cierre del día y se rompe intradía), límite diario $1.000 con lo no realizado, consistencia 30 % (el mejor día no puede pasar del 30 % de la ganancia), mínimo 4 días, plano a las 3:55 pm, día de sesión de 6 pm a 4:10 pm (hora de NY).
 
 LAS CUENTAS (resumen de reglas):
-NOMBRES EN PANTALLA (desde el 20-dic, por familia; en los datos siguen los id A, B, C, D, D2, D4): A = PB-15, B = PB-15+5, C = PB-Manual (familia Pullback de EMAs); D1 = CIAR-5, D2 = CIAR-2, D4 = CIAR-2 Filtro (familia CIAR). Al responder nombra cada cuenta con los dos nombres, p. ej. «B · PB-15+5».
+NOMBRES EN PANTALLA (desde el 20-dic, por familia; en los datos siguen los id A, B, C, D, D2, D4): A = PB-15, B = PB-15+5, C = PB-Manual (familia Pullback de EMAs); D1 = CIAR-5, D2 = CIAR-2, D4 = CIAR-2 Filtro, D1MNQ = «D1 MNQ · CIAR-5» (familia CIAR). Al responder nombra cada cuenta con los dos nombres, p. ej. «B · PB-15+5».
 - A: señal 15m (pullback a la EMA20 de 2m a favor de la tendencia de 15m, de Discord data); B: la misma señal en 5m; 6 MES, mitad y resto con metas por temporalidad, stop 20 que sigue al precio; de noche con filtro de ATR.
 - C: las que Guillermo aprueba o entra a mano (manual = clic propio), 6 MES, TP +10, mitad +5.
 - D1: CIAR v3 (Chandelier 1×2,5) en 5m a favor de la tendencia de 15m, 6 MES, mitad +7,5 y resto +15, stop fijo 20, día y noche.
 - D2 (desde el 10-dic 1:10 pm): CIAR 50×4 con mechas en 2m a favor de 15m, solo NY (10:00–3:55), 6 MES todo a +12, stop fijo 20, topes diarios −$900 / +$900.
-Configuración completa: ${JSON.stringify({ trailingPts: C.trailingPts, reglaAB: C.reglaAB, cuentaC: C.cuentaC, cuentaD: C.cuentaD, cuentaD2: C.cuentaD2, cuentaD4: C.cuentaD4, noche: C.noche, extraReentrada: C.extraReentrada })}
+- D1 MNQ (id D1MNQ, desde la sesión del 28-dic): D1 tal cual pero sobre el Micro Nasdaq (MNQ, $2 por punto), 3 contratos, stop fijo 100, mitad +37,5 (2 de 3) y resto +75 (los puntos del MES ×5: mismo riesgo de $600 que 6 MES). Sus precios y puntos son del MNQ, no del MES.
+Configuración completa: ${JSON.stringify({ trailingPts: C.trailingPts, reglaAB: C.reglaAB, cuentaC: C.cuentaC, cuentaD: C.cuentaD, cuentaD2: C.cuentaD2, cuentaD4: C.cuentaD4, cuentaD1MNQ: C.cuentaD1MNQ, instrumentos: C.instrumentos, noche: C.noche, extraReentrada: C.extraReentrada })}
 
 DATOS (hora de NY; "mitad + resto" ya vienen juntos como una operación):
 ${bloques.join('\n\n')}

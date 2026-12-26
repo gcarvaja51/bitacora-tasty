@@ -2763,6 +2763,40 @@ seccion('Noticias de 3 estrellas: entradas congeladas de T-2 a T+2 (src/noticias
   fd.ponerFuenteNoticias(() => []);
 }
 
+seccion('Prueba de fondeo: D1 MNQ, el CIAR-5 en el Micro Nasdaq (src/fondeo_demo.js + src/mes.js, 2026-12-26)');
+{
+  const fd = require('../src/fondeo_demo'), ff = require('../src/filas_fondeo'), { contratoDe, realDeMs, RAICES } = require('../src/mes');
+  const r2 = (x) => Math.round(x * 100) / 100;
+  chequear('MNQ: mismo calendario de CME que el MES (marzo 2027 desde el 10-dic) y el MES sigue por defecto',
+    contratoDe('2026-12-28', 'MNQ').simbolo === '/MNQH27:XCME' && contratoDe('2026-12-28').simbolo === '/MESH27:XCME' && RAICES.join() === 'MES,MNQ',
+    JSON.stringify([contratoDe('2026-12-28', 'MNQ'), RAICES]));
+  chequear('MNQ: $2 por punto, stop 100 y comisión 1,90 solo para D1 MNQ; las demás cuentas siguen en MES',
+    fd.instrDe('D1MNQ') === 'MNQ' && fd.instrDe('D') === 'MES' && fd.cfgInstr('MNQ').usdPunto === 2 && fd.cfgInstr('MNQ').stopPts === 100 && fd.cfgInstr('MES') === fd.CONFIG && fd.CONFIG.usdPunto === 5 && fd.CONFIG.stopPts === 20);
+  // velas de 1 min: sube 0,1 pt/min desde la víspera; a las 11:00 cae 18 pts en 6 min y vuelve a subir 1 pt/min
+  const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const sesion = (dia, base, hasta, px) => { const out = []; let o = px(0);
+    for (let ms = 0; ms <= hasta; ms++) { const c = px(ms); out.push({ t: base + ms * 60000, dia, ms, hora: hm(realDeMs(ms)), o, h: Math.max(o, c) + 0.25, l: Math.min(o, c) - 0.25, c }); o = c; }
+    return out; };
+  const ayer = sesion('2026-12-28', Date.UTC(2026, 11, 27, 23), 1379, (ms) => 21000 + 0.1 * ms);
+  const P0 = 21000 + 0.1 * 1439, DIP = 1020;
+  const hoy = sesion('2026-12-29', Date.UTC(2026, 11, 28, 23), 1300, (ms) => (ms < DIP ? P0 + 0.1 * ms : ms < DIP + 6 ? P0 + 0.1 * DIP - 3 * (ms - DIP) : P0 + 0.1 * DIP - 18 + (ms - DIP - 5)));
+  fd.ponerFuenteNoticias(() => []);
+  const est = { saldo: 50000, piso: 48000, fase: 'EVALUACION' }, op = { completo: true, cierreMin: 960, decisiones: [], mes: hoy, mesPrevias: ayer, stops: [] };
+  const cta = fd.CUENTAS.find((c) => c.id === 'D1MNQ');
+  const r = fd.simularDia(cta, '2026-12-29', [], [], est, op);
+  const [m1, m2] = r.trades;
+  chequear('D1 MNQ: la compra del CIAR a favor de 15m entra con 3 MNQ, stop fijo a 100 pts; la mitad (2) a +37,5 y el resto a +75, a $2 por punto',
+    r.precio === 'MNQ' && r.trades.length === 2 && m1.contratos === 2 && m2.contratos === 1 && m1.stop0 === r2(m1.entrada - 100)
+      && m1.usd === r2(37.5 * 2 * 2 - 1.9 * 2) && m2.usd === r2(75 * 2 - 1.9) && /contra la tendencia/.test(r.saltadas[0]?.motivo || ''),
+    JSON.stringify({ precio: r.precio, t: r.trades.map((t) => [t.hora, t.contratos, t.entrada, t.stop0, t.motivo, t.usd]), s: r.saltadas }));
+  const rD = fd.simularDia(fd.CUENTAS.find((c) => c.id === 'D'), '2026-12-29', [], [], est, op);
+  chequear('D1 (MES) con las mismas velas no cambia: 6 MES, stop 20, $5 por punto',
+    rD.precio === 'MES' && rD.trades[0]?.stop0 === r2(rD.trades[0].entrada - 20) && rD.trades[0]?.usd === r2(7.5 * 5 * 3 - 1.9 * 3), JSON.stringify(rD.trades.map((t) => [t.contratos, t.stop0, t.usd])));
+  const fila = ff.filasFondeo({ config: { drawdown: 2000, comision: 1.9 }, cuentas: [{ ...cta, instr: 'MNQ', usdPunto: 2, comision: 1.9, stopPts: 100, dias: [{ fecha: '2026-12-29', trades: r.trades }] }] }).filas[0];
+  chequear('Futuros fondeo: la operación de D1 MNQ dice «3 MNQ» y su R se mide contra 100 pts × $2',
+    fila && fila.grupo === 'D1 MNQ · CIAR-5' && /· 3 MNQ$/.test(fila.descripcion) && fila.futuro.riesgoPts === 100 && fila.futuro.r === 0.49 && fila.futuro.k === 5 && fila.comisiones === 5.7, JSON.stringify(fila));
+}
+
 seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 2026-12-01)');
 {
   const { simularDia, CUENTAS } = require('../src/fondeo_demo');

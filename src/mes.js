@@ -29,14 +29,18 @@ function tercerViernes(anio, mes) {
 }
 // Contrato que se opera un día de sesión: el trimestral más cercano cuyo cambio (roll de CME = jueves, 8 días antes del
 // vencimiento) todavía no llegó. Dic-2026 vence el 18-dic; desde el 10-dic se opera marzo (MESH2027).
-function contratoDe(dia) {
+// 26-dic: `raiz` = MES (por defecto) o MNQ (Micro Nasdaq, la cuenta D1 MNQ de la prueba de fondeo): mismo calendario de CME.
+function contratoDe(dia, raiz = 'MES') {
   const anio = +dia.slice(0, 4);
   for (let a = anio; a <= anio + 1; a++) for (const [mes, letra] of MESES) {
     const vto = tercerViernes(a, mes), roll = sumarDias(vto, -8);
-    if (dia < roll) return { simbolo: `/MES${letra}${String(a).slice(2)}:XCME`, nombre: `MES${letra}${a}`, vencimiento: vto, roll };
+    if (dia < roll) return { simbolo: `/${raiz}${letra}${String(a).slice(2)}:XCME`, nombre: `${raiz}${letra}${a}`, vencimiento: vto, roll };
   }
   return null;
 }
+// 26-dic (Guillermo: "programa solo la D1 en MNQ en cuenta demo"): raíces que sigue el colector. El MES va primero (es el que leen
+// todas las pantallas por defecto); el MNQ solo lo usa la cuenta D1 MNQ. Las dos van por la misma conexión de dxLink.
+const RAICES = ['MES', 'MNQ'];
 
 // ¿A qué día de sesión y minuto de sesión pertenece un instante? (null si cae fuera de una sesión de MFFU)
 function sesionDe(t) {
@@ -51,8 +55,8 @@ const msDeReal = (m) => (m >= 1080 ? m - 1080 : m + 360);
 const realDeMs = (ms) => (ms + 1080) % 1440;
 
 class Mes {
-  constructor({ tt, dataDir, log = console.log }) {
-    this.tt = tt; this.log = log; this.dir = path.join(dataDir, 'mes');
+  constructor({ tt, dataDir, log = console.log, raices = RAICES }) {
+    this.tt = tt; this.log = log; this.dir = path.join(dataDir, 'mes'); this.raices = raices;   // 26-dic: también el MNQ (DATA_DIR/mes/MNQ….json)
     this.velas = new Map();   // simbolo -> Map(t -> [t, o, h, l, c])
     this.ws = null; this.vivo = false; this.subs = [];
     this.ses = new Map();   // caché t -> {dia, ms}
@@ -75,9 +79,12 @@ class Mes {
   }
   // contratos a seguir: el vigente y, en los 10 días previos al cambio, también el siguiente (para que tenga historia)
   contratosVivos() {
-    const hoy = cal.fechaET(), c = contratoDe(hoy), out = [c.simbolo];
-    const sig = contratoDe(c.roll);
-    if (sig && sumarDias(hoy, 10) >= c.roll) out.push(sig.simbolo);
+    const hoy = cal.fechaET(), out = [];
+    for (const raiz of this.raices) {
+      const c = contratoDe(hoy, raiz); out.push(c.simbolo);
+      const sig = contratoDe(c.roll, raiz);
+      if (sig && sumarDias(hoy, 10) >= c.roll) out.push(sig.simbolo);
+    }
     return out;
   }
   start() {
@@ -117,7 +124,10 @@ class Mes {
               const sim = String(v[j + 1]).replace(/\{.*\}$/, ''), t = +v[j + 2], o = num(v[j + 3]), c = num(v[j + 6]);
               if (!t || !o || !c) continue;
               const h = num(v[j + 4]) ?? Math.max(o, c), l = num(v[j + 5]) ?? Math.min(o, c);
-              const vol = Number(v[j + 7]); const m = this.mapa(sim); m.set(t, [t, o, h, l, c, Number.isFinite(vol) && vol > 0 ? vol : 0]); m._cambio = true; this.ultimaVela = Date.now();
+              const vol = Number(v[j + 7]); const m = this.mapa(sim); m.set(t, [t, o, h, l, c, Number.isFinite(vol) && vol > 0 ? vol : 0]); m._cambio = true;
+              // 26-dic: `ultimaVela` sigue siendo la del MES; cada raíz lleva la suya en `ultimaPor` (para ver si llega el MNQ)
+              if (sim.startsWith('/MES')) this.ultimaVela = Date.now();
+              (this.ultimaPor = this.ultimaPor || {})[sim.slice(1, 4)] = Date.now();
             }
           }
         }
@@ -130,7 +140,7 @@ class Mes {
   // 1-dic: velas que llegan del respaldo del PC (scripts/mes_respaldo.js) cuando dxLink no acepta la conexión desde Railway.
   // Se juntan con las propias; se descarta lo que no parezca una vela del MES (precio a más de 5 % de la última guardada).
   ingerir(sim, velas) {
-    if (!/^\/MES[HMUZ]\d{2}:XCME$/.test(sim) || !Array.isArray(velas)) return { ok: false, error: 'datos inválidos' };
+    if (!/^\/(MES|MNQ)[HMUZ]\d{2}:XCME$/.test(sim) || !Array.isArray(velas)) return { ok: false, error: 'datos inválidos' };
     const m = this.mapa(sim), ultT = m.size ? Math.max(...m.keys()) : 0, ref = ultT ? m.get(ultT)[4] : null;
     let nuevas = 0;
     for (const v of velas.slice(-400)) {
@@ -156,8 +166,8 @@ class Mes {
     return out.sort((a, b) => a.t - b.t);
   }
   // días de sesión anteriores (mismo contrato) para calentar las EMA
-  previas(dia, n = 3) {
-    const sim = contratoDe(dia).simbolo, out = [];
+  previas(dia, n = 3, raiz = 'MES') {
+    const sim = contratoDe(dia, raiz).simbolo, out = [];
     let d = dia;
     for (let i = 0; i < n + 4 && out.length < n; i++) {
       d = sumarDias(d, -1);
@@ -220,7 +230,8 @@ class Mes {
     if (r.velas.length) this._hist.set(k, { t: Date.now(), r });
     return r;
   }
-  estado() { return { conectado: !!(this.ws && this.ws.readyState === 1), vivo: this.vivo, contratos: this.subs, ultimaVela: this.ultimaVela ? new Date(this.ultimaVela).toISOString() : null, ...this.diag }; }
+  estado() { return { conectado: !!(this.ws && this.ws.readyState === 1), vivo: this.vivo, contratos: this.subs, ultimaVela: this.ultimaVela ? new Date(this.ultimaVela).toISOString() : null,
+    ultimaPorRaiz: Object.fromEntries(Object.entries(this.ultimaPor || {}).map(([k, t]) => [k, new Date(t).toISOString()])), ...this.diag }; }
 }
 
-module.exports = { Mes, contratoDe, sesionDe, msDeReal, realDeMs, tercerViernes };
+module.exports = { Mes, contratoDe, sesionDe, msDeReal, realDeMs, tercerViernes, RAICES };

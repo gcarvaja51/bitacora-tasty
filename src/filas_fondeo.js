@@ -11,7 +11,7 @@
 const { agruparPiernas, claveOperacion } = require('./agrupar_trades');
 
 const r2 = (x) => Math.round(x * 100) / 100;
-const CORTO = { A: 'A · PB-15', B: 'B · PB-15+5', C: 'C · PB-Manual', D: 'D1 · CIAR-5', D2: 'D2 · CIAR-2', D4: 'D4 · CIAR-2 Filtro' };   // 10-dic: D se llama D1 en pantalla
+const CORTO = { A: 'A · PB-15', B: 'B · PB-15+5', C: 'C · PB-Manual', D: 'D1 · CIAR-5', D2: 'D2 · CIAR-2', D4: 'D4 · CIAR-2 Filtro', D1MNQ: 'D1 MNQ · CIAR-5' };   // 10-dic: D se llama D1 en pantalla · 26-dic: D1 MNQ
 const grupoDe = (c) => CORTO[c.id] || `${c.id} · ${c.nombre || ''}`.trim();
 
 const mm = (h) => { const [a, b] = String(h || '0:0').split(':').map(Number); return a * 60 + (b || 0); };
@@ -28,9 +28,10 @@ function isoSesion(fecha, hora) {
   return new Date(t).toISOString();
 }
 
-function descripcion(o, n) {
+// 26-dic: `instr` = MES o MNQ (la cuenta D1 MNQ)
+function descripcion(o, n, instr = 'MES') {
   const tt = o.manual || o.tt === 0 ? 'manual' : o.tt ? `${o.tt}m` : '';
-  return `${o.lado === 'C' ? 'Compra' : 'Venta'} ${tt}${o.reentrada ? ' +' + ((o.orden || 1) - 1) : ''}${o.extra ? ' (extra)' : ''} · ${n} MES`.replace(/\s+/g, ' ');
+  return `${o.lado === 'C' ? 'Compra' : 'Venta'} ${tt}${o.reentrada ? ' +' + ((o.orden || 1) - 1) : ''}${o.extra ? ' (extra)' : ''} · ${n} ${instr}`.replace(/\s+/g, ' ');
 }
 
 // 8-dic (Guillermo: "en el historial pones el resultado del trade, no las particiones de 50% y 50%"): solo cómo terminó
@@ -39,27 +40,31 @@ const motivoFinal = (o) => (o.piernas && o.piernas.length ? o.piernas[o.piernas.
 
 // 8-dic: datos de futuros para Reportes: contratos, puntos por contrato, riesgo inicial (distancia al stop de entrada; 20 si no se
 // sabe) y el resultado en R (neto ÷ lo que se arriesgaba). MFE/MAE si la simulación los guardó.
-function futuro(o, usdPunto) {
+// 26-dic: `k` = escala de los puntos del instrumento contra el MES (D1 MNQ: stop 100 = 20 × 5, a $2 por punto)
+function futuro(o, usdPunto, k = 1) {
   const n = o.contratos || 0, dist = Math.abs((o.entrada || 0) - (o.stop0 ?? o.stop ?? 0));
-  const riesgoPts = dist >= 5 && dist <= 60 ? dist : 20;
+  const riesgoPts = dist >= 5 * k && dist <= 60 * k ? dist : 20 * k;
   return { contratos: n, pts: o.pts ?? null, riesgoPts, r: n && o.usd != null ? Math.round(100 * o.usd / (riesgoPts * usdPunto * n)) / 100 : null,
-    mfe: o.mfe ?? null, mae: o.mae ?? null };
+    mfe: o.mfe ?? null, mae: o.mae ?? null, ...(k !== 1 ? { k } : {}) };   // k: Reportes pasa a puntos del MES al juntar cuentas
 }
 
+// 26-dic: cada cuenta trae su instrumento, su $ por punto, su comisión y su stop (FondeoDemo.info → resumen)
+const escala = (c) => (c.stopPts && c.instr && c.instr !== 'MES' ? c.stopPts / 20 : 1);
 function filaCerrada(c, fecha, o, comision) {
+  comision = c.comision ?? comision;
   return {
-    grupo: grupoDe(c), dia: fecha, diaApertura: fecha, descripcion: descripcion(o, o.contratos),
+    grupo: grupoDe(c), dia: fecha, diaApertura: fecha, descripcion: descripcion(o, o.contratos, c.instr),
     abiertaAt: isoSesion(fecha, o.hora), cerradaAt: isoSesion(fecha, o.horaSalida),
     entrada: o.entrada, salida: o.salida, comisiones: r2(comision * (o.contratosCerrados || o.contratos || 0)),
     neto: o.usd, latente: null, estado: 'cerrado', motivo: motivoFinal(o),
-    nota: o.senal ? `señal ${o.senal}` : null, extra: null, futuro: futuro(o, 5),
+    nota: o.senal ? `señal ${o.senal}` : null, extra: null, futuro: futuro(o, c.usdPunto || 5, escala(c)),
   };
 }
 
 function filaAbierta(c, fecha, o, viva) {
   const parcial = o.contratosCerrados ? o.usd : 0;
   return {
-    grupo: grupoDe(c), cuenta: c.id, dia: null, diaApertura: fecha, descripcion: descripcion(o, viva ? viva.contratos : o.contratos),
+    grupo: grupoDe(c), cuenta: c.id, dia: null, diaApertura: fecha, descripcion: descripcion(o, viva ? viva.contratos : o.contratos, c.instr),
     abiertaAt: isoSesion(fecha, o.hora), cerradaAt: null,
     entrada: o.entrada, salida: null, comisiones: null, neto: null,
     latente: r2((viva ? viva.usd || 0 : 0) + parcial), estado: 'abierto',
