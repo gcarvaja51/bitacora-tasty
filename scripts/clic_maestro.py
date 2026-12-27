@@ -1031,6 +1031,13 @@ class Maestro:
 
     def vuelta(self):
         ahora = time.time()
+        # 27-dic (Guillermo: "arreglalo"): el aviso de voz de las entradas de B ya no depende de TradingView. Antes corría después de
+        # leer TV y se callaba si TV no contestaba o faltaba el bróker elegido: el 24-dic desde las 10:25 no sonaron las entradas de
+        # las 11:12 y 12:18, y del 25 al 27-dic tampoco (TV abierto sin el puerto 9223). Ahora va primero, con su propio intento.
+        try:
+            self.voz_bot_b(ahora)
+        except Exception as e:
+            log.debug("voz bot B: %s", e)
         # 21-dic: cada 60 s, las ejecuciones de Tradovate → hoja «MFFU real» (no depende del destino ni de la pestaña elegida)
         if ahora - getattr(self, "ult_fills_real", 0) >= 60:
             self.ult_fills_real = ahora
@@ -1152,10 +1159,6 @@ class Maestro:
                 self.senales(ahora)
             except Exception as e:
                 log.debug("señales: %s", e)
-            try:
-                self.voz_bot_b(ahora)
-            except Exception as e:
-                log.debug("voz bot B: %s", e)
             try:
                 self.confluencia(ahora)
             except Exception as e:
