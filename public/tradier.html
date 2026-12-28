@@ -1651,14 +1651,19 @@ const cerrableL = (f) => libroActual === 'fondeo' && f.cuenta && f.cuenta !== 'C
 const tablaAbiertasL = (lista) => { const con = lista.some(cerrableL);
   return tablaL(['Abierta', 'Grupo', 'Operación', 'Patas', 'Entrada', 'Latente', 'Nota', ...(con ? [''] : [])],
     lista.map((f) => [horaL(f.abiertaAt), escL(f.grupo), escL(f.descripcion), escL(extraL(f)), precioL(f.entrada), f.latente == null ? '—' : netoL(f.latente), escL(f.nota || ''),
-      ...(con ? [cerrableL(f) ? `<button onclick="lhCerrarCuenta(this)" data-c="${escL(f.cuenta)}" data-g="${escL(f.grupo)}" style="padding:3px 10px;border-radius:6px;border:1px solid var(--red);background:transparent;color:var(--red);font-size:11px;font-weight:700;cursor:pointer">✕ Cerrar</button>` : ''] : [])])); };
+      ...(con ? [!cerrableL(f) ? '' : f.cerrando ? cerrandoL(f.cerrando)   // 27-dic: cierre manual pedido y todavía en proceso
+        : `<button onclick="lhCerrarCuenta(this)" data-c="${escL(f.cuenta)}" data-g="${escL(f.grupo)}" style="padding:3px 10px;border-radius:6px;border:1px solid var(--red);background:transparent;color:var(--red);font-size:11px;font-weight:700;cursor:pointer">✕ Cerrar</button>`] : [])])); };
+// 27-dic (Guillermo: "cuando marque manualmente para cerrar, y que este en proceso, pasar la palabra cerrar a cerrando"): mientras la
+// operación siga abierta después del clic, el botón dice «Cerrando…» (también al recargar o desde otro equipo: lo dice el servidor)
+const cerrandoL = (hora) => `<button disabled title="Cierre manual pedido: se cierra con la vela de las ${escL(hora)} (con el precio atrasado puede tardar unos minutos)" style="padding:3px 10px;border-radius:6px;border:1px solid #f59e0b;background:transparent;color:#f59e0b;font-size:11px;font-weight:700;cursor:default">⏳ Cerrando…</button>`;
 async function lhCerrarCuenta(b) {
   if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = `¿Cerrar todo ${b.dataset.g}?`; b.style.background = 'var(--red)'; b.style.color = '#fff';
     setTimeout(() => { if (b.isConnected && b.dataset.ok) { delete b.dataset.ok; b.textContent = '✕ Cerrar'; b.style.background = 'transparent'; b.style.color = 'var(--red)'; } }, 5000); return; }
   b.disabled = true; b.textContent = 'Cerrando…';
   try { const r = await (await fetch('/api/fondeo-demo/cerrar-cuenta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cuenta: b.dataset.c }) })).json();
     // 27-dic: con el precio atrasado (TastyTrade caído) el servidor anota el cierre y la operación cierra con la vela del minuto del clic
-    b.textContent = r.ok ? (r.precio != null ? `Cerrada a ${r.precio}` : `Se cierra con la vela de las ${r.hora}`) : (r.error || 'error');
+    b.textContent = r.ok ? (r.precio != null ? `Cerrada a ${r.precio}` : '⏳ Cerrando…') : (r.error || 'error');
+    if (r.ok && r.precio == null) { b.title = `Se cierra con la vela de las ${r.hora}`; b.style.background = 'transparent'; b.style.borderColor = b.style.color = '#f59e0b'; }
     if (r.ok) setTimeout(() => cargarHojaLibro(true), 1500);
   } catch (e) { b.textContent = 'error'; }
 }

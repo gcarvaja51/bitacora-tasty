@@ -859,6 +859,14 @@ class FondeoDemo {
   }
   enStop(id) { return (this.estado.stops || []).find((s) => s.cuenta === id && !s.fin) || null; }
   stopsActivos() { return (this.estado.stops || []).filter((s) => !s.fin).map((s) => ({ cuenta: s.cuenta, dia: s.dia, hora: hmS(s.m), precio: s.precio, cuando: s.cuando, soloEntradas: !!s.soloEntradas })); }
+  // 27-dic (Guillermo: "en donde dice posiciones, cuando marque manualmente para cerrar, y que este en proceso, pasar la palabra cerrar
+  // a cerrando"): los cierres manuales de la hoja Posiciones pedidos en la última media hora. Mientras la operación siga abierta, su
+  // botón dice «Cerrando…» (filas_fondeo.js); pasada la media hora vuelve a «✕ Cerrar», por si el cierre no llegó y hay que pedirlo otra vez.
+  cierresManuales() {
+    const desde = Date.now() - 30 * 60000;
+    return (this.estado.stops || []).filter((s) => s.cierreManual && Date.parse(s.cuando) >= desde)
+      .map((s) => ({ cuenta: s.cuenta, dia: s.dia, hora: hmS(s.m), cuando: s.cuando, pendiente: s.precio == null }));
+  }
   stopCuenta({ cuenta, accion, cerrar }) {
     if (!this.estado.cuentas.some((c) => c.id === cuenta)) return { ok: false, error: 'cuenta inválida' };
     const { dia, ms } = this.sesionAhora(), activo = this.enStop(cuenta);
@@ -974,7 +982,7 @@ class FondeoDemo {
   info({ sombra = false } = {}) {
     const esSombra = (c) => !!(CUENTAS.find((x) => x.id === c.id) || {}).sombra;
     const { cuentaD3, ...cfgVisible } = CONFIG;
-    return { config: sombra ? { ...CONFIG, venceMin: VENCE_MIN } : { ...cfgVisible, venceMin: VENCE_MIN }, creado: this.estado.creado, sesion: this.sesionAhora(), base: this.baseConFuente().base, mes: this.mes ? this.mes.estado() : null, cuentas: this.estado.cuentas.filter((c) => esSombra(c) === sombra).map((c) => resumen(c, this.vivo[c.id])), decisiones: this.decisionesConResultado(), stops: this.stopsActivos() };
+    return { config: sombra ? { ...CONFIG, venceMin: VENCE_MIN } : { ...cfgVisible, venceMin: VENCE_MIN }, creado: this.estado.creado, sesion: this.sesionAhora(), base: this.baseConFuente().base, mes: this.mes ? this.mes.estado() : null, cuentas: this.estado.cuentas.filter((c) => esSombra(c) === sombra).map((c) => resumen(c, this.vivo[c.id])), decisiones: this.decisionesConResultado(), stops: this.stopsActivos(), cierres: this.cierresManuales() };
   }
   // 30-nov: decisión de Guillermo sobre una señal (panel de la hoja Discord data). Se guarda el precio y el minuto del CLIC.
   // 1-dic (Guillermo: "dejemos esa opción libre para meter más contratos cuando yo lo vea viable"): contratos por entrada, 1 a 30 MES

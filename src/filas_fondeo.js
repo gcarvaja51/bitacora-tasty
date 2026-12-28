@@ -113,6 +113,14 @@ function filasFondeo(info, real) {
     for (const o of ops) filas.push(o.abierta ? filaAbierta(c, h.fecha, o, vivas.get(claveOperacion(o))) : filaCerrada(c, h.fecha, o, comision));
     for (const a of abiertas) if (!conPierna.has(claveOperacion(a))) filas.push(filaAbierta(c, h.fecha, { ...a, contratosCerrados: 0, usd: 0 }, a));
   }
+  // 27-dic: una operación abierta con un cierre manual pedido después de su entrada (en la última media hora, info.cierres) dice
+  // «Cerrando…» en la hoja Posiciones; `cerrando` = la hora de la vela con la que se cierra
+  const cierres = (info && info.cierres) || [];
+  for (const f of filas) {
+    if (f.estado !== 'abierto' || !f.cuenta) continue;
+    const ci = cierres.filter((x) => x.cuenta === f.cuenta && Date.parse(x.cuando) >= Date.parse(f.abiertaAt)).pop();
+    if (ci) f.cerrando = ci.hora;
+  }
   const capital = inicial * cuentas.length;
   const realizado = filas.reduce((x, f) => x + (f.estado === 'cerrado' ? f.neto || 0 : 0), 0);
   if (real) filas.push(...filasMffuReal(real));

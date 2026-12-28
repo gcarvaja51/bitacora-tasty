@@ -2898,6 +2898,27 @@ seccion('Bitácora Futuros: las filas de los bots llevan su cuenta (src/informe_
   const lb = r.libros.find((l) => l.clave === 'fondeo');
   chequear('la fila abierta de D1 MNQ lleva su cuenta', lb && lb.filas && lb.filas[0].cuenta === 'D1MNQ', JSON.stringify(lb && (lb.filas || lb.error)));
   chequear('la de MFFU real no lleva cuenta (no se cierra desde la bitácora)', lb && lb.filas && !lb.filas[1].cuenta, JSON.stringify(lb && lb.filas && lb.filas[1]));
+  // 27-dic: el «Cerrando…» de la hoja Posiciones viaja hasta el libro
+  const r2 = armarLibros({ hoy: '2026-12-28', fondeo: {}, filasFondeo: () => ({ capital: 2000, saldo: 0, filas: [
+    { grupo: 'D1 · CIAR-5', cuenta: 'D', cerrando: '22:41', estado: 'abierto', descripcion: 'Venta 5m · 6 MES', abiertaAt: '2026-12-28T03:15:00Z', diaApertura: '2026-12-28' }] }) });
+  const lb2 = r2.libros.find((l) => l.clave === 'fondeo');
+  chequear('la fila abierta con cierre manual en proceso lleva «cerrando» y su hora', lb2 && lb2.filas && lb2.filas[0].cerrando === '22:41', JSON.stringify(lb2 && (lb2.filas || lb2.error)));
+}
+
+seccion('Posiciones: «Cerrando…» mientras un cierre manual está en proceso (src/filas_fondeo.js, 27-dic)');
+{
+  const { filasFondeo } = require('../src/filas_fondeo');
+  const abierta = { hora: '22:15', lado: 'V', tt: 5, orden: 1, entrada: 7469.25, contratos: 6, usd: -30, stop: 7489.25, meta: 7449.25 };
+  const info = (cierres) => ({ config: { comision: 1.9 }, cierres, cuentas: [
+    { id: 'D', dias: [], hoy: { fecha: '2026-12-28', operaciones: [], abiertas: [abierta] } },
+    { id: 'B', dias: [], hoy: { fecha: '2026-12-28', operaciones: [], abiertas: [{ ...abierta, hora: '22:20' }] } }] });
+  const de = (x, id) => x.filas.find((f) => f.cuenta === id);
+  const x1 = filasFondeo(info([{ cuenta: 'D', hora: '22:41', cuando: '2026-12-28T03:41:20Z', pendiente: true }]));
+  chequear('cierre pedido después de la entrada: la operación dice «Cerrando…» con la hora de la vela', de(x1, 'D').cerrando === '22:41', JSON.stringify(de(x1, 'D')));
+  chequear('el cierre de una cuenta no toca a las otras', !de(x1, 'B').cerrando, JSON.stringify(de(x1, 'B')));
+  const x2 = filasFondeo(info([{ cuenta: 'D', hora: '22:10', cuando: '2026-12-28T03:10:05Z', pendiente: false }]));
+  chequear('un cierre pedido antes de la entrada no la marca (la operación es nueva)', !de(x2, 'D').cerrando, JSON.stringify(de(x2, 'D')));
+  chequear('sin cierres no cambia nada', !de(filasFondeo(info([])), 'D').cerrando && !de(filasFondeo(info(undefined)), 'D').cerrando);
 }
 
 seccion('MES: las velas van en minuto exacto (src/mes.js, 27-dic: el respaldo de Yahoo metía el minuto a medio formar)');
