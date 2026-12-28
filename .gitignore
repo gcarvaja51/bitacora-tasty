@@ -167,3 +167,7 @@ scripts/clic_maestro.STOP
 # Archivos sueltos movidos al ordenar la carpeta (no se versionan)
 _viejos/
 mffu_real.json
+
+# 27-dic: respaldo del MES desde Yahoo (log y parada)
+scripts/mes_respaldo_yahoo.log
+scripts/mes_respaldo_yahoo.STOP
