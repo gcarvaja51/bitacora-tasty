@@ -29,12 +29,12 @@
   .capas { display:flex; gap:6px; flex-wrap:wrap; }
   /* 1-dic (Guillermo: "acomoda la tabla de íconos en dos filas completas de lado a lado"): arriba los controles (fecha, temporalidad,
      mercado, pantallas, reproducir, capturas, cuenta C); abajo las capas en dos filas de 7 casillas del mismo ancho */
-  .barra > #capas { order:10; flex-basis:100%; display:grid; grid-template-columns:repeat(8, minmax(0, 1fr)); gap:6px; }
+  .barra > #capas { order:10; flex-basis:100%; display:grid; grid-template-columns:repeat(var(--capCols, 8), minmax(0, 1fr)); gap:6px; }   /* 27-dic: --capCols y --resetSpan los pone armarBarra */
   .barra > #bRepro, .barra > #bCap { order:5; } .barra > #boleta { order:6; margin-left:auto; }   /* 1-dic: la boleta va en la fila de controles, pegada a las capas */
   #capas .capa { display:flex; min-width:0; }
   #capas .capa > .nom { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; justify-content:flex-start; }
-  #capas > #bReset { width:100%; margin:0; }
-  @media (max-width: 1100px) { .barra > #capas { grid-template-columns:repeat(5, minmax(0, 1fr)); } }
+  #capas > #bReset { width:100%; margin:0; grid-column:span var(--resetSpan, 1); }
+  @media (max-width: 1100px) { .barra > #capas { grid-template-columns:repeat(5, minmax(0, 1fr)); } #capas > #bReset { grid-column:auto; } }
   @media (max-width: 720px) { .barra > #capas { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
   .capa { position:relative; display:inline-flex; border:1px solid #3a3a3a; border-radius:5px; }
   .capa > .nom { background:transparent; color:#888; border:0; padding:6px 9px; font-size:12.5px; cursor:pointer; display:flex; align-items:center; gap:6px; white-space:nowrap; }
@@ -322,6 +322,11 @@ const CAPAS = [
   { id: 'hiro', nom: 'HIRO', color: '#3b82f6', primero: [['grande', '📈 HIRO grande (como SpotGamma: precio y calls/puts superpuestos)']], opciones: [['pc', 'Calls / Puts'], ['total', 'Neto (calls + puts)'], ['ambos', 'Calls / Puts + Neto']], radio: true, extra: [['sobre', '📊 HIRO sobre el gráfico (calls/puts encima del precio, eje izquierdo)'], ['propio', 'Usar el HIRO propio (réplica 0DTE) en vez del de SpotGamma'], ['invertir', 'Invertir (× −1): misma pendiente que el precio']] },
   { id: 'bola8', nom: 'Bola 8', color: '#ffa500', opciones: [['curva', 'Curva Sonar'], ['obj', 'Objetivos 1 y 2'], ['rec', 'Recuadro sesgo/fuerza']] },
   { id: 'trad', nom: 'Tradytics', color: '#ef4444', opciones: [['rec', 'Tarjetas (sentimiento, rango, volatilidad)'], ['rango', 'Rango SPY convertido a SPX']] },
+  // 27-dic (Guillermo: "los niveles antiguos, como los de alejandro del 21 de diciembre, se borran automaticamente....pongamos un
+  // icono para incluir o no esas lineas en el discord"): prende o apaga los niveles de Alejandro y el mapa de Pipe. Los de días
+  // anteriores (los de una foto vieja de Alejandro, el mapa de una sesión pasada) solo se ven marcando la tercera casilla; el mapa
+  // de la sesión siguiente que Pipe manda la víspera no es viejo. En MNQ 24h no se dibujan (son niveles del SPX): no hay botón.
+  { id: 'niv', nom: 'Niveles', color: '#fae18c', noMnq: true, opciones: [['ale', 'Niveles de Alejandro'], ['pipe', 'Mapa de Pipe'], ['viejos', 'Incluir los de días anteriores']] },
   // 24-nov (Guillermo): la capa Confluencia muestra el "TTD de plataformas" (tabla tipo Traders Trend Dashboard: una fila
   // por plataforma, 🟢 alcista / 🔴 bajista / ⚪ lateral, antigüedad del dato y una observación corta). Las lecturas A/B
   // quedan en sombra (se siguen guardando; el recuadro solo se ve si se marca a mano).
@@ -349,6 +354,7 @@ const DEFECTO = {
   hiro: { on: true, sel: 'pc', real: true, propio: false, invertir: false, sobre: true },   // 28-nov: sobre = HIRO encima del gráfico principal (la franja de abajo se quitó)   // 23-nov: NORMAL por defecto (Guillermo: "analicemos el modo normal", igual que SpotGamma en el Discord)
   bola8: { on: false, curva: true, obj: true, rec: true },
   trad: { on: false, rec: true, rango: true },
+  niv: { on: true, ale: true, pipe: true, viejos: false },   // 27-dic: los niveles de días anteriores, apagados
   conf: { on: false, fases: true, ttd: true, rec: false },
   flow: { on: false, tabla: true, marcas: true, grandes: false },
   vol: { on: true, barras: true, vwap: true, poc: true, pocAyer: true },
@@ -499,6 +505,7 @@ function armarBarra() {
   const c = $('capas'); c.innerHTML = '';
   for (const cp of CAPAS) {
     if (mercado !== 'SPX' && CAPAS_SPX.has(cp.id)) continue;   // 3-dic: en MES 24h solo las capas propias del MES
+    if (cp.noMnq && mercado === 'MNQ') continue;   // 27-dic: «Niveles» no dibuja nada en MNQ 24h
     const e = est[cp.id], nomV = mercado === 'MNQ' ? cp.nom.replace('(MES)', '(MNQ)') : cp.nom;   // 27-dic: «Volumen (MNQ)» en MNQ 24h
     const div = document.createElement('div'); div.className = 'capa' + (e.on ? ' on' : '') + (cp.prox ? ' prox' : '');
     const b = document.createElement('button'); b.className = 'nom'; b.title = cp.prox ? 'Próximamente' : (e.on ? 'Apagar' : 'Prender') + ' ' + nomV;
@@ -556,6 +563,11 @@ function armarBarra() {
     c.appendChild(div);
   }
   c.appendChild(bResetEl);   // 1-dic: "Esquema inicial" completa la segunda fila de capas
+  // 27-dic: con «Niveles» quedan 17 casillas en SPX y 9 en MES 24h. Para que sigan las filas completas de lado a lado (1-dic), si
+  // un botón quedaría solo en una fila nueva se agrega una columna, y «Esquema inicial» se estira hasta el borde si sobra espacio
+  const celdas = [...c.children].reduce((n, x) => n + (x.style.gridColumn === 'span 2' ? 2 : 1), 0);
+  const cols = celdas > 8 && celdas % 8 === 1 ? Math.ceil(celdas / Math.floor(celdas / 8)) : 8, sobra = celdas % cols;
+  c.style.setProperty('--capCols', cols); c.style.setProperty('--resetSpan', sobra ? cols - sobra + 1 : 1);
 }
 document.addEventListener('click', (ev) => { if (!ev.target.closest('.capa')) document.querySelectorAll('.menu.abierto').forEach((x) => x.classList.remove('abierto')); });
 // 21-nov: selector visible Normal / Invertido (la casilla del menú HIRO hace lo mismo)
@@ -2141,9 +2153,13 @@ function lienzoStrikeGB(ctx, W, H) {
 // las velas van restando la base MES−SPX, así que el nivel del SPX se dibuja tal cual y el eje muestra los dos precios.
 function lienzoNivelesAle(ctx, W, H) {
   if (esLargo() || esMnq() || !nivelesAleDD || !nivelesAleDD.items || !nivelesAleDD.items.length) return;   // 27-dic: niveles del SPX, no van en MNQ 24h
+  if (!capaOn('niv') || !est.niv.ale) return;   // 27-dic: capa «Niveles»
+  // 27-dic: los de una foto de otro día solo con «Incluir los de días anteriores» (antes de quitar repetidos: si no, un texto de hoy
+  // igual a un nivel de la foto vieja se perdería con ella)
+  const items = nivelesAleDD.items.filter((n) => est.niv.viejos || !(n.deFecha && n.deFecha !== nivelesAleDD.fecha)), puestos = rotulosNivel;
+  if (!items.length) return;
   const ancho = W - gM.priceScale('right').width();
   ctx.save(); ctx.font = '9px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-  const items = nivelesAleDD.items, puestos = rotulosNivel;
   for (const n of items) {
     // el mismo nivel en la foto y en un texto se dibuja una vez (gana el de control, si no el de la foto)
     if (n.tipo === 'texto' && items.some((o) => o !== n && o.tipo !== 'texto' && Math.abs(o.precio - n.precio) < 0.5)) continue;
@@ -2183,7 +2199,9 @@ const diaMapa = (f) => DIAS_MAPA[new Date(f + 'T12:00:00Z').getUTCDay()] + ' ' +
 function lienzoMapaPipe(ctx, W, H) {
   const d = mapaPipeDD && mapaPipeDD.mapa;
   if (esLargo() || esMnq() || !d || !d.niveles || !d.niveles.length) return;   // niveles del SPX: no van en MNQ 24h
+  if (!capaOn('niv') || !est.niv.pipe) return;   // 27-dic: capa «Niveles»
   const ancho = W - gM.priceScale('right').width(), rel = mapaPipeDD.relacion, tenue = rel === 'anterior';
+  if (tenue && !est.niv.viejos) return;   // 27-dic: el de una sesión pasada solo con «Incluir los de días anteriores»
   const base = esMes() ? mesData.base : baseMes;
   const t = (x, y) => (x === y ? fP(x) : fP(y) + '–' + fP(x));
   const precios = (a, b) => {   // a = alto, b = bajo (iguales si es un solo precio)
