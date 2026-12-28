@@ -1657,7 +1657,8 @@ async function lhCerrarCuenta(b) {
     setTimeout(() => { if (b.isConnected && b.dataset.ok) { delete b.dataset.ok; b.textContent = '✕ Cerrar'; b.style.background = 'transparent'; b.style.color = 'var(--red)'; } }, 5000); return; }
   b.disabled = true; b.textContent = 'Cerrando…';
   try { const r = await (await fetch('/api/fondeo-demo/cerrar-cuenta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cuenta: b.dataset.c }) })).json();
-    b.textContent = r.ok ? `Cerrada a ${r.precio}` : (r.error || 'error');
+    // 27-dic: con el precio atrasado (TastyTrade caído) el servidor anota el cierre y la operación cierra con la vela del minuto del clic
+    b.textContent = r.ok ? (r.precio != null ? `Cerrada a ${r.precio}` : `Se cierra con la vela de las ${r.hora}`) : (r.error || 'error');
     if (r.ok) setTimeout(() => cargarHojaLibro(true), 1500);
   } catch (e) { b.textContent = 'error'; }
 }

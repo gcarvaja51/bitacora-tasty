@@ -43,6 +43,11 @@
 .panel.marco iframe { width:100%; height:100%; border:0; display:block; background:var(--bg); }
 .btn-tema { margin-top:10px; background:transparent; border:1px solid var(--border2); color:var(--muted); border-radius:14px; padding:5px 11px; font-size:11px; cursor:pointer; }
 .btn-tema:hover { color:var(--bright); }
+/* 27-dic: «↻ Actualizar» debajo de «Hoy», como el de la Bitácora Opciones */
+#btn-actualizar { display:flex; align-items:center; justify-content:center; gap:6px; margin:12px 12px 4px; width:calc(100% - 24px); padding:8px; border-radius:6px; border:1px solid var(--border2); background:var(--card2); color:var(--bright); font-weight:700; font-size:11px; cursor:pointer; }
+#btn-actualizar:disabled { opacity:.6; cursor:default; }
+body.sb-recogida #btn-actualizar { margin:12px 6px 4px; width:calc(100% - 12px); padding:8px 0; }
+body.sb-recogida #btn-actualizar .txt { display:none; }
 @media (max-width:1024px) { .panel.marco { padding-top:calc(48px + env(safe-area-inset-top)) !important; } }
 .ai-msg { display:flex; gap:10px; align-items:flex-start; }
 .ai-msg.user { flex-direction:row-reverse; }
@@ -96,6 +101,8 @@
     <div class="nav-item" onclick="nav('tres',this)"><span class="icon">③</span> 3 en 1</div>
     <div class="nav-item" onclick="nav('ai',this)"><span class="icon">🤖</span> IA Análisis</div>
     <div class="nav-item" onclick="nav('today',this)"><span class="icon">◎</span> Hoy</div>
+    <!-- 27-dic (Guillermo: "en esta bitácora falta el botón actualizar, podemos ponerlo abajo de donde dice hoy"): recarga la hoja visible -->
+    <button id="btn-actualizar" onclick="actualizarHoja(this)" title="Recargar la hoja que estás viendo"><span class="icon">↻</span> <span class="txt">Actualizar</span></button>
   </nav>
   <div class="sidebar-footer">
     <div style="line-height:1.5;">Cuentas A · PB-15, B · PB-15+5, C · PB-Manual, D1 · CIAR-5, D2 · CIAR-2 y D4 · CIAR-2 Filtro en MES, y D1 MNQ · CIAR-5 en MNQ (simuladas).<br>Sin dinero real.</div>
@@ -215,6 +222,23 @@ async function cargar3() {
   } catch (e) { document.getElementById('t3-tabla').innerHTML = `<tr><td class="t3-neg">Error: ${e.message}</td></tr>`; }
 }
 // cada hoja se carga la primera vez que se abre y después queda viva (cambiar de hoja no la recarga)
+// 27-dic (Guillermo: "en esta bitácora falta el botón actualizar"): recarga la hoja visible. Las hojas son iframes de la Demo Tasty
+// o de Discord data / fondeo / MFFU real: se recarga el iframe. 3 en 1 vuelve a pedir sus datos. IA Análisis no se toca (perdería la
+// conversación).
+function actualizarHoja(b) {
+  const p = document.querySelector('.panel.active'), txt = b.querySelector('.txt');
+  if (!p) return;
+  b.disabled = true; if (txt) txt.textContent = 'Actualizando…';
+  const listo = () => { b.disabled = false; if (txt) txt.textContent = 'Actualizar'; };
+  const f = p.querySelector('iframe');
+  if (f) {
+    f.addEventListener('load', listo, { once: true }); setTimeout(listo, 15000);
+    try { f.contentWindow.location.reload(); } catch (e) { f.src = f.src; }
+    return;
+  }
+  if (p.id === 'panel-tres') { Promise.resolve(cargar3()).finally(listo); return; }
+  listo();
+}
 function nav(tab, el) {
   if (!HOJAS[tab] && tab !== 'ai' && tab !== 'tres') tab = 'dashboard';
   el = el || document.querySelector(`.nav-item[onclick*="'${tab}'"]`);

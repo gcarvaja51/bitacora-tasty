@@ -2853,6 +2853,17 @@ seccion('Discord data MNQ 24h: las velas largas salen del MNQ (src/mes.js, 27-di
   })());
 }
 
+seccion('Bitácora Futuros: las filas de los bots llevan su cuenta (src/informe_diario.js, 27-dic: sin eso Posiciones no dibujaba «✕ Cerrar»)');
+{
+  const { armarLibros } = require('../src/informe_diario');
+  const r = armarLibros({ hoy: '2026-12-28', fondeo: {}, filasFondeo: () => ({ capital: 2000, saldo: 0, filas: [
+    { grupo: 'D1 MNQ · CIAR-5', cuenta: 'D1MNQ', estado: 'abierto', descripcion: 'Venta 5m · 1 MNQ', abiertaAt: '2026-12-28T01:25:00Z', diaApertura: '2026-12-28' },
+    { grupo: 'R · MFFU real', estado: 'cerrado', descripcion: 'Venta · 3 MES', abiertaAt: '2026-12-28T01:14:00Z', cerradaAt: '2026-12-28T01:19:00Z', dia: '2026-12-28' }] }) });
+  const lb = r.libros.find((l) => l.clave === 'fondeo');
+  chequear('la fila abierta de D1 MNQ lleva su cuenta', lb && lb.filas && lb.filas[0].cuenta === 'D1MNQ', JSON.stringify(lb && (lb.filas || lb.error)));
+  chequear('la de MFFU real no lleva cuenta (no se cierra desde la bitácora)', lb && lb.filas && !lb.filas[1].cuenta, JSON.stringify(lb && lb.filas && lb.filas[1]));
+}
+
 seccion('MES: las velas van en minuto exacto (src/mes.js, 27-dic: el respaldo de Yahoo metía el minuto a medio formar)');
 {
   const { Mes } = require('../src/mes');
@@ -2931,7 +2942,11 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
     chequear('STOP de un día anterior que sigue: no abre nada en todo el día', !r.trades.length && r.saltadas.length === 1, JSON.stringify(r.saltadas));
     // 24-dic: STOP solo de entradas (4.º elemento false): la abierta sigue y la nueva se salta
     r = simularDia(C, '2026-12-01', [], velas, est, op2([dec(585, 586, 'C', 7000), dec(612, 613, 'C', 7012)], [[605 + 360, 615 + 360, 7004, false]]));
-    chequear('STOP soloEntradas: no cierra la abierta y salta la nueva', !r.trades.some((t) => t.motivo === 'STOP manual') && r.trades.length > 0 && r.saltadas.length === 1 && /STOP manual/.test(r.saltadas[0].motivo), JSON.stringify({ t: r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]), s: r.saltadas })); }
+    chequear('STOP soloEntradas: no cierra la abierta y salta la nueva', !r.trades.some((t) => t.motivo === 'STOP manual') && r.trades.length > 0 && r.saltadas.length === 1 && /STOP manual/.test(r.saltadas[0].motivo), JSON.stringify({ t: r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]), s: r.saltadas }));
+    // 27-dic: cierre manual sin precio fresco (precio null, ventana de 3 min): cierra al abrir la primera vela desde el minuto del clic
+    r = simularDia(C, '2026-12-01', [], velas, est, op2([dec(585, 586, 'C', 7000)], [[605 + 360, 608 + 360, null]]));
+    const sinP = r.trades.find((t) => t.motivo === 'STOP manual'), v1005 = velas.find((v) => v.hora === '10:05');
+    chequear('cierre manual sin precio: cierra al abrir la vela del minuto del clic', sinP && v1005 && sinP.salida === v1005.o && sinP.horaSalida === '10:05', JSON.stringify({ t: r.trades.map((t) => [t.motivo, t.salida, t.horaSalida]), o: v1005 && v1005.o })); }
   { // 23-dic: STOP general — todas las visibles (no D3 en sombra ni las quemadas); las que ya estaban se saltan
     const { FondeoDemo } = require('../src/fondeo_demo');
     const stops = new Set(['A']);

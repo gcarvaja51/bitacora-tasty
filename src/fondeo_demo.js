@@ -886,12 +886,14 @@ class FondeoDemo {
     if (!this.estado.cuentas.some((c) => c.id === cuenta)) return { ok: false, error: 'cuenta inválida' };
     const v = this.vivo && this.vivo[cuenta], abiertas = (v && (v.abiertas || (v.abierta ? [v.abierta] : []))) || [];
     const { dia, ms } = this.sesionAhora(), { precio, fuente } = this.ultimoPrecio(dia, instrDe(cuenta));
-    if (precio == null) return { ok: false, error: 'sin precio' };
+    // 27-dic (Guillermo: "si"): sin precio fresco (TastyTrade caído y velas de Yahoo ~10 min atrasadas) el cierre igual se anota con
+    // precio null: la simulación cierra al abrir la primera vela desde el minuto del clic (ventana de 3 min por si ese minuto no
+    // tiene vela). Antes respondía «sin precio» y no cerraba.
     this.estado.stops = this.estado.stops || [];
     const cuando = new Date().toISOString();
-    this.estado.stops.push({ cuenta, dia, m: ms, precio, fuente, cuando, fin: { dia, m: ms, cuando }, soloEntradas: false, cierreManual: true });
+    this.estado.stops.push({ cuenta, dia, m: ms, precio, fuente, cuando, fin: { dia, m: precio == null ? ms + 3 : ms, cuando }, soloEntradas: false, cierreManual: true });
     this.guardar();
-    return { ok: true, cuenta, precio, abiertasAntes: abiertas.length };
+    return { ok: true, cuenta, precio, hora: hmS(ms), pendiente: precio == null, abiertasAntes: abiertas.length };
   }
   // 23-dic (Guillermo: "un botón que ponga en stop todas las cuentas de fondeo... cuando vea que el precio está muy horizontal"):
   // STOP / REANUDAR de todas las cuentas visibles (no D3 en sombra ni las quemadas), con el mismo STOP de cada cuenta. Las que ya
