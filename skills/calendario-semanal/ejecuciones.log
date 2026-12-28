@@ -366,3 +366,95 @@ La agenda destaca las dos sesiones de Primeros Pasos (martes y jueves a las 5:00
 [2026-12-02 13:20:02] semana del 2026-11-30 ya cargada: nada que hacer
 [Wed 12/02/2026 13:20:02.46] Fase 1 termino con codigo 1 - NO se arranca Claude 
  
+[Mon 12/07/2026 13:20:01.39] Iniciando calendario semanal 
+[2026-12-07 13:20:03] agenda encontrada (publicada 2026-12-07T16:17:50Z): 11 sesiones
+[Mon 12/07/2026 13:20:03.47] Fase 2, intento 1 de 3 
+Cargué las 11 sesiones de la semana del 7 de diciembre en Google Calendar, y quedó escrito `semanas\2026-12-07_cargada.json`.
+
+- **Comprobación:** el JSON coincide con el texto original: mismas 11 sesiones, mismas horas y ningún aviso.
+- **Duplicados:** en el calendario no había ningún evento "Sigma Club" esa semana, así que se crearon las 11.
+- **Cómo se crearon:** en hora de Nueva York (`America/New_York`), de 1 hora cada una, en dorado (`colorId 5`), sin invitados y sin enviar avisos por correo (`notificationLevel NONE`).
+- **Hora Colombia:** en diciembre Nueva York está en horario de invierno, así que la hora de Colombia es la misma que la de la agenda.
+
+| Día | Hora (Colombia = Nueva York) | Sesión |
+|---|---|---|
+| Lun 7 | 9:15am / 12:00pm | Gonza / Rocío |
+| Mar 8 | 9:15am / 11:00am | Facu / Sigma Live en YouTube con Luis |
+| Mié 9 | 9:15am / 12:00pm | Tarri / Cristian |
+| Jue 10 | 9:15am / 11:00am | Gonza / Sigma Live en YouTube con Luis |
+| Vie 11 | 9:15am / 12:00pm | Luis / Cristian |
+| Dom 13 | 6:30pm | Planeación Semanal |
+
+Las dos sesiones del lunes ya habían pasado cuando las cargué: la agenda salió a las 11:17am. Lo dejé anotado en el archivo. No mandé nada por WhatsApp; el parte lo envía la fase 3.
+[Mon 12/07/2026 13:21:07.71] Fase 2 terminada tras 1 intento(s) 
+[2026-12-07 13:21:09] aviso a Guillermo: OK
+[2026-12-07 13:21:09] parte a Guillermo: enviado
+[Mon 12/07/2026 13:21:09.25] Finalizado (codigo 0) 
+ 
+[Tue 12/08/2026 13:20:02.51] Iniciando calendario semanal 
+[2026-12-08 13:20:06] semana del 2026-12-07 ya cargada: nada que hacer
+[Tue 12/08/2026 13:20:06.56] Fase 1 termino con codigo 1 - NO se arranca Claude 
+ 
+[Wed 12/09/2026 13:20:02.64] Iniciando calendario semanal 
+[2026-12-09 13:20:11] semana del 2026-12-07 ya cargada: nada que hacer
+[Wed 12/09/2026 13:20:12.51] Fase 1 termino con codigo 1 - NO se arranca Claude 
+ 
+[Mon 12/14/2026 13:20:02.96] Iniciando calendario semanal 
+[2026-12-14 13:20:07] agenda encontrada (publicada 2026-12-14T09:22:17Z): 11 sesiones
+[Mon 12/14/2026 13:20:07.77] Fase 2, intento 1 de 3 
+Warning: this sign-in ends between 2026-12-18 and 2026-12-21 (in 4 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+Cargué las 11 sesiones de la semana del 14 al 20 de diciembre en Google Calendar y dejé escrito `semanas\2026-12-14_cargada.json`.
+
+- **El JSON leyó bien el mensaje:** coincide sesión por sesión con el texto original de la agenda, y la agenda no trae avisos.
+- **Duplicados:** no había ningún evento "Sigma Club" esa semana en el calendario, así que todo es nuevo y `ya_estaban` queda vacía.
+- **Cómo quedaron los eventos:** en dorado (`colorId 5`), con `timeZone America/New_York`, 1 hora de duración, sin invitados y `notificationLevel NONE`.
+- **Horas:** en diciembre Nueva York y Colombia tienen la misma hora, así que en el parte las horas son las mismas de la agenda. Por ejemplo, la sesión de Gonza del lunes queda a las 9:15 am, y la Planeación Semanal del domingo a las 6:30 pm.
+
+No mandé nada por WhatsApp; el parte lo manda la fase 3.
+[Mon 12/14/2026 13:21:20.51] Fase 2 terminada tras 1 intento(s) 
+[2026-12-14 13:21:22] aviso a Guillermo: OK
+[2026-12-14 13:21:22] parte a Guillermo: enviado
+[Mon 12/14/2026 13:21:22.28] Finalizado (codigo 0) 
+ 
+[Tue 12/15/2026 13:20:01.91] Iniciando calendario semanal 
+[2026-12-15 13:20:04] semana del 2026-12-14 ya cargada: nada que hacer
+[Tue 12/15/2026 13:20:04.55] Fase 1 termino con codigo 1 - NO se arranca Claude 
+ 
+[Wed 12/16/2026 13:20:51.02] Iniciando calendario semanal 
+[2026-12-16 13:23:27] semana del 2026-12-14 ya cargada: nada que hacer
+[Wed 12/16/2026 13:23:34.54] Fase 1 termino con codigo 1 - NO se arranca Claude 
+ 
+[Mon 12/21/2026 14:01:55.39] Iniciando calendario semanal 
+[2026-12-21 14:02:15] agenda encontrada (publicada 2026-12-21T12:07:07Z): 0 sesiones; avisos: 2026-12-21 sin hora: *9:15 AM* – Sesión en Vivo con Gonza | 2026-12-21 sin hora: *12:00 PM* – Sesión en Vivo con Rocío | 2026-12-22 sin hora: *9:15 AM* – Sesión en Vivo con Facu | 2026-12-22 sin hora: *11:00 AM* – Sigma Live en YouTube con Luis | 2026-12-22 sin hora: *2:00 PM* – La Enfermería con Gonza | 2026-12-23 sin hora: *9:15 AM* – Sesión en Vivo con Tarri | 2026-12-23 sin hora: *12:00 PM* – Sesión en Vivo con Cristian | 2026-12-27 sin hora: *6:30 PM* – Planeación Semanal
+[Mon 12/21/2026 14:02:15.74] Fase 2, intento 1 de 3 
+Cargué en Google Calendar las 8 sesiones de la semana del 21 al 27 de diciembre y dejé escrito `semanas\2026-12-21_cargada.json`. No había ninguna repetida. Todas van en dorado, con hora de Nueva York, sin invitados y sin notificaciones por correo. En diciembre la hora de Nueva York y la de Colombia coinciden.
+
+| Día | Hora | Sesión |
+|---|---|---|
+| Lun 21 | 9:15am | Sesión en Vivo con Gonza |
+| Lun 21 | 12:00pm | Sesión en Vivo con Rocío |
+| Mar 22 | 9:15am | Sesión en Vivo con Facu |
+| Mar 22 | 11:00am | Sigma Live en YouTube con Luis |
+| Mar 22 | 2:00pm | La Enfermería con Gonza (en la descripción está el aviso de mandar antes las posiciones a tarri@opcionsigma.com) |
+| Mié 23 | 9:15am | Sesión en Vivo con Tarri |
+| Mié 23 | 12:00pm | Sesión en Vivo con Cristian |
+| Dom 27 | 6:30pm | Planeación Semanal |
+
+El jueves 24 (Nochebuena) y el viernes 25 (Navidad) no hay sesiones. Quedaron como notas en el `_cargada.json`.
+
+**Fallo en `agenda.py`:** el `_agenda.json` salió sin ninguna sesión. Las horas venían en negrita (`*9:15 AM*`) y el programa las tomó como líneas sin hora y las mandó todas a avisos. Las cargué a partir del `.txt` y reescribí el `_agenda.json` con las 8 sesiones. Si no lo corrijo, el aviso en el PC y el celular no habría saltado esta semana, porque lee ese archivo. El fallo sigue en el programa: si la próxima agenda trae negritas, volverá a pasar. Para arreglarlo, `agenda.py` tiene que quitar los `*` antes de leer las líneas.
+
+No mandé nada por WhatsApp: el parte lo manda la fase 3.
+[Mon 12/21/2026 14:04:00.53] Fase 2 terminada tras 1 intento(s) 
+[2026-12-21 14:04:10] aviso a Guillermo: OK
+[2026-12-21 14:04:10] parte a Guillermo: enviado
+[Mon 12/21/2026 14:04:10.84] Finalizado (codigo 0) 
+ 
+[Tue 12/22/2026 13:20:03.19] Iniciando calendario semanal 
+[2026-12-22 13:20:09] semana del 2026-12-21 ya cargada: nada que hacer
+[Tue 12/22/2026 13:20:09.35] Fase 1 termino con codigo 1 - NO se arranca Claude 
+ 
+[Wed 12/23/2026 13:20:18.94] Iniciando calendario semanal 
+[2026-12-23 13:20:53] semana del 2026-12-21 ya cargada: nada que hacer
+[Wed 12/23/2026 13:20:53.73] Fase 1 termino con codigo 1 - NO se arranca Claude 
+ 

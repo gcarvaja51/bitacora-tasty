@@ -257,7 +257,13 @@ PROPUESTAS = [
         # -$2,495). Duplicar entradas de una familia negativa duplica la perdida
         # salvo que los setups rescatados sean distintos: el instrumento tiene que
         # contestar ESO, no solo cuantos se rescatan. Sigue sin construir.
-        "actualizada": "2026-09-24",
+        #
+        # ACTUALIZADA 2026-12-24 (revision semanal 18-24 dic), sin propuesta nueva:
+        # PIERDE FUERZA. 53 NO_STRIKES de 135 intentos (39%), pero 51 son de media
+        # manana, que esta en sombra desde el 28-sep. En la apertura (la que opera)
+        # dejo sin abrir 1 de 21 dias aptos del 10-nov al 24-dic, y ese dia el SPX
+        # paso el stop antes de tocar la EMA10 de 2m (reconstruido con el log; n=1).
+        "actualizada": "2026-12-24",
         "instrumento": None,
     },
     {
@@ -416,8 +422,12 @@ PROPUESTAS = [
         # DIR-7: 16 de los 49 Bull Put entraron a < 10 pts del Call Wall y cargan
         # -$920 de los -$985; los otros 33 dan -$2.0/trade. Si DIR-7 se aplica
         # antes, esta hay que medirla de nuevo.
+        #
+        # ACTUALIZADA 2026-12-24: en el v2 (11-nov a 22-dic, TP75/SL75) va al reves:
+        # Bull Put n=29 +$11.0/trade; Bull Call n=5 -$205.0. n=5 no refuta, pero no
+        # la respalda.
         "declarada": "2026-10-22",
-        "actualizada": "2026-10-29",
+        "actualizada": "2026-12-24",
         "instrumento": None,
         "espera": "sexta ALTO abierta en DIRECCIONAL; DIR-1 sigue primera, una ALTO por ventana",
     },

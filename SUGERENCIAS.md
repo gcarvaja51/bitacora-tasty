@@ -1015,6 +1015,55 @@ las aperturas, comisión incluida). Script: `node scripts/estudio_filtro_noche.j
 - Propuesta en espera: quitarle a B la exclusión 20:00–02:00 (mantener ATR ≥ 6 y 08:00–09:30). Guillermo: **"esperemos"**:
   repetir el estudio el viernes 11-dic con una semana más de noches.
 
+### 2026-12-24 (bis) · revisión SEMANAL del jueves, 18 a 24-dic — SIN PROPUESTA
+
+⚠️ **El embudo del motor tampoco sirve esta semana**: el log de 5.000 filas arranca el 23-dic 12:40 ET (el motor dice
+13:40 por el UTC−4 fijo) y `embudoPrevio` viene en cero. Los conteos de abajo salen del archivo permanente
+(`/api/archivo/estrategia/<fecha>`), días completos: 25.100 filas contra 29.447 de la previa (11 a 17-dic). Para TENDENCIA
+y NEUTRAL solo valen tres sesiones (18, 21 y 22): el 23 hubo corte de TastyTrade y el 24 un trade vencido las bloqueó todo
+el día.
+
+**Propuestas por familia: ninguna.** Resultados comparables (`resultadoOficial`, bruto), solo como evidencia:
+
+| Familia | Propuesta | Por qué |
+|---|---|---|
+| TENDENCIA | **Ninguna** | `ebdab732` va en n=38, 19 ganan, −$95 (−$2,5 por trade), pero el conteo de impulsos se arregló la noche del 21-dic: con la regla completa hay **n=1**. La huella no cambia con un arreglo de código, así que hay que cortar por fecha (22-dic) o se mezclan dos robots |
+| REVERSION | **Ninguna** | Apertura: n=13, 5 ganan, −$200; con gatillo de 1 min y ancho 15, **n=1**. REV-9 pierde fuerza (abajo) |
+| NEUTRAL | **Ninguna** | IC 1DTE apagado desde el 22-dic. IC 0DTE: 0 trades; 128 de 170 evaluaciones frenadas por `POSITION_OPEN`, 42 por el gate |
+| MEDIODIA | **Ninguna** | v2 con n=1, y ese trade entró por la posible corrección del filtro repetido (22-dic) |
+| BOT_B | **Ninguna** | n=4 desde el 22-dic |
+
+**Lo que se miró y no alcanzó:**
+
+- **REV-9 (banda de delta ±0,02), medida solo donde opera.** `NO_STRIKES` de REVERSION subió a 53 de 135 intentos (39 %;
+  previa 36 de 176, 20 %), pero **51 de los 53 son de media mañana, que está en sombra**. En la apertura, del 10-nov al
+  24-dic, dejó sin abrir **1 de 21 días aptos** (el 24-dic, dos gatillos). Ese día, según la reconstrucción con los precios
+  del log, el SPX pasó el stop antes de tocar la EMA10 de 2m. Ensanchar la banda hoy movería ~1 entrada cada 21 días aptos.
+- **Filtro de gamma en sombra.** TENDENCIA v2 desde el 11-nov, según `entryGamma`: contra el régimen n=9, −$805; a favor
+  n=53, +$1.730. De los 9, 5 son del bug del POC del 3-dic: quedan **n=4, −$695**. Y es la misma muestra que originó la
+  idea. Con el sello de la sombra (desde el 22-dic) hay 1 cierre en contra y ganó +$340.
+- **DIR-6 (crédito contra débito en alcista) va al revés en el v2**: Bull Put n=29, +$11,0 por trade; Bull Call n=5,
+  −$205,0. n=5 no refuta, pero no la respalda.
+- **DIR-5**: 35 bloqueos el 22-dic (16 antes de la caída, 19 cerca del mínimo). Sin valorar en dinero: falta su sombra.
+- **TENDENCIA antes de las 10:00 ET**: v2 n=13, 6 ganan, −$425. Corte mirado después de ver los datos y muestra chica.
+
+**Posibles correcciones (bugs, no esperan ventana):**
+
+1. **Urgente.** `tex-1798038588492` (TENDENCIA 7335/7345, venció el 23-dic) sigue `filled` al cierre de esta revisión. El
+   24-dic bloqueó TENDENCIA (41 registros) e IC 0DTE (35). Si no se cierra, el lunes 28 arranca igual. El chequeo de
+   posición abierta no mira el vencimiento.
+2. MEDIODIA repite el filtro del dominante cada minuto hasta las 12:45: el 22-dic dijo no a las 12:30 y entró a las 12:31.
+3. `CLIC_REAL` evalúa con el contexto vacío y anota «NaN:00 ET» (6.092 filas el 23-dic).
+4. `calidad_datos.py`: UTC−4 fijo, `embudoPrevio` vacío y lectura del log con tope. Tercera semana sin comparativa del motor.
+
+**Calidad del dato:** spot fresco (motor: n=1.230, mediana 1 s, p90 3 s, máx 12 s, 0 sobre 120 s; los cinco partes diarios,
+0 sobre 120 s). Sellos 128 de 550, los mismos de siempre. Sin libro: los mismos 5. `CIERRE_PRE_CLOSE_30MIN` sin fuente ni
+edad de cotización 19 de 25 (antes 18 de 21). Sin premercado el 18 y el 23-dic: el freno dejó pasar todo.
+
+**Para la Torre de Control (no es mío):** `paraLaTorre` 0 rechazos y 0 desacuerdos. Corte de TastyTrade del 23-dic
+(recuperado), vigilante del clic maestro sin latido desde las 10:25 del 24-dic, lectura temprana de noticias fallando,
+Sigma sin lecturas desde el 30-nov.
+
 ### 2026-12-17 (bis) · revisión SEMANAL del jueves, 11 a 17-dic — SIN PROPUESTA
 
 ⚠️ **El embudo semanal del motor no sirve como semana**: el log de 5.000 filas arranca el 16-dic 14:35 ET (el motor
@@ -3610,3 +3659,6 @@ Simulación real de B (`simularDia`, 30-nov → 18-dic, esquema de noche viejo),
 | +2 o más | 7 | 57 % | −$105 | 0,87 |
 
 Propuesta a evaluar: tope de re-entradas de B en **+1** (de día). Ahorro en la muestra: ~$105 con 7 operaciones, no concluyente. La opción del desplegable (mostrar las re-entradas) **no cambia**: es solo pantalla.
+
+## Reversión de apertura en observación (25-dic-2026)
+Backtest de 2 años con el ES de Databento: 245 trades, **−$1.559** con la regla actual. Con z-score y vida media OU (reels de Instagram) la mejor variante dio −$252, sin mejora estable. Guillermo: *"si, dejala corriendo"*. Sigue en la demo sin cambios. **Revisar a fin de enero de 2027** contra el backtest; si sigue perdiendo, proponer pausarla (viernes o sábado). Informe: `01_Sigma\mentoria alejandro\estrategias automatizadas\04_reversion a la media\gap_apertura_ema10_2m\backtest_2026-12-25_zscore_ou\RESULTADO.md`.

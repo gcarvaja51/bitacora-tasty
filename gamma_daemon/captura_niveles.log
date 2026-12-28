@@ -4682,3 +4682,698 @@ TimeoutError: Navigation timeout of 90000 ms exceeded
 Node.js v24.15.0
 [Thu 12/03/2026 15:41:51.60] Terminado con codigo 1 
 [Thu 12/03/2026 15:41:51.62] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Fri 12/04/2026  9:45:01.63] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Fri 12/04/2026  9:46:44.62] Terminado con codigo 1 
+[Fri 12/04/2026  9:46:44.63] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Fri 12/04/2026 15:40:01.52] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Fri 12/04/2026 15:41:49.14] Terminado con codigo 1 
+[Fri 12/04/2026 15:41:49.14] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Mon 12/07/2026  9:45:01.80] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+a capturar: SPX, GAP, NU, F, NIO
+
+[SPX]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-07  maxPain=7350  MVS=7300  cw=7300  pw=7250
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-11  maxPain=7375  MVS=7300  cw=7300  pw=7200
+
+[GAP]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2026-12-11  maxPain=23  MVS=23  cw=22  pw=21
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[NU]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2026-12-11  maxPain=12.5  MVS=12.5  cw=13  pw=12
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[F]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2026-12-11  maxPain=12  MVS=12  cw=12  pw=11.5
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[NIO]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2026-12-11  maxPain=2.5  MVS=2.5  cw=2.5  pw=null
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[captura] Sigma restaurado a SPX + vencimiento del dia
+[Mon 12/07/2026  9:47:42.62] Terminado con codigo 0 
+[Mon 12/07/2026 15:40:01.74] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+a capturar: SPX, GAP, NU, F, NIO
+
+[SPX]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-07  maxPain=7350  MVS=7220  cw=7220  pw=7210
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-11  maxPain=7375  MVS=7300  cw=7300  pw=7200
+
+[GAP]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2026-12-11  maxPain=23  MVS=21  cw=21  pw=19
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[NU]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2026-12-11  maxPain=12.5  MVS=12.5  cw=13  pw=12
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[F]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2026-12-11  maxPain=12  MVS=12  cw=12.5  pw=12
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[NIO]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2026-12-11  maxPain=2.5  MVS=2.5  cw=2.5  pw=null
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[captura] Sigma restaurado a SPX + vencimiento del dia
+[Mon 12/07/2026 15:42:40.40] Terminado con codigo 0 
+[Tue 12/08/2026  9:45:02.04] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Tue 12/08/2026  9:46:45.44] Terminado con codigo 1 
+[Tue 12/08/2026  9:46:45.45] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Tue 12/08/2026 15:40:02.37] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Tue 12/08/2026 15:42:03.79] Terminado con codigo 1 
+[Tue 12/08/2026 15:42:03.79] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Wed 12/09/2026  9:45:02.61] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Wed 12/09/2026  9:46:58.23] Terminado con codigo 1 
+[Wed 12/09/2026  9:46:58.24] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Thu 12/10/2026  9:45:01.70] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Thu 12/10/2026  9:46:44.96] Terminado con codigo 1 
+[Thu 12/10/2026  9:46:44.98] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Thu 12/10/2026 15:40:02.17] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Thu 12/10/2026 15:41:49.72] Terminado con codigo 1 
+[Thu 12/10/2026 15:41:49.74] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Fri 12/11/2026  9:45:02.25] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Fri 12/11/2026  9:46:52.34] Terminado con codigo 1 
+[Fri 12/11/2026  9:46:52.58] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Fri 12/11/2026 15:40:02.66] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Fri 12/11/2026 15:41:54.13] Terminado con codigo 1 
+[Fri 12/11/2026 15:41:54.15] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Mon 12/14/2026  9:45:02.13] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Mon 12/14/2026  9:46:53.63] Terminado con codigo 1 
+[Mon 12/14/2026  9:46:53.63] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Mon 12/14/2026 15:40:01.72] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+a capturar: SPX, VIX, NU, RKLB, GAP, F, NIO
+
+[SPX]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-14  maxPain=7170  MVS=7010  cw=7010  pw=7000
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-18  maxPain=7345  MVS=7000  cw=7100  pw=7000
+
+[VIX]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  VIX    exp=2026-12-16  maxPain=21  MVS=25  cw=25  pw=23
+   (sin chip de viernes disponible)
+
+[NU]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2026-12-18  maxPain=12.5  MVS=13  cw=13  pw=12
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[RKLB]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  RKLB   exp=2026-12-18  maxPain=54  MVS=60  cw=60  pw=55
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[GAP]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2026-12-18  maxPain=21  MVS=20  cw=20  pw=19
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[F]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2026-12-18  maxPain=12  MVS=11.67  cw=11.67  pw=11
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[NIO]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2026-12-18  maxPain=2.5  MVS=3  cw=3  pw=2.5
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[captura] Sigma restaurado a SPX + vencimiento del dia
+ERROR: The process with PID 34440 (child process of PID 3600) could not be terminated.
+Reason: There is no running instance of the task.
+[Mon 12/14/2026 15:43:30.42] Terminado con codigo 0 
+[Tue 12/15/2026  9:45:02.15] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Tue 12/15/2026  9:47:01.09] Terminado con codigo 1 
+[Tue 12/15/2026  9:47:01.12] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Tue 12/15/2026 15:40:02.70] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Tue 12/15/2026 15:41:57.29] Terminado con codigo 1 
+[Tue 12/15/2026 15:41:57.30] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Wed 12/16/2026  9:45:02.59] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+a capturar: SPX, NU, GAP, VIX, F, RKLB, NIO
+
+[SPX]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-16  maxPain=7030  MVS=6900  cw=7000  pw=6900
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-18  maxPain=7030  MVS=6900  cw=7000  pw=6900
+
+[NU]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2026-12-18  maxPain=12.5  MVS=13  cw=13  pw=12.5
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[GAP]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2026-12-18  maxPain=21  MVS=20  cw=20  pw=19
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[VIX]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  VIX    exp=2026-12-16  maxPain=21  MVS=25  cw=25  pw=24.5
+   (sin chip de viernes disponible)
+
+[F]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2026-12-18  maxPain=11.67  MVS=11.67  cw=11.67  pw=11
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[RKLB]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  RKLB   exp=2026-12-18  maxPain=54  MVS=55  cw=55  pw=50
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[NIO]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2026-12-18  maxPain=2.5  MVS=2.5  cw=null  pw=2.5
+   (el vencimiento del dia YA es el viernes: no se duplica)
+
+[captura] Sigma restaurado a SPX + vencimiento del dia
+ERROR: The process with PID 28392 (child process of PID 54612) could not be terminated.
+Reason: There is no running instance of the task.
+[Wed 12/16/2026  9:48:42.83] Terminado con codigo 0 
+[Wed 12/16/2026 15:40:02.16] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Wed 12/16/2026 15:41:48.99] Terminado con codigo 1 
+[Wed 12/16/2026 15:41:49.01] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Thu 12/17/2026  9:45:04.95] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Thu 12/17/2026  9:47:01.80] Terminado con codigo 1 
+[Thu 12/17/2026  9:47:02.46] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Thu 12/17/2026 15:40:02.11] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Thu 12/17/2026 15:41:56.06] Terminado con codigo 1 
+[Thu 12/17/2026 15:41:56.06] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Fri 12/18/2026  9:45:01.69] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Fri 12/18/2026  9:46:50.47] Terminado con codigo 1 
+[Fri 12/18/2026  9:46:50.47] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Fri 12/18/2026 15:40:05.21] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/common/CallbackRegistry.js:77
+            this._reject(callback, new TargetCloseError('Target closed'));
+                                   ^
+
+TargetCloseError: Protocol error (Page.navigate): Target closed
+    at CallbackRegistry.clear (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/common/CallbackRegistry.js:77:36)
+    at CdpCDPSession._onClosed (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/CDPSession.js:105:25)
+    at #onClose (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Connection.js:171:21)
+    at WebSocket.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/node/NodeWebSocketTransport.js:43:30)
+    at callListener (C:\Users\gcarv\Documents\CARPETA PERSONAL\01. guillermo carvajal\01. Trading\Bitacoras\bitacora-tasty-futuros\gamma_daemon\node_modules\ws\lib\event-target.js:290:14)
+    at WebSocket.onClose (C:\Users\gcarv\Documents\CARPETA PERSONAL\01. guillermo carvajal\01. Trading\Bitacoras\bitacora-tasty-futuros\gamma_daemon\node_modules\ws\lib\event-target.js:220:9)
+    at WebSocket.emit (node:events:509:28)
+    at WebSocket.emitClose (C:\Users\gcarv\Documents\CARPETA PERSONAL\01. guillermo carvajal\01. Trading\Bitacoras\bitacora-tasty-futuros\gamma_daemon\node_modules\ws\lib\websocket.js:279:10)
+    at Receiver.receiverOnFinish (C:\Users\gcarv\Documents\CARPETA PERSONAL\01. guillermo carvajal\01. Trading\Bitacoras\bitacora-tasty-futuros\gamma_daemon\node_modules\ws\lib\websocket.js:1228:20)
+    at Receiver.emit (node:events:509:28) {
+  cause: ProtocolError
+      at <instance_members_initializer> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/common/CallbackRegistry.js:97:14)
+      at new Callback (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/common/CallbackRegistry.js:101:16)
+      at CallbackRegistry.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/common/CallbackRegistry.js:20:26)
+      at Connection._rawSend (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Connection.js:89:26)
+      at CdpCDPSession.send (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/CDPSession.js:65:33)
+      at navigate (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:170:51)
+      at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:148:17)
+      at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+      at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+      at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+}
+
+Node.js v24.15.0
+[Fri 12/18/2026 15:40:26.29] Terminado con codigo 1 
+[Fri 12/18/2026 15:40:26.34] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Mon 12/21/2026  9:45:01.38] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Mon 12/21/2026  9:46:55.18] Terminado con codigo 1 
+[Mon 12/21/2026  9:46:55.18] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Mon 12/21/2026 17:39:04.91] Iniciando captura de niveles 
+[sigma] no se pudo limpiar el perfil (spawnSync powershell.exe ETIMEDOUT) -- se intenta lanzar igual
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Mon 12/21/2026 17:41:42.76] Terminado con codigo 1 
+[Mon 12/21/2026 17:41:42.77] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Tue 12/22/2026  9:45:01.82] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Tue 12/22/2026  9:46:54.72] Terminado con codigo 1 
+[Tue 12/22/2026  9:46:54.72] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Tue 12/22/2026 15:40:02.75] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Tue 12/22/2026 15:42:21.24] Terminado con codigo 1 
+[Tue 12/22/2026 15:42:21.24] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Wed 12/23/2026  9:45:01.49] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Wed 12/23/2026  9:46:53.54] Terminado con codigo 1 
+[Wed 12/23/2026  9:46:53.55] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Wed 12/23/2026 15:40:01.43] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+a capturar: SPX
+
+[SPX]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-23  maxPain=7275  MVS=7365  cw=7365  pw=7360
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2027-01-08  maxPain=7200  MVS=7400  cw=7400  pw=7150
+
+[captura] Sigma restaurado a SPX + vencimiento del dia
+[Wed 12/23/2026 15:41:46.41] Terminado con codigo 0 
+[Thu 12/24/2026  9:45:01.22] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+a capturar: SPX, GAP, F, NU, NIO
+
+[SPX]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-24  maxPain=7300  MVS=7400  cw=7425  pw=7400
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2027-01-08  maxPain=7200  MVS=7400  cw=7600  pw=7150
+
+[GAP]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2026-12-24  maxPain=19.5  MVS=20  cw=20  pw=19
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2027-01-08  maxPain=19  MVS=19  cw=20.5  pw=18
+
+[F]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2026-12-24  maxPain=12  MVS=12.5  cw=13  pw=12.5
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2027-01-08  maxPain=12  MVS=12.5  cw=13  pw=12.5
+
+[NU]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2026-12-24  maxPain=12  MVS=13.5  cw=13.5  pw=13
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2027-01-08  maxPain=12.5  MVS=13.5  cw=13.5  pw=13
+
+[NIO]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2026-12-24  maxPain=2.5  MVS=2.5  cw=null  pw=2.5
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2027-01-08  maxPain=2.5  MVS=2.5  cw=null  pw=2.5
+
+[captura] Sigma restaurado a SPX + vencimiento del dia
+[Thu 12/24/2026  9:47:37.54] Terminado con codigo 0 
+[Thu 12/24/2026 15:40:01.23] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+a capturar: SPX, GAP, F, NU, NIO
+
+[SPX]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2026-12-24  maxPain=7300  MVS=7435  cw=7435  pw=7430
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  SPX    exp=2027-01-08  maxPain=7200  MVS=7400  cw=7600  pw=7400
+
+[GAP]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2026-12-24  maxPain=19.5  MVS=19  cw=20  pw=19
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2027-01-08  maxPain=19  MVS=19  cw=20.5  pw=18
+
+[F]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2026-12-24  maxPain=12  MVS=12.5  cw=13  pw=12.5
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2027-01-08  maxPain=12  MVS=12.5  cw=13  pw=12.5
+
+[NU]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2026-12-24  maxPain=12  MVS=13.5  cw=13.5  pw=13
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2027-01-08  maxPain=12.5  MVS=13.5  cw=13.5  pw=13
+
+[NIO]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2026-12-24  maxPain=2.5  MVS=2.5  cw=null  pw=2.5
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2027-01-08  maxPain=2.5  MVS=2.5  cw=null  pw=2.5
+
+[captura] Sigma restaurado a SPX + vencimiento del dia
+[Thu 12/24/2026 15:42:17.94] Terminado con codigo 0 
+[Fri 12/25/2026  9:45:01.19] Iniciando captura de niveles 
+[captura] SALTA — hoy no hay mercado (feriado). Con --forzar se captura igual.
+[Fri 12/25/2026  9:45:05.51] Terminado con codigo 0 
+[Fri 12/25/2026 15:40:01.20] Iniciando captura de niveles 
+[captura] SALTA — hoy no hay mercado (feriado). Con --forzar se captura igual.
+[Fri 12/25/2026 15:40:09.04] Terminado con codigo 0 

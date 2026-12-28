@@ -1,0 +1,19 @@
+{
+ "vela5mCierra": "11:30 p. m.",
+ "cierre": 7456.25,
+ "lado": "arriba",
+ "respuesta": {
+  "ok": true,
+  "cuenta": "todas",
+  "accion": "reanudar",
+  "hechas": [
+   "A",
+   "B",
+   "C",
+   "D",
+   "D2",
+   "D4"
+  ],
+  "stops": []
+ }
+}

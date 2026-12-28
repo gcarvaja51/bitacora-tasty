@@ -993,3 +993,352 @@ Listo el informe de cierre del jueves 3-dic. Es la corrida del mismo día, no un
 No envié nada a nadie, no toqué TradingView y cerré la pestaña de Chrome que abrí para Investing.
 [Thu 12/03/2026 16:22:02.23] Finalizado (codigo 0) 
  
+[Fri 12/04/2026 16:15:01.88] Iniciando cierre del dia de 2026-12-04 
+El informe del cierre de hoy está guardado: `documentos premercado\12042026_cierre del dia.docx`, a las 16:19 ET. Es la corrida del mismo día, no una recuperación.
+
+- **Calendario:** `esDiaDeMercado('2026-12-04')` dio `true` y no había un informe previo de esta fecha. La próxima sesión es el lunes 7 de diciembre.
+- **Investing, pestaña Hoy:** al cierre seguían solo los tres datos de empleo de las 08:30 que ya tenía el premercado. No apareció ningún 3 estrellas a las 10:15 o después, así que **hoy no es D19 y el día suma a la asertividad**.
+- **Investing, para el lunes:** la pestaña Mañana cae en sábado, así que leí la de Próxima semana. El lunes 7 no tiene eventos de 3 estrellas, así que **no es D19 y se puede operar**. El miércoles 9 es D19 por el FOMC de las 14:00.
+- **Sigma:** hoy tampoco hubo lectura. El `lastLevels` más reciente sigue siendo el del lunes 30-nov a las 09:59 ET, con una cadena ya vencida, así que no lo usé. El daemon sigue en modo degradado, sin ningún ciclo registrado desde el 2-dic a las 12:43 ET. **Son cinco días seguidos sin Sigma.** El informe lo dice y toma como referencia el cálculo propio del premercado.
+- **Registro:**
+  - En `premercado_hipotesis_log.json` quedaron cargados `resultado` y `llamada_siguiente` en la entrada del 4-dic, con `para_fecha` 2026-12-07. Hice backup antes: `.bak_20261204_cierre`.
+  - En `control_premercado.xlsx` añadí el "CIERRE DEL DÍA" al Detalle de la fila 117, también con backup previo: `_bak_20261204_cierre.xlsx`.
+- **Scripts:** `control premercado\datos_12042026.py` y `cierre_12042026.py`, armados sobre los del 3-dic con las rutas hechas con `os.path.join`.
+- **Base para tu pantalla:** `base_sp500` sigue fallando, así que usé la última base medida (+0,07, del 2-dic). Redondeada da 0.
+
+No envié nada a nadie, no toqué TradingView y cerré la pestaña de Chrome que abrí para Investing.
+[Fri 12/04/2026 16:20:14.41] Finalizado (codigo 0) 
+ 
+[Mon 12/07/2026 16:50:53.47] Iniciando cierre del dia de 2026-12-07 
+El informe Cierre del día del lunes 7-dic está generado. Es la corrida del mismo día (16:57 ET), no una recuperación.
+
+- **Archivo:** `documentos premercado\12072026_cierre del dia.docx`. Solo Word, sin PDF. No existía antes, así que no se sobrescribió nada.
+- **Calendario NYSE:** `esDiaDeMercado('2026-12-07')` = true. La próxima sesión es el martes 8-dic.
+- **D19:** en Investing (filtro EE.UU., 3★), la pestaña Hoy sigue sin eventos al cierre y la de Mañana (martes 8-dic) también está vacía. Ningún día es D19. El FOMC es el miércoles.
+- **Sigma:** hoy no hay lectura. El `lastLevels` más reciente es del 30-nov a las 09:59 ET, de una cadena ya vencida, y no lo usé. El daemon sigue degradado, con 10 fallos y ningún ciclo desde el 2-dic. Se lo dije así en el informe y usé como referencia del tono el cálculo propio del premercado.
+- **Log:** antes de tocar `premercado_hipotesis_log.json` hice el backup `.bak_20261207_cierre`. Llené `resultado` y `llamada_siguiente` (`para_fecha` 2026-12-08). La llamada del viernes no la toqué: su resultado lo completa el premercado de mañana, igual que en los cierres anteriores.
+- **Excel:** antes de tocar `control_premercado.xlsx` hice el backup `_bak_20261207_cierre`. La línea "CIERRE DEL DÍA" va en la fila 118.
+- **Script:** `control premercado\cierre_12072026.py`, hecho sobre el molde `cierre_12042026.py`, con rutas armadas con `os.path.join`.
+
+No abrí TradingView, no envié nada a nadie y cerré la pestaña de Chrome que usé.
+[Mon 12/07/2026 16:57:21.64] Finalizado (codigo 0) 
+ 
+[Tue 12/08/2026 16:15:04.49] Iniciando cierre del dia de 2026-12-08 
+Listo: el informe de cierre del martes 8 de diciembre de 2026 está generado. Es la corrida del mismo día (16:21 ET), no una recuperación.
+
+- **Archivo:** `documentos premercado\12082026_cierre del dia.docx`. Solo Word, con el formato del de ayer. No existía antes, así que no se sobrescribió nada. Revisé el texto del Word después de guardarlo.
+- **Mercado:** el calendario NYSE confirma que hoy hubo sesión, y la próxima es el miércoles 9-dic.
+- **Investing (en Chrome):**
+  - **Hoy:** no hay ningún 3 estrellas. Hoy no es D19 y suma a la asertividad.
+  - **Mañana:** hay crudo a las 10:30 y FOMC a las 14:00, así que **el miércoles es D19, día sin trade**. La llamada queda escrita solo para medir la lectura.
+- **Sigma:** sigue sin lectura. El `lastLevels` más reciente es del 30-nov a las 09:59 ET, ya vencido, y el daemon lleva 10 fallos seguidos sin registrar ciclos desde el 2-dic. Lo dice el informe, y para el tono uso el cálculo propio del premercado de esta mañana.
+- **Registros:** guardé `resultado` y `llamada_siguiente` (para el 2026-12-09) en `premercado_hipotesis_log.json`, y añadí el "CIERRE DEL DÍA" a la fila 119 del Excel de control. Hice backup de los dos antes (`_bak_20261208_cierre`).
+- **Script:** `control premercado\cierre_12082026.py`, con las rutas armadas con `os.path.join`.
+
+No envié nada a nadie, no toqué TradingView y no hice PDF. Abrí una pestaña propia en Chrome para leer Investing y la cerré al terminar.
+[Tue 12/08/2026 16:21:43.76] Finalizado (codigo 0) 
+ 
+[Wed 12/09/2026 16:50:53.50] Iniciando cierre del dia de 2026-12-09 
+Listo: el informe del cierre del miércoles 9 de diciembre está generado. Es la corrida del mismo día (16:55 ET), no una recuperación.
+
+- **Archivo:** `documentos premercado\12092026_cierre del dia.docx`. Solo Word, con el formato del de ayer. No existía antes, así que no se sobrescribió nada.
+- **Mercado:** el calendario NYSE confirma que hoy hubo sesión, y la próxima es el jueves 10-dic.
+- **Investing (en Chrome):**
+  - **Hoy:** aparecen los mismos 6 eventos de 3★ que tenía el premercado, ninguno nuevo. El día ya era D19 (crudo a las 10:30 y FOMC a las 14:00), así que **no suma a la asertividad**.
+  - **Mañana:** solo IPC y subsidios a las 08:30, antes de la apertura. **El jueves no es D19: es día de trade.**
+- **Resultado:** el favorito del premercado (bajista, 40 %) llegó a T1 y T2 con el FOMC, así que el acierto es **SÍ**. Por la tercera vela es **NO**: la hipótesis activa era la alcista y se invalidó sin llegar a T1. La llamada de ayer **falló**: se activó, pero se invalidó cuando estaba a 7 puntos de T1.
+- **Sigma:** sigue sin lectura. El `lastLevels` más reciente es del 30-nov a las 09:59 ET, ya vencido, y el daemon lleva 10 fallos seguidos sin registrar ciclos desde el 2-dic. Lo dice el informe, y para el tono usé el cálculo propio del premercado.
+- **Llamada para el jueves:** alcista con 50 % de convicción. Se activa con un cierre de 15m sobre 7.270 y se invalida con uno bajo 7.235. T1 7.285, T2 7.350.
+- **Corrección antes de cerrar:** en un argumento a favor de la llamada había escrito que el ES fuera de hora quedaba "algo sobre el cierre". Al guardar, ese dato ya estaba en 7.282: la implícita es ≈7.274, **16 puntos sobre el cierre y ya por encima de la activación**. Corregí esa frase en el Word y en el log. Los niveles de la llamada no cambiaron.
+- **Registros:** guardé `resultado` y `llamada_siguiente` (para el 2026-12-10) en `premercado_hipotesis_log.json`, y añadí el "CIERRE DEL DÍA" a la fila 120 del Excel de control. Hice backup de los dos antes (`_bak_20261209_cierre`).
+- **Script:** `control premercado\cierre_12092026.py` (más `datos_12092026.py`), con las rutas armadas con `os.path.join`.
+
+No envié nada a nadie, no toqué TradingView y no hice PDF. Abrí una pestaña propia en Chrome para leer Investing y la cerré al terminar.
+[Wed 12/09/2026 16:59:01.80] Finalizado (codigo 0) 
+ 
+[Thu 12/10/2026 16:15:04.65] Iniciando cierre del dia de 2026-12-10 
+El informe de cierre del jueves 10-dic está guardado en `documentos premercado\12102026_cierre del dia.docx`. Es la corrida del mismo día, no una recuperación, y la hora del informe es 16:20 ET.
+
+- **Mercado:** el calendario NYSE confirma que hoy hubo sesión. La próxima es el viernes 11-dic.
+- **Investing (en Chrome):**
+  - **Hoy:** salen los mismos 4 eventos de 3★ que tenía el premercado, todos a las 08:30. No apareció ninguno a las 10:15 o después, así que hoy no es D19 y **suma a la asertividad**.
+  - **Mañana:** Investing dice «No hay eventos programados». **El viernes no es D19: es día de trade.**
+- **Resultado:**
+  - **Favorito del premercado:** el bajista (42 %) llegó a T1 y T2 y nunca se invalidó. El acierto es **SÍ**.
+  - **Alcista:** también llegó a T1 y T2 antes de invalidarse.
+  - **Tercera vela:** al cierre de la vela de las 10:00 no quedaba ninguna hipótesis activa, así que no tiene calificación.
+  - **Llamada de ayer (alcista):** **no se activó**. El cierre de 15m más alto fue 7.246, y la activación pedía un cierre sobre 7.270.
+- **Sigma:** sigue sin lectura. El `lastLevels` más reciente es del 30-nov a las 09:59 ET y esa cadena ya venció. El daemon lleva 10 fallos seguidos y no registra ciclos desde el 2-dic. El informe lo dice, y para el tono usé el cálculo propio del premercado.
+- **Llamada para el viernes:** bajista con 50 % de convicción. Se activa con un cierre de 15m bajo 7.035 y se invalida con uno sobre 7.070. T1 7.015, T2 7.005. Con el ES fuera de hora, la apertura implícita queda plana, en ≈7.045.
+- **Registros:** guardé `resultado` y `llamada_siguiente` (para el 2026-12-11) en `premercado_hipotesis_log.json`, y añadí el "CIERRE DEL DÍA" a la fila 121 del Excel de control. Antes hice backup de los dos (`_bak_20261210_cierre`).
+- **Script:** `control premercado\cierre_12102026.py` (más `datos_12102026.py`), con las rutas armadas con `os.path.join`. Como molde usé el script del 9-dic de `control premercado\`, que es el más reciente. El que está en `scripts\` del skill es de septiembre.
+
+No envié nada a nadie, no toqué TradingView y no hice PDF. Para leer Investing abrí una pestaña propia en Chrome y la cerré al terminar.
+[Thu 12/10/2026 16:20:44.88] Finalizado (codigo 0) 
+ 
+[Fri 12/11/2026 16:15:04.68] Iniciando cierre del dia de 2026-12-11 
+Warning: this sign-in ends between 2026-12-18 and 2026-12-21 (in 7 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+El informe de cierre del viernes 11-dic está guardado en `documentos premercado\12112026_cierre del dia.docx`. Es la corrida del mismo día, no una recuperación, y la hora del informe es 16:19 ET.
+
+- **Mercado:** el calendario NYSE confirma que hoy hubo sesión. La próxima es el lunes 14-dic.
+- **Investing (en Chrome):**
+  - **Hoy:** dice «No hay eventos programados». No apareció ningún 3★ a las 10:15 o después, así que hoy no es D19 y **suma a la asertividad**.
+  - **Lunes:** la pestaña «Mañana» cae en sábado, así que leí «Próxima semana». El lunes no tiene eventos de 3★: **no es D19, es día de trade**. El miércoles 16 sí lo será, porque el crudo de la AIE sale a las 10:30.
+- **El día:**
+  - **Precios:** abrió en 7.036, marcó el mínimo en 7.029 (10:00) y el máximo en 7.125 (11:30), y cerró en 7.066 (+20, +0,28 %).
+  - **VIX:** pasó de 26,3 a 23,7.
+- **Resultado:**
+  - **Favorito del premercado:** el bajista (40 %) **nunca se activó**. El cierre de 15m más bajo fue 7.034, a 2 puntos de la activación. El acierto es **NO**.
+  - **Alcista (29 %):** se validó con T1 y T2 y no se invalidó.
+  - **Tercera vela:** al cierre de la vela de las 10:00 la activa era la neutral, que se rompió a las 10:45. También es **NO**.
+  - **Llamada de ayer (bajista bajo 7.035):** no se activó.
+- **Sigma:** sigue sin lectura. El `lastLevels` más reciente es del 30-nov a las 09:59 ET y esa cadena ya venció. El daemon lleva 10 fallos seguidos y no registra ciclos desde el 2-dic. El informe lo dice, y para el tono usé el cálculo propio del premercado.
+- **Llamada para el lunes:** bajista con 45 % de convicción.
+  - Se activa con un cierre de 15m bajo 7.060 y se invalida con uno sobre 7.090. T1 7.030, T2 7.005.
+  - El cruce EMA10/20 de 15m volvió a bajista desde la vela de las 15:00.
+  - Con el ES fuera de hora, la apertura implícita provisoria es ≈7.073 (+7).
+- **Registros:** guardé `resultado` y `llamada_siguiente` (para el 2026-12-14) en `premercado_hipotesis_log.json`, y añadí el «CIERRE DEL DÍA» a la fila 122 del Excel de control. Antes hice backup de los dos (`_bak_20261211_cierre`).
+- **Script:** `control premercado\cierre_12112026.py` (más `datos_12112026.py`), con las rutas armadas con `os.path.join`. Como molde usé el del 10-dic, porque el de `scripts\` del skill es de septiembre.
+
+No envié nada a nadie, no toqué TradingView y no hice PDF. Para leer Investing abrí una pestaña propia en Chrome y la cerré al terminar.
+[Fri 12/11/2026 16:19:33.68] Finalizado (codigo 0) 
+ 
+[Mon 12/14/2026 16:15:04.74] Iniciando cierre del dia de 2026-12-14 
+Warning: this sign-in ends between 2026-12-18 and 2026-12-21 (in 4 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+Listo el cierre del día del lunes 14-dic. Es la corrida del mismo día, no una recuperación: hubo mercado según `calendario_nyse` y el informe no existía.
+
+**Archivos que toqué:**
+- `documentos premercado\12142026_cierre del dia.docx`: solo Word, hora del informe 16:19 ET. El script es `control premercado\cierre_12142026.py` y lo armé con el molde del 11-dic.
+- `premercado_hipotesis_log.json`: llené `resultado` y `llamada_siguiente` en la entrada del 14-dic, con `para_fecha` 2026-12-15. Antes hice el backup `.bak_20261214_cierre`.
+- `control_premercado.xlsx`: añadí el "CIERRE DEL DÍA" al Detalle de la fila 123. Backup en `_bak_20261214_cierre.xlsx`.
+
+**Lo que tienes que saber:**
+- **La apertura implícita del premercado de hoy salió mal.** Dio 7.136 y el SPX abrió en 7.081. En la vela de las 05:30, la serie ES=F de Yahoo saltó unos 72 puntos. La diferencia ES−SPX pasó de 3,9 el viernes a 66,2 hoy, y todo indica que fue un cambio de contrato en la serie, no un movimiento del mercado. El cierre ya usa el 66,2. Mañana el premercado tiene que usar ese mismo valor y no el 3,93: no lo cambié porque ese informe no se toca.
+- **Sigma sigue sin datos nuevos.** En `status.json`, la última lectura de Sigma (`lastLevels`) es del 30-nov y el daemon está degradado desde el 2-dic. Por eso usé de referencia el cálculo propio del premercado y lo digo en el informe.
+- **Investing:** en la pestaña Hoy no hubo ningún 3 estrellas, así que hoy no es D19. En la pestaña Mañana solo aparece el IPP a las 08:30 ET, que es antes de las 10:15, así que el martes tampoco es D19.
+
+No envié nada a nadie, no hice PDF y no toqué TradingView. Para leer Investing abrí una pestaña propia en Chrome y la cerré al terminar.
+[Mon 12/14/2026 16:19:44.51] Finalizado (codigo 0) 
+ 
+[Tue 12/15/2026 16:15:04.20] Iniciando cierre del dia de 2026-12-15 
+Warning: this sign-in ends between 2026-12-18 and 2026-12-21 (in 3 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+El cierre del martes 15 de diciembre está en `documentos premercado\12152026_cierre del dia.docx`, solo en Word. Lo generé a las 16:22 ET y es la corrida del mismo día, no una recuperación: `esDiaDeMercado` dijo que sí hubo mercado y el informe no existía.
+
+**Lo que tienes que saber primero:**
+- **Hoy no hubo premercado.** La corrida automática no arrancó entre 08:15 y 09:05 ET. En el log del lanzador solo hay dos SKIP fuera de esa ventana (07:30 y 09:21 ET), sin paquete del colector ni documento. Es lo mismo que pasó el 16, el 19 y el 21 de octubre, y no sé por qué no corrió. Hice lo mismo que esos días: creé la entrada mínima `sin_premercado` en el log y la fila "No generado" en el Excel.
+- **Sigma sigue sin lectura.** En `status.json`, el `lastLevels` más reciente es del 30-nov a las 09:59 ET, de una cadena ya vencida. El daemon está degradado desde el 2-dic con 10 fallos seguidos. Como tampoco corrió el premercado, hoy no hay ni el cálculo propio de los muros.
+
+**El día y la calificación:**
+- **El mercado:** abrió en 7.019, con un gap de +34 que se devolvió desde la primera vela. Cerró en 6.893, en el mínimo por segundo día seguido: −91 puntos (−1,30 %). Es el cierre más bajo desde el 13 de abril y quedó a 10 puntos del piso del 20-nov (6.883).
+- **¿Acertamos?:** NO APLICA. Sin premercado no hay favorito que calificar, así que el día no suma ni resta.
+- **La llamada del lunes para hoy** (BAJISTA bajo 6.980) se cumplió con T1 y T2. Se activó en la tercera vela (cierre 6.955) y no se invalidó.
+
+**Investing:**
+- **Pestaña Hoy:** el único 3 estrellas fue el IPP de las 08:30 (−0,1 %, igual al pronóstico). No apareció nada a las 10:15 ET o después, así que hoy no fue D19.
+- **Pestaña Mañana:** ventas minoristas a las 08:30, PMI a las 09:45 y crudo de la AIE a las 10:30. **El miércoles es D19 por el crudo: día sin trade.**
+
+**Llamada para el miércoles 16:** BAJISTA, convicción 52 %, y queda solo de registro porque es D19.
+
+| | Nivel |
+|---|---|
+| Se activa con | cierre de 15m bajo 6.880 |
+| Se invalida con | cierre de 15m sobre 6.935 |
+| T1 | 6.850 |
+| T2 | 6.820 |
+
+**Archivos:**
+- **Log de hipótesis:** en la entrada nueva del 15-dic llené `resultado` y `llamada_siguiente`, con `para_fecha` 2026-12-16. Antes hice el backup `.bak_20261215_cierre`.
+- **Excel de control:** añadí la fila 124. Backup en `_bak_20261215_cierre.xlsx`.
+- **Script:** `control premercado\cierre_12152026.py`, armado con el molde del 14-dic.
+
+**Dos cosas sobre cómo lo armé:**
+- **De dónde salen T1 y T2:** debajo de 6.880 no hay memoria de 15m desde septiembre. Por eso los saqué del diario de abril: el máximo del 10-abr y los cierres del 9 y 10 de abril.
+- **Una corrección:** la primera versión del documento decía "cinco caídas fuertes en seis sesiones". Al revisar las velas diarias vi que son tres en cuatro sesiones y lo corregí en el .docx antes de terminar.
+
+Anoté en la memoria que hoy no corrió el premercado, para que se revise. No envié nada a nadie, no hice PDF y no toqué TradingView. Para leer Investing abrí una pestaña propia en Chrome y la cerré al terminar.
+[Tue 12/15/2026 16:23:16.01] Finalizado (codigo 0) 
+ 
+[Wed 12/16/2026 16:15:03.29] Iniciando cierre del dia de 2026-12-16 
+Warning: this sign-in ends between 2026-12-18 and 2026-12-21 (in 2 days at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+El informe de cierre del 16-dic está generado. Es la corrida del mismo día, no una recuperación: el 16-dic hubo mercado según `calendario_nyse` y el `.docx` todavía no existía.
+
+**Archivo:** `documentos premercado\12162026_cierre del dia.docx`, generado a las 16:22 ET. Solo Word, sin PDF.
+
+**Registro:**
+- **Log de hipótesis:** en la entrada del 16-dic llené `resultado` y `llamada_siguiente`, con `para_fecha` 2026-12-17. Antes hice el backup `.bak_20261216_cierre`.
+- **Excel de control:** añadí el "CIERRE DEL DÍA" en la fila 125. Backup en `_bak_20261216_cierre.xlsx`.
+- **Script:** `control premercado\cierre_12162026.py`, armado con el molde del 15-dic, con rutas por `os.path.join`.
+
+**Lo que conviene saber:**
+- **Sigma:** sigue sin lectura nueva. El `lastLevels` más reciente es del 30-nov a las 09:59 ET, de una cadena vencida, y el daemon lleva degradado desde el 2-dic con 10 fallos seguidos. Lo digo en el informe, y para el tono uso el cálculo propio del premercado de esta mañana.
+- **Investing, pestaña Hoy:** no apareció ningún 3 estrellas nuevo. El día ya era D19 por el crudo de las 10:30, así que no suma a la asertividad. En la pestaña Mañana solo hay datos a las 08:30, así que el jueves no es D19.
+- **El favorito no acertó:** el bajista (44 %) se activó a las 11:15 y se invalidó en la vela siguiente, sin llegar al T1. Se validó el alcista (31 %), con T1 y T2.
+- **T1 y T2 de la llamada para mañana:** salen de `memoria_niveles.py`. No está en la carpeta de skills: usé la copia que encontré en `Bitacoras\bitacora-tasty-futuros\skills\premercado-spx\scripts\`. Conviene confirmar que esa es la versión vigente.
+
+No envié nada a nadie y no toqué TradingView. Para leer Investing abrí una pestaña propia en Chrome y la cerré al terminar.
+[Wed 12/16/2026 16:22:57.34] Finalizado (codigo 0) 
+ 
+[Thu 12/17/2026 16:15:02.59] Iniciando cierre del dia de 2026-12-17 
+Warning: this sign-in ends between 2026-12-18 and 2026-12-21 (in 1 day at the earliest). Renewing it does not move those dates. Run claude auth login before then, or use claude setup-token for unattended jobs.
+El cierre del día del jueves 17 de diciembre quedó generado: `documentos premercado\12172026_cierre del dia.docx`, solo en Word. Corrió el mismo día a las 16:18 ET, así que no es una recuperación.
+
+- **Calendario NYSE:** el 17 de diciembre hubo mercado, con jornada completa. La próxima sesión es el viernes 18.
+- **Duplicado:** antes de crear el informe no existía ninguno con esa fecha, así que no se sobrescribió nada.
+- **Investing (en Chrome, filtro EE.UU. 3 estrellas):** la pestaña Hoy solo tenía los dos eventos de las 08:30 que ya traía el premercado, y ninguno nuevo a las 10:15 o después. Hoy no es D19. En la pestaña Mañana aparece «No hay eventos programados», así que el viernes tampoco es D19. El informe avisa de que el viernes hay vencimiento trimestral.
+- **Sigma:** sigue sin lectura. El `lastLevels` más reciente de `status.json` es del 30 de noviembre a las 09:59 ET, con la cadena vencida; el daemon está degradado y no registra ciclos desde el 2 de diciembre. El informe lo dice y toma el tono del cálculo propio del premercado de esta mañana.
+- **Registro:** guardé backups antes de escribir. En `premercado_hipotesis_log.json` llené los campos `resultado` y `llamada_siguiente` de la entrada del 17-dic. En `control_premercado.xlsx` (fila 126) añadí el «CIERRE DEL DÍA» al Detalle.
+- **Script:** quedó en `control premercado\cierre_12172026.py`, junto con `datos_12172026.py`. Tomé como molde `cierre_12162026.py` y armé las rutas con `os.path.join`.
+
+No envié nada a nadie, no generé PDF y no toqué TradingView.
+[Thu 12/17/2026 16:19:13.77] Finalizado (codigo 0) 
+ 
+[Fri 12/18/2026 17:02:07.10] Iniciando cierre del dia de 2026-12-18 
+Warning: this sign-in can end at any time from now until 2026-12-21. Renewing it does not move that date. Run claude auth login now, or use claude setup-token for unattended jobs.
+El informe del cierre del viernes 18 de diciembre ya está en `documentos premercado\12182026_cierre del dia.docx`, solo en Word. Es la corrida del mismo día, no una recuperación. Arrancó tarde, a las 17:02 ET en vez de las 16:00, y el informe quedó a las 17:09 ET.
+
+- **Calendario NYSE:** el 18 de diciembre hubo mercado, con jornada completa. La próxima sesión es el lunes 21. No existía un informe con esa fecha, así que no se sobrescribió nada.
+- **El premercado de hoy no se califica.** Fue tardío: el PC se suspendió a las 08:30 ET y el informe se escribió hacia las 10:50 ET, con la sesión ya vista. Lo anoté en el log como `no_aplica`, igual que el 14 de octubre. Puntué sus escenarios desde la vela de las 10:45 solo para el registro: el favorito (Neutral, 38 %) no se validó y el Alcista (33 %) se validó con T1 y T2.
+- **La llamada del jueves acertó.** Era ALCISTA sobre 7.205. Se activó con la primera vela (cierre 7.213), cumplió el T1 a las 09:45 y el T2 a las 10:15, y nunca se invalidó.
+- **Investing (en Chrome, filtro EE.UU. 3 estrellas):**
+  - **Hoy:** «No hay eventos programados». No apareció ningún 3 estrellas a las 10:15 o después, así que el día no es D19.
+  - **Lunes:** lo revisé en la pestaña «Próxima semana», porque «Mañana» es sábado. No tiene eventos, así que tampoco es D19.
+  - Las estrellas ya no salen como `svg` sino como íconos `icon-star-filled`. El skill todavía dice `svg`; habría que corregirlo.
+- **Sigma:** sigue sin lectura nueva. El `lastLevels` más reciente de `status.json` es del 30 de noviembre a las 09:59 ET, de una cadena vencida. El daemon sigue degradado, con 10 fallos y ningún ciclo desde el 2 de diciembre. Lo digo en el informe, y para el tono uso el cálculo propio del premercado tardío.
+- **Llamada para el lunes:** queda escrita en el informe. Los objetivos T1 y T2 salen de `memoria_niveles.py`; la primera llamada falló por un error de red y funcionó al reintentar.
+- **ES:** quedó en 7.374 a las 16:59 ET, lo que da una apertura implícita provisoria de 7.308, unos 6 puntos sobre el cierre. Es el contrato de marzo: hoy venció el de diciembre.
+- **Registro:** guardé backups antes de escribir.
+  - En `premercado_hipotesis_log.json` llené `resultado` y `llamada_siguiente` de la entrada del 18 de diciembre.
+  - En `control_premercado.xlsx` añadí el «CIERRE DEL DÍA» al Detalle de la fila 127.
+  - El script quedó en `control premercado\cierre_12182026.py`, junto con `datos_12182026.py`. Tomé como molde `cierre_12172026.py`, que es el último. Los de la carpeta `scripts\` del skill se quedaron en septiembre.
+
+No envié nada a nadie, no generé PDF y no toqué TradingView. Para leer Investing usé una pestaña propia de Chrome y la cerré al terminar.
+[Fri 12/18/2026 17:09:56.00] Finalizado (codigo 0) 
+ 
+[Mon 12/21/2026 17:39:10.53] Iniciando cierre del dia de 2026-12-21 
+Ya está el informe del cierre del lunes 21-dic. Es la corrida del mismo día, no una recuperación: el calendario NYSE confirmó que hubo mercado y arrancó tarde, a las 17:46 ET.
+
+**Archivo:** `documentos premercado\12212026_cierre del dia.docx` (solo Word, no había uno previo de esa fecha).
+
+**Resultado del premercado: NO.**
+- El favorito era el Neutral (38 %), que también era la hipótesis activa tras la vela de las 10:15.
+- Se rompió por abajo: a las 11:30 cerró en 7.326,85, 0,15 puntos fuera del colchón, y a las 12:00 en 7.318.
+- Ninguno de los tres escenarios se validó.
+- No es día D19, así que cuenta en la asertividad.
+
+**La llamada del viernes acertó a medias.** Se activó a las 09:30 y cumplió el T1 de 7.340 a las 09:45. El T2 de 7.395 no llegó: el máximo del día fue 7.367. Nunca se invalidó.
+
+**Sigma: sin lectura.** El daemon sigue degradado y `status.json` no registra ningún ciclo desde el 2-dic, así que el `lastLevels` más reciente es del 30-nov y no lo usé. Para el tono usé el cálculo propio del premercado: gamma positivo y Call Wall en 7.350, que es justo donde cerró el precio.
+
+**Investing:**
+- Pestaña Hoy: sin eventos de 3 estrellas, así que no apareció nada a las 10:15 o después.
+- Martes 22: solo la confianza del consumidor de Conference Board a las 10:00. Sale antes de las 10:15, así que no es D19, pero cae dentro de la tercera vela.
+
+**Llamada para el martes 22: ALCISTA, convicción 50 %.**
+
+| | Nivel |
+|---|---|
+| Se activa con | cierre de 15m sobre 7.370 |
+| Se invalida con | cierre de 15m bajo 7.335 |
+| T1 / T2 | 7.395 / 7.410 |
+
+El ES no anticipa gap: la apertura implícita da 7.348.
+
+**Lo que registré:**
+- **Log del premercado:** llené `resultado` y `llamada_siguiente` (para el 22-dic). Antes hice el backup `.bak_20261221_cierre`.
+- **Control del premercado:** agregué "CIERRE DEL DÍA" al Detalle de la fila 128, también con backup antes.
+- **Script:** `control premercado\cierre_12212026.py`.
+
+No envié nada a nadie, no toqué el premercado y no abrí TradingView.
+[Mon 12/21/2026 17:46:48.85] Finalizado (codigo 0) 
+ 
+[Tue 12/22/2026 16:15:07.91] Iniciando cierre del dia de 2026-12-22 
+Ya está el informe del cierre del martes 22-dic. Es la corrida del mismo día, no una recuperación: el calendario NYSE confirmó que hubo mercado y el informe salió a las 16:21 ET.
+
+**Archivo:** `documentos premercado\12222026_cierre del dia.docx` (solo Word; no había uno previo de esa fecha).
+
+**Resultado del premercado: NO.**
+- El favorito era el Bajista (45 %). Se activó a las 12:00, pero el mínimo fue 7.277 y el T1 era 7.270. Lo conté como NO, igual que el 10 de noviembre.
+- La hipótesis activa tras la tercera vela era el Neutral, y se rompió también a las 12:00.
+- Ningún escenario se validó, por segundo día seguido. No es D19, así que cuenta en la asertividad.
+
+**La llamada del lunes no se activó.** Pedía un cierre sobre 7.370 y el máximo del día fue 7.323.
+
+**Tu cruce EMA10/EMA20 de 15m no está confirmado.** Fue bajista desde la vela de las 09:45 y pasó a alcista en la última vela por solo 0,4 puntos. Una vela floja en la apertura lo devuelve.
+
+**El miércoles 23 es D19: día sin trade.** El crudo de la AIE sale a las 10:30 ET. Antes salen el PCE subyacente, el PIB y los subsidios (08:30), y las ventas de viviendas nuevas (10:00).
+
+**Llamada para el miércoles: ALCISTA, convicción 45 %, solo como registro.**
+
+| | Nivel |
+|---|---|
+| Se activa con | cierre de 15m sobre 7.325 |
+| Se invalida con | cierre de 15m bajo 7.300 |
+| T1 / T2 | 7.340 / 7.350 |
+
+**Sigma: sin lectura.** El daemon no registra ningún ciclo desde el 2-dic y su última lectura es del 30-nov, así que no la usé. Para el tono usé el cálculo propio del premercado, con gamma negativo. Hay que revisar el daemon: los informes seguirán sin Sigma hasta que vuelva.
+
+**Lo que registré, con backup previo:**
+- **Log del premercado:** `resultado` y `llamada_siguiente` de la entrada de hoy; las demás quedaron iguales.
+- **Control del premercado:** el «CIERRE DEL DÍA» en el Detalle de la fila 129.
+- **Script:** `control premercado\cierre_12222026.py`. Usé como molde el de ayer, porque los de `scripts\` se quedaron en septiembre.
+
+No envié nada a nadie, no modifiqué el informe de premercado y no toqué TradingView.
+[Tue 12/22/2026 16:22:27.14] Finalizado (codigo 0) 
+ 
+[Wed 12/23/2026 16:15:04.66] Iniciando cierre del dia de 2026-12-23 
+El informe del cierre del miércoles 23 de diciembre está listo. Es la corrida del mismo día, no una recuperación, y salió a las 16:19 ET.
+
+**Archivo:** `documentos premercado\12232026_cierre del dia.docx`
+
+**Hoy no hubo premercado.** A las 08:34 ET el control de calidad lo bloqueó porque la cadena de opciones del SPX llegó vacía y no hubo muros. Si mañana vuelve a llegar vacía, se bloqueará otra vez. No investigué la causa.
+
+**¿Acertamos? No aplica.** No había escenarios que calificar y además es D19, por el crudo de las 10:30 ET. No suma ni resta a la asertividad.
+
+**La llamada del martes (ALCISTA sobre 7.325) se cumplió con T1 y T2**, solo como registro. No dejaba una entrada cómoda: al activarse, el precio ya estaba en 7.347, pasado el T1 y a 3 puntos del T2.
+
+**El día:** cerró en 7.378 (+60, +0,82 %), casi en el máximo. Tu cruce EMA10/EMA20 de 15m quedó confirmado alcista en la primera vela y no se devolvió (+9,4 al cierre).
+
+**El jueves 24 es media jornada:** cierra a las 13:00 ET. No hay ningún dato de 3 estrellas, así que no es D19.
+
+**Llamada para el jueves: ALCISTA, convicción 52 %.**
+
+| | Nivel |
+|---|---|
+| Se activa con | cierre de 15m sobre 7.380 |
+| Se invalida con | cierre de 15m bajo 7.355 |
+| T1 / T2 | 7.395 / 7.410 |
+
+En contra: puede haber poco volumen, y hay 25 puntos hasta la invalidación contra 15 hasta el T1.
+
+**Sigma: sin lectura.** El daemon no registra ciclos desde el 2-dic, así que el informe va sin dato de gamma.
+
+**Corrección en los datos:** Yahoo no traía la vela diaria del martes y las EMAs diarias salían mal. Las recalculé con el cierre oficial del martes antes de escribir el informe.
+
+**Registro, con backup previo:** creé la entrada del 23-dic en el log y la fila 130 del Excel de control, como «No generado». El script es `control premercado\cierre_12232026.py`.
+
+No envié nada a nadie y no toqué TradingView.
+[Wed 12/23/2026 16:19:27.17] Finalizado (codigo 0) 
+ 
+[Thu 12/24/2026 16:15:05.42] Iniciando cierre del dia de 2026-12-24 
+El informe del cierre del 24-dic está listo en Word. También actualicé el log de hipótesis y la fila del día en el Excel, con copia previa de los dos. No envié nada ni toqué TradingView.
+
+- **Sesión:** fue la corrida del mismo día, no una recuperación. Hubo media jornada, con cierre a las 13:00 ET.
+- **¿Acertamos?:** NO. El favorito era el Neutral (44 %) y se validó el Alcista (35 %), con T1 y T2.
+- **D19:** no aplica. Investing no mostró ningún evento de 3 estrellas en la pestaña Hoy, así que el día cuenta para la asertividad.
+- **Próxima sesión:** es el lunes 28, jornada completa y sin eventos de 3 estrellas. La llamada quedó registrada para esa fecha. El miércoles 30 sí sería D19, por los inventarios de crudo a las 10:30 ET.
+
+**Limitaciones de este informe:**
+- **Sin lectura de Sigma del cierre:** el `lastLevels` más reciente es del 30-nov a las 09:59 ET, porque el daemon sigue con la pausa que pusiste el 2-dic. No lo usé. El tono sale del cálculo propio del premercado (08:33 ET), y el informe lo aclara.
+- **T1 del lunes con poco respaldo:** se apoya en un solo giro, el mínimo del 10-nov, porque el script de memoria solo sugería el nivel que quedó como T2.
+- **Apertura implícita del lunes, muy provisoria:** el futuro cerró a las 13:15 ET por el festivo y falta todo el fin de semana.
+
+El informe está en `documentos premercado\12242026_cierre del dia.docx`.
+[Thu 12/24/2026 16:19:39.02] Finalizado (codigo 0) 
+ 
+[Fri 12/25/2026 16:15:05.21] Iniciando cierre del dia de 2026-12-25 
+Hoy, viernes 25 de diciembre de 2026, no hubo mercado por Navidad: `esDiaDeMercado('2026-12-25')` devuelve `false`. No generé el informe ni toqué el log de hipótesis, el Excel o TradingView.
+
+- **Línea en el log:** es este mismo mensaje, porque la tarea programada guarda mi salida en `ejecuciones.log`. No la escribí aparte porque la tarea tiene ese archivo abierto y las dos escrituras podían pisarse.
+- **Próxima sesión:** el lunes 28 de diciembre. La llamada para ese día ya quedó registrada en el cierre del 24.
+[Fri 12/25/2026 16:16:20.80] Finalizado (codigo 0) 
+ 
