@@ -3115,6 +3115,37 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
   chequear('A sigue con una posición a la vez (no es "multiples")', !A.multiples && C.multiples === true);
 }
 
+seccion('Prueba de fondeo: freno de 2 pérdidas seguidas en D2 y D4 (src/fondeo_demo.js, 2026-12-27)');
+{
+  // Guillermo (27-dic): "si, prográmalo y súbelo". Tras 2 operaciones cerradas en pérdida seguidas en el día, D2 y D4 no abren nada
+  // más ese día; lo abierto sigue. Desde la sesión del lunes 28-dic, no retroactivo. Se prueba con una cuenta de decisiones a mano
+  // (copia de C) que lee la configuración de D2, porque las señales del CIAR salen de las velas.
+  const fd = require('../src/fondeo_demo');
+  fd.ponerFuenteNoticias(() => []);
+  chequear('Freno: D2 y D4 lo tienen (2 pérdidas, desde el 28-dic); las demás cuentas no',
+    ['cuentaD2', 'cuentaD4'].every((k) => fd.CONFIG[k].frenoPerdidas && fd.CONFIG[k].frenoPerdidas.seguidas === 2 && fd.CONFIG[k].frenoPerdidas.desdeDia === '2026-12-28')
+      && ['cuentaD', 'cuentaD3', 'cuentaD1MNQ', 'cuentaC'].every((k) => !(fd.CONFIG[k] || {}).frenoPerdidas));
+  const T = { ...fd.CUENTAS.find((c) => c.id === 'C'), id: 'T', cfg: 'cuentaD2' };
+  const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  // 10:00–10:30 baja 1 pt por minuto, 10:30–11:30 sube, desde las 11:30 baja
+  const precio = (m) => (m <= 600 ? 7100 : m <= 630 ? 7100 - (m - 600) : m <= 690 ? 7070 + (m - 630) : 7130 - (m - 690));
+  const velas = []; for (let m = 570; m <= 760; m++) { const p = precio(m); velas.push({ hora: hh(m), o: p, h: p + 0.5, l: p - 0.5, c: p }); }
+  const est = { saldo: 50000, piso: 48000, fase: 'EVALUACION' };
+  const dec = (fecha, fin, contratos = 1) => ({ fecha, tt: 15, lado: 'C', fin, decision: 'aprobar', at: fin + 1, precio: precio(fin + 1), contratos });
+  const dia = (fecha, fines) => fd.simularDia(T, fecha, [], velas, est, { completo: true, cierreMin: 960, decisiones: fines.map((x) => dec(fecha, ...[].concat(x))) });
+  let r = dia('2026-12-28', [605, 608, 630]);
+  chequear('Freno: tras 2 stops seguidos la tercera entrada no abre («freno: 2 pérdidas seguidas»)',
+    r.trades.length === 2 && r.trades.every((t) => t.usd < 0) && r.saltadas.length === 1 && r.saltadas[0].hora === '10:31' && /freno: 2 pérdidas seguidas/.test(r.saltadas[0].motivo),
+    JSON.stringify({ t: r.trades.map((t) => [t.hora, t.motivo, t.usd]), s: r.saltadas }));
+  r = dia('2026-12-23', [605, 608, 630]);
+  chequear('Freno: no es retroactivo (el 23-dic la tercera sí abre)', r.trades.length === 3 && !r.saltadas.length, JSON.stringify({ t: r.trades.map((t) => [t.hora, t.motivo]), s: r.saltadas }));
+  r = dia('2026-12-28', [605, [635, 2], 695, 720, 744]);
+  const horas = r.trades.map((t) => t.hora);
+  chequear('Freno: una ganancia en medio reinicia la cuenta (la de mitad y resto cuenta como una) y frena tras otras 2 pérdidas',
+    horas.includes('12:01') && r.trades.filter((t) => t.hora === '10:36').length === 2 && r.saltadas.length === 1 && r.saltadas[0].hora === '12:25' && /freno/.test(r.saltadas[0].motivo),
+    JSON.stringify({ t: r.trades.map((t) => [t.hora, t.motivo, t.usd]), s: r.saltadas }));
+}
+
 (async () => {
   // Pruebas de unidad asincronas (2026-11-09, ejecutor de TastyTrade): se esperan antes del resumen.
   await Promise.all(pruebasAsync);

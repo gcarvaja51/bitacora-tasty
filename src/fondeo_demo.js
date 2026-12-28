@@ -11,7 +11,7 @@
 //   (add-on recomendado) · nuestro tope diario de ganancia +800 en evaluación · una posición a la vez (C: varias del mismo lado hasta 30 MES, 1-dic) · stop 20 / meta 11 pts.
 // Diseño: cada día se RECALCULA entero desde las velas de 1 min (idempotente: un reinicio del servidor no pierde nada). Los días
 // terminados se guardan en DATA_DIR/fondeo_demo.json; el día en curso se calcula en vivo para la página.
-const { agruparPiernas } = require('./agrupar_trades');
+const { agruparPiernas, claveOperacion } = require('./agrupar_trades');
 const fs = require('fs');
 const path = require('path');
 const { senalAlejandro, esMaduraTT } = require('../public/senal_alejandro.js');
@@ -182,8 +182,11 @@ const CONFIG = {
   // esta cierra por encima de su máximo; debajo del mínimo en corto). Nació del 17-dic: la única vuelta del 2m fue a las 9:28, cayó
   // en la espera de NY, y D2 no entró en un rally de ~125 pts. Backtest MES 1–17 dic: +$6.162 / 64 trades contra +$3.065 / 30, peor
   // día −$900 contra −$176 (con filtro de gamma propia positiva daba menos: +$5.337). Rige desde `nuevasDesde`; no es retroactivo.
+  // 27-dic (domingo; Guillermo: "si, prográmalo y súbelo", excepción a la norma 2: el SPX llevaba una semana lateral y las entradas
+  // salían por stop una tras otra): D2 y D4 llevan `frenoPerdidas`: tras 2 operaciones cerradas en pérdida seguidas en el día no abren
+  // nada más ese día; lo abierto sigue con su stop y su meta (ver simularDia). Desde la sesión del lunes 28-dic; no es retroactivo.
   cuentaD2: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900, desdeDia: '2026-12-10', desdeMs: 1150,
-    alinear: true, retroceso: true, nuevasDesde: { dia: '2026-12-17', ms: 1205 } },
+    alinear: true, retroceso: true, nuevasDesde: { dia: '2026-12-17', ms: 1205 }, frenoPerdidas: { seguidas: 2, desdeDia: '2026-12-28' } },
   // 16-dic (Guillermo: "hagamos un D3 en sombra con esta regla... dejemos D2 igual"): D2 + «entrada al alinearse» (si el 2m ya va
   // en una dirección y la tendencia de 15m pasa a coincidir, entra sin esperar otra vuelta del Chandelier). Backtest 1–16 dic:
   // +$4.341,90 contra +$3.064,80 de D2, 38 trades contra 30, pero peor día −$900 contra −$176. Arranca la sesión del 17-dic.
@@ -196,7 +199,7 @@ const CONFIG = {
   // en positivo, peor caída −$6.570 (D2 −$25.889), 52 entradas/mes. Detalle: `01. prueba de fondeo/backtesting/
   // INFORME_D2_RELOJ90_ADX15_2026-12-19.pdf`. Visible; arranca la sesión del lunes 21-dic (no retroactivo).
   cuentaD4: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900,
-    alinear: true, retroceso: true, relojMin: 90, adxMin: 15, desdeDia: '2026-12-21', desdeMs: 0 },
+    alinear: true, retroceso: true, relojMin: 90, adxMin: 15, desdeDia: '2026-12-21', desdeMs: 0, frenoPerdidas: { seguidas: 2, desdeDia: '2026-12-28' } },
   // 26-dic (sábado; Guillermo: "programa solo la D1 en MNQ en cuenta demo a ver como nos va"): D1 MNQ = D1 (CIAR-5) tal cual, pero
   // sobre las velas de 1 min del Micro Nasdaq (MNQ, src/mes.js) y con 3 contratos ($2 por punto). Los puntos del MES van ×5 (el rango
   // de 5m del NQ es ~5,45 veces el del ES): stop fijo 100, mitad +37,5 (cierra 2 de 3), resto +75 → $600 de riesgo, el mismo de 6 MES
@@ -405,6 +408,12 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   const LIM = (topesC && topesC.limiteDiario) || (C[defCuenta.cfg] && C[defCuenta.cfg].limiteDiario) || C.limiteDiario;
   const topeTxt = LIM !== C.limiteDiario ? 'tope diario $' + LIM : null;
   const TECHO = (topesC && topesC.gananciaDiaria) || (C[defCuenta.cfg] && C[defCuenta.cfg].gananciaDiaria) || null;   // 10-dic, D2: +$900 cierra y para el día
+  // 27-dic (Guillermo: "si, prográmalo y súbelo"): freno de pérdidas seguidas (D2 y D4, `frenoPerdidas` en su config). Tras N operaciones
+  // cerradas en pérdida seguidas en el día no se abre nada más ese día; lo abierto sigue con su stop y su meta. Semana del 21 al 28-dic
+  // con el freno: D2 −$1.071 → −$485, D4 −$688 → −$290 (las demás cuentas no tuvieron 2 pérdidas seguidas en un mismo día). Backtest
+  // del 26-dic, D4 sola, 2 años con $1 de deslizamiento: −$6.563 → −$1.414. Rige desde `desdeDia` (no es retroactivo).
+  const FRENO = C[defCuenta.cfg] && C[defCuenta.cfg].frenoPerdidas;
+  const conFreno = !!(FRENO && fecha >= FRENO.desdeDia);
   const spx = velasDia.map((v) => ({ ...v, m: mm(v.hora) })).filter((v) => v.m >= 570).sort((a, b) => a.m - b.m);
   const velas = (mes && mes.length ? mes.map((v) => ({ ...v, m: v.ms })) : spx.map((v) => ({ ...v, m: v.m + 360 }))).sort((a, b) => a.m - b.m);
   const res = { fecha, trades: [], saltadas: [], pnl: 0, quemada: null, pausa: null, abierta: null, abiertas: [], tt: null, r30: null, precio: mes && mes.length ? instr : 'SPX' };
@@ -467,6 +476,15 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     res.trades.push({ ...p, contratos: n, salida: r2(precio), horaSalida: hmS(m), motivo, pts: r2(pts), usd, ...(n < p.contratos ? { parcial: true } : {}) });
     res.pnl = r2(res.pnl + usd); saldo = r2(saldo + usd);
     if (n < p.contratos) p.contratos -= n; else pos = pos.filter((x) => x !== p);
+  };
+  // 27-dic, freno: cuántas operaciones seguidas cerró en pérdida hasta ahora, contando desde la última (la mitad y el resto son una
+  // sola operación; la que sigue abierta todavía no cuenta; pérdida = neto con la comisión por debajo de 0)
+  const perdidasSeguidas = () => {
+    const vivas = new Set(pos.map(claveOperacion)), ops = new Map();
+    for (const t of res.trades) { const k = claveOperacion(t); if (vivas.has(k)) continue; const u = (ops.get(k) || 0) + t.usd; ops.delete(k); ops.set(k, u); }
+    let n = 0;
+    for (const u of [...ops.values()].reverse()) { if (u < 0) n++; else break; }
+    return n;
   };
   // precio al que el saldo de las abiertas (todas del mismo lado) toca el piso
   // 1-dic (Guillermo: "no estamos siendo estrictos"): el piso del día es el más alto entre el drawdown EOD y el límite diario de
@@ -615,6 +633,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (res.pausa || (LIM && res.pnl <= -LIM)) { res.saltadas.push({ ...key, motivo: topeTxt ? topeTxt + ' (no se opera más hoy)' : 'límite diario de pérdida (pausa hasta mañana)' }); continue; }
     if (TECHO && (res.techo || res.pnl >= TECHO)) { res.saltadas.push({ ...key, motivo: 'tope ganancia $' + TECHO + ' (no se opera más hoy)' }); continue; }
     if (!TECHO && enEval && C.topeDiario && res.pnl >= C.topeDiario) { res.saltadas.push({ ...key, motivo: 'tope diario +800 (consistencia)' }); continue; }
+    if (conFreno && perdidasSeguidas() >= FRENO.seguidas) { res.saltadas.push({ ...key, motivo: `freno: ${FRENO.seguidas} pérdidas seguidas (no se abre más hoy)` }); continue; }   // 27-dic, D2 y D4
     const d = s.lado === 'C' ? 1 : -1;
     const tts = s.tt ?? tt;
     const cu = cuenta.modo !== 'validada' && C.cierresUnicosAB.find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
