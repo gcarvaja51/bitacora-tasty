@@ -2797,6 +2797,35 @@ seccion('Prueba de fondeo: D1 MNQ, el CIAR-5 en el Micro Nasdaq (src/fondeo_demo
     fila && fila.grupo === 'D1 MNQ · CIAR-5' && /· 3 MNQ$/.test(fila.descripcion) && fila.futuro.riesgoPts === 100 && fila.futuro.r === 0.49 && fila.futuro.k === 5 && fila.comisiones === 5.7, JSON.stringify(fila));
 }
 
+seccion('MES: la clave de dxLink no se suelta con TastyTrade caído (src/mes.js, 27-dic)');
+{
+  // El 27-dic a las 18:48 ET la renovación de cada 12 h cortó la conexión con TastyTrade caído (503) y el colector quedó ciego.
+  const { Mes } = require('../src/mes');
+  pruebasAsync.push((async () => {
+    let caido = true;
+    const ttFalso = { _req: async () => { if (caido) throw new Error('OAuth refresh falló 503'); return { data: { token: 'CLAVE-NUEVA-456', 'dxlink-url': 'wss://dxlink.prueba' } }; } };
+    const m = new Mes({ tt: ttFalso, dataDir: require('os').tmpdir(), log: () => {} });
+    m.vivo = true; let cortes = 0; m.ws = { close: () => { cortes++; } };
+    m.clave = { token: 'CLAVE-VIEJA-123', url: 'wss://dxlink.prueba', en: Date.now() - 12 * 3600000 };
+    await m.renovar();
+    chequear('renovar con TastyTrade caído NO corta la conexión que anda', cortes === 0 && m.clave.token === 'CLAVE-VIEJA-123' && !!m.diag.renovacionPendiente, JSON.stringify({ cortes, clave: m.clave.token }));
+    chequear('...y deja programado el reintento de la renovación', !!m._tRenovar);
+    let r = await m.claveParaConectar();
+    chequear('si la conexión se cae con TastyTrade caído, reconecta con la clave anterior (de hace 12 h)', r.origen === 'anterior' && r.q.token === 'CLAVE-VIEJA-123', JSON.stringify({ origen: r.origen }));
+    m.clave.en = Date.now() - 23.5 * 3600000;
+    let lanzo = false; try { await m.claveParaConectar(); } catch { lanzo = true; }
+    chequear('una clave de más de 23 h no se usa (dura 24)', lanzo);
+    caido = false; m.clave = { token: 'CLAVE-VIEJA-123', url: 'wss://dxlink.prueba', en: Date.now() - 12 * 3600000 };
+    await m.renovar();
+    chequear('con TastyTrade de vuelta: primero la clave nueva y recién ahí corta para reconectar', cortes === 1 && m.clave.token === 'CLAVE-NUEVA-456' && m._usarClave === true && !m.diag.renovacionPendiente && !m._tRenovar, JSON.stringify({ cortes, clave: m.clave.token, usar: m._usarClave }));
+    r = await m.claveParaConectar();
+    chequear('la reconexión usa la clave recién pedida, sin pedir otra', r.origen === 'renovada' && r.q.token === 'CLAVE-NUEVA-456');
+    const est = JSON.stringify(m.estado());
+    chequear('/api/mes no muestra la clave, solo de cuándo es', !/CLAVE-/.test(est) && /"claveDe":"20/.test(est));
+    clearTimeout(m._tRenovar);
+  })());
+}
+
 seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 2026-12-01)');
 {
   const { simularDia, CUENTAS } = require('../src/fondeo_demo');

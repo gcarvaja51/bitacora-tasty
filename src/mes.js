@@ -41,6 +41,8 @@ function contratoDe(dia, raiz = 'MES') {
 // 26-dic (Guillermo: "programa solo la D1 en MNQ en cuenta demo"): raíces que sigue el colector. El MES va primero (es el que leen
 // todas las pantallas por defecto); el MNQ solo lo usa la cuenta D1 MNQ. Las dos van por la misma conexión de dxLink.
 const RAICES = ['MES', 'MNQ'];
+// 27-dic (Guillermo: "si"): la clave de cotizaciones de TastyTrade (dxLink) dura 24 h; la anterior se usa hasta 23 h (una de margen).
+const VIDA_CLAVE_MS = 23 * 3600000;
 
 // ¿A qué día de sesión y minuto de sesión pertenece un instante? (null si cae fuera de una sesión de MFFU)
 function sesionDe(t) {
@@ -61,6 +63,7 @@ class Mes {
     this.ws = null; this.vivo = false; this.subs = [];
     this.ses = new Map();   // caché t -> {dia, ms}
     this.diag = { intentos: 0, ultimoError: null, ultimoCierre: null, autorizado: false, conectadoEn: null, respaldo: null };   // 1-dic: para ver desde /api/mes por qué no conecta
+    this.clave = null; this._usarClave = false; this._tRenovar = null; this._renovando = false;   // 27-dic: última clave de dxLink {token, url, en} (nunca sale en /api/mes)
   }
   archivo(sim) { return path.join(this.dir, sim.replace(/[/:]/g, '').replace('XCME', '') + '.json'); }
   mapa(sim) {
@@ -92,22 +95,69 @@ class Mes {
     this.conectar();
     setInterval(() => this.guardar(), 60000);
     setInterval(() => { if (this.contratosVivos().join() !== this.subs.join()) { this.log('[mes] cambio de contrato: reconecto'); try { this.ws && this.ws.close(); } catch {} } }, 600000);
-    setInterval(() => { try { this.ws && this.ws.close(); } catch {} }, 12 * 3600000);   // token de cotizaciones nuevo dos veces al día
+    setInterval(() => this.renovar(), 12 * 3600000);   // clave de cotizaciones nueva dos veces al día (27-dic: se pide ANTES de cortar)
+  }
+  // ── Clave de dxLink (27-dic) ─────────────────────────────────────────────────────────────────────────────────────────────────────
+  // El 27-dic a las 18:48 ET la renovación de cada 12 h cortó una conexión que andaba bien, con TastyTrade caído (503 en toda su API):
+  // el colector cerraba primero y pedía la clave después, así que quedó ciego (Discord data y los bots sin precio) hasta que TastyTrade
+  // volvió. Ahora la clave nueva se pide ANTES de cortar; si TastyTrade no responde, se sigue con la conexión que hay y se reintenta cada
+  // 5 min. Si la conexión se cae sola con TastyTrade caído, se reconecta con la última clave mientras no tenga 23 h (dura 24).
+  async pedirClave() {
+    const q = (await this.tt._req('/api-quote-tokens')).data;
+    if (!q || !q.token || !q['dxlink-url']) throw new Error('respuesta sin clave de dxLink');
+    this.clave = { token: q.token, url: q['dxlink-url'], en: Date.now() };
+    this.diag.renovacionPendiente = null; this.diag.claveAnterior = null;
+    return this.clave;
+  }
+  claveVigente() { return this.clave && Date.now() - this.clave.en < VIDA_CLAVE_MS ? this.clave : null; }
+  // la clave con que conectar: la recién renovada, una nueva, o (TastyTrade caído) la anterior todavía vigente; si no hay ninguna, lanza
+  async claveParaConectar() {
+    if (this._usarClave && this.claveVigente()) { this._usarClave = false; return { q: this.clave, origen: 'renovada' }; }
+    this._usarClave = false;
+    try { return { q: await this.pedirClave(), origen: 'nueva' }; }
+    catch (e) { const q = this.claveVigente(); if (!q) throw e; return { q, origen: 'anterior', error: e.message }; }
+  }
+  reintentarRenovar() { clearTimeout(this._tRenovar); this._tRenovar = setTimeout(() => this.renovar(), 5 * 60000); if (this._tRenovar.unref) this._tRenovar.unref(); }
+  async renovar() {
+    if (!this.vivo || this._renovando) return;
+    this._renovando = true; clearTimeout(this._tRenovar); this._tRenovar = null;
+    try {
+      await this.pedirClave();
+      this._usarClave = true;   // conectar() la usa sin pedir otra
+      if (this.ws) { this.log('[mes] clave nueva: reconecto con ella'); try { this.ws.close(); } catch {} }
+    } catch (e) {
+      this.diag.ultimoError = 'renovar: ' + e.message + ' · ' + new Date().toISOString();
+      this.diag.renovacionPendiente = this.diag.renovacionPendiente || new Date().toISOString();
+      this.log('[mes] sin clave nueva (' + e.message + '): sigo con la conexión que hay y reintento en 5 min');
+      this.reintentarRenovar();
+    } finally { this._renovando = false; }
   }
   async conectar() {
     if (!this.vivo) return;
     this.diag.intentos++; this.diag.autorizado = false;
     let q;
-    try { q = (await this.tt._req('/api-quote-tokens')).data; } catch (e) { this.diag.ultimoError = 'token: ' + e.message + ' · ' + new Date().toISOString(); this.log('[mes] sin token: ' + e.message); setTimeout(() => this.conectar(), 30000); return; }
+    try {
+      const r = await this.claveParaConectar(); q = r.q;
+      if (r.origen === 'anterior') {
+        this.diag.ultimoError = 'token: ' + r.error + ' · ' + new Date().toISOString();
+        this.diag.claveAnterior = new Date().toISOString();
+        this.log(`[mes] sin token nuevo (${r.error}): reconecto con la clave anterior, de hace ${Math.round((Date.now() - q.en) / 60000)} min`);
+        if (!this._tRenovar) this.reintentarRenovar();   // apenas TastyTrade vuelva, pasa a una clave nueva
+      }
+    } catch (e) { this.diag.ultimoError = 'token: ' + e.message + ' · ' + new Date().toISOString(); this.log('[mes] sin token: ' + e.message); setTimeout(() => this.conectar(), 30000); return; }
     const subs = this.contratosVivos(); this.subs = subs;
-    const ws = new WebSocket(q['dxlink-url']); this.ws = ws;
+    const ws = new WebSocket(q.url); this.ws = ws;
     const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
-    let ka = null;
+    let ka = null, auths = 0;
     ws.on('open', () => { send({ type: 'SETUP', channel: 0, keepaliveTimeout: 60, acceptKeepaliveTimeout: 60, version: '0.1-bitacora-mes' }); ka = setInterval(() => send({ type: 'KEEPALIVE', channel: 0 }), 30000); });
     ws.on('message', (raw) => {
       try {
         const d = JSON.parse(raw.toString());
-        if (d.type === 'AUTH_STATE' && d.state === 'UNAUTHORIZED') send({ type: 'AUTH', channel: 0, token: q.token });
+        if (d.type === 'AUTH_STATE' && d.state === 'UNAUTHORIZED') {
+          // 27-dic: una clave rechazada (p. ej. la anterior ya vencida) se descarta y se reconecta, en vez de mandarla sin fin
+          if (++auths > 3) { if (this.clave && this.clave.token === q.token) this.clave = null; this.diag.ultimoError = 'dxLink: clave rechazada · ' + new Date().toISOString(); this.log('[mes] dxLink rechazó la clave: la descarto y reconecto'); try { ws.close(); } catch {} }
+          else send({ type: 'AUTH', channel: 0, token: q.token });
+        }
         else if (d.type === 'AUTH_STATE' && d.state === 'AUTHORIZED') { this.diag.autorizado = true; this.diag.conectadoEn = new Date().toISOString(); send({ type: 'CHANNEL_REQUEST', channel: 9, service: 'FEED', parameters: { contract: 'AUTO' } }); }
         else if (d.type === 'ERROR') { this.diag.ultimoError = 'dxLink: ' + (d.error || '') + ' ' + (d.message || '') + ' · ' + new Date().toISOString(); this.log('[mes] ' + this.diag.ultimoError); }
         else if (d.type === 'CHANNEL_OPENED') {
@@ -196,10 +246,10 @@ class Mes {
     const P = [periodo, dias], continuo = sim === '/MES:XCME';
     const k = sim + '|' + periodo + '|' + dias, c = this._hist.get(k);
     if (c && Date.now() - c.t < ttl) return c.r;
-    const q = (await this.tt._req('/api-quote-tokens')).data;
+    let q; try { q = await this.pedirClave(); } catch (e) { q = this.claveVigente(); if (!q) throw e; }   // 27-dic: con TastyTrade caído, la última clave vigente
     const velas = new Map();
     await new Promise((ok) => {
-      const ws = new WebSocket(q['dxlink-url']); const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+      const ws = new WebSocket(q.url); const send = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
       let quieto = null; const fin = () => { clearTimeout(quieto); clearTimeout(tope); try { ws.close(); } catch {} ok(); };
       const tope = setTimeout(fin, 20000);
       ws.on('open', () => send({ type: 'SETUP', channel: 0, keepaliveTimeout: 60, acceptKeepaliveTimeout: 60, version: '0.1-bitacora-mes-hist' }));
@@ -231,6 +281,7 @@ class Mes {
     return r;
   }
   estado() { return { conectado: !!(this.ws && this.ws.readyState === 1), vivo: this.vivo, contratos: this.subs, ultimaVela: this.ultimaVela ? new Date(this.ultimaVela).toISOString() : null,
+    claveDe: this.clave ? new Date(this.clave.en).toISOString() : null,
     ultimaPorRaiz: Object.fromEntries(Object.entries(this.ultimaPor || {}).map(([k, t]) => [k, new Date(t).toISOString()])), ...this.diag }; }
 }
 
