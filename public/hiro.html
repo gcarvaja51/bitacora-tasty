@@ -2926,7 +2926,10 @@ function abrirDecision(a) {
       setTimeout(() => p.classList.remove('on'), 1800);
     } else $('pdMsg').innerHTML = `<b style="color:#ef4444">${r.error || 'no se pudo'}</b>`;
   };
-  $('pdSi').onclick = () => { if (pasaNoticia($('pdSi'), (h) => ($('pdMsg').innerHTML = h))) enviar('aprobar'); };   // 22-dic: noticia $('pdNo').onclick = () => enviar('rechazar'); $('pdX').onclick = () => p.classList.remove('on');
+  $('pdSi').onclick = () => { if (pasaNoticia($('pdSi'), (h) => ($('pdMsg').innerHTML = h))) enviar('aprobar'); };   // 22-dic: noticia
+  // 28-dic (Guillermo: "quiero rechazar una señal y ponerle un comentario pero no me deja"): Rechazar y Cerrar quedaron dentro del
+  // comentario de arriba el 22-dic y no hacían nada; van en su propia línea
+  $('pdNo').onclick = () => enviar('rechazar'); $('pdX').onclick = () => p.classList.remove('on');
 }
 gM.subscribeClick((p) => {
   if (!p || !p.point) return;
