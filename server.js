@@ -17613,15 +17613,16 @@ const TTD_MES = [['2m', '2m', 3, 120], ['5m', '5m', 5, 300], ['15m', '15m', 10, 
 app.get('/api/ttd-fases', async (req, res) => {
   try {
     const hasta = Number(req.query.hasta) > 0 ? Number(req.query.hasta) : null;
-    if (String(req.query.mercado || '').toUpperCase() === 'MES') {
+    const futTtd = String(req.query.mercado || '').toUpperCase();   // 27-dic: MES o MNQ (vista MNQ 24h), con las velas de ese futuro
+    if (futTtd === 'MES' || futTtd === 'MNQ') {
       // 2m a 4h: se arman con las velas de 1 min del MES ya guardadas (instantáneo), alineadas a las 6 pm como la sesión de MFFU.
       // Diario y semanal: del continuo por dxLink (en paralelo, caché de 15 min). Antes se pedían las 9 una tras otra y tardaba.
-      const contrato = contratoMes(calendario.fechaET()).simbolo;
+      const contrato = contratoMes(calendario.fechaET(), futTtd).simbolo;
       const desdeT = Date.now() - 9 * 86400000;   // 4h necesita ~21 velas: con 9 días sobra
       const uno = [...mes.mapa(contrato).values()].filter((v) => v[0] >= desdeT).sort((a, b) => a[0] - b[0]);
       const sesDe = (t) => { let x = mes.ses.get(t); if (x === undefined) { x = sesionMesDe(t); mes.ses.set(t, x); } return x; };   // caché del colector: el cálculo de fecha es lo caro
       const agrupar = (min) => { const out = []; for (const [t, , , , c] of uno) { const s0 = sesDe(t); if (!s0) continue; const k = Math.floor(s0.ms / min) * min, clave = s0.dia + '|' + k, u = out[out.length - 1]; if (u && u.clave === clave) { u.c = c; } else out.push({ clave, t: Math.round((t - (s0.ms - k) * 60000) / 1000), c }); } return out; };
-      const largas = await Promise.all(['d', 'w'].map((p) => mes.velasPeriodo('/MES:XCME', p, p === 'd' ? 400 : 365 * 5, 900000).then((r) => r.velas.map(([t, , , , c]) => ({ t: Math.round(t / 1000), c }))).catch(() => [])));
+      const largas = await Promise.all(['d', 'w'].map((p) => mes.velasPeriodo(`/${futTtd}:XCME`, p, p === 'd' ? 400 : 365 * 5, 900000).then((r) => r.velas.map(([t, , , , c]) => ({ t: Math.round(t / 1000), c }))).catch(() => [])));
       const filas = [];
       for (const [tf, , , seg] of TTD_MES) {
         let velas = tf === 'D' ? largas[0] : tf === 'W' ? largas[1] : agrupar({ '2m': 2, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240 }[tf]);
@@ -17629,7 +17630,7 @@ app.get('/api/ttd-fases', async (req, res) => {
         const f = ttdFase(velas.map((v) => v.c));
         filas.push({ tf, ...(f || { fase: null }), vela: velas.length ? velas[velas.length - 1].t : null });
       }
-      return res.json({ ok: true, mercado: 'MES', criterio: 'EMA10/EMA20 + cierre sobre/bajo ambas (velas del MES)', hasta, filas });
+      return res.json({ ok: true, mercado: futTtd, criterio: `EMA10/EMA20 + cierre sobre/bajo ambas (velas del ${futTtd})`, hasta, filas });
     }
     const filas = [];
     for (const [tf, intervalo, rango, seg] of TTD_TF) {
@@ -17842,9 +17843,17 @@ async function senalesSesionMes(fechaPedida) {
 }
 app.get('/api/mes', async (req, res) => {
   try {
+    // 27-dic (Guillermo: "dibujemos ese gráfico [del Nasdaq] en Discord data también"): ?raiz=MNQ → las velas del Micro Nasdaq de la
+    // sesión de MFFU para la vista MNQ 24h, sin base (se dibuja a su propio precio) ni señales (las de noche y de día son del MES y del SPX)
+    if (req.query.raiz === 'MNQ') {
+      const ses = fondeoDemo.sesionAhora(), fecha = fechaValida(req.query.fecha) ? req.query.fecha : ses.dia, contrato = contratoMes(fecha, 'MNQ');
+      const velas = contrato ? mes.sesion(fecha, contrato.simbolo) : [], previas = mes.previas(fecha, 5, 'MNQ');
+      const fila = (v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0];
+      return res.json({ ok: true, raiz: 'MNQ', fecha, sesionEnCurso: ses, contrato, estado: mes.estado(), base: null, baseFuente: null, velas: velas.map(fila), previas: previas.map(fila), senales: [] });
+    }
     const { ses, fecha, contrato, velas, previas, senales } = await senalesSesionMes(fechaValida(req.query.fecha) ? req.query.fecha : null);
     const bf = fondeoDemo.baseConFuente();
-    res.json({ ok: true, fecha, sesionEnCurso: ses, contrato, estado: mes.estado(), base: bf.base, baseFuente: bf.fuente,
+    res.json({ ok: true, raiz: 'MES', fecha, sesionEnCurso: ses, contrato, estado: mes.estado(), base: bf.base, baseFuente: bf.fuente,
       velas: velas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), previas: previas.map((v) => [v.t, v.o, v.h, v.l, v.c, v.ms, v.vol || 0]), senales });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
@@ -17860,9 +17869,10 @@ app.get('/api/mes/ultimo', (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // 1-dic: temporalidades largas del gráfico MES 24h (30m, 1h, 4h del contrato vigente; 1D, 1W, 1M del continuo). Solo lectura.
+// 27-dic: ?raiz=MNQ → las del Micro Nasdaq (vista MNQ 24h)
 app.get('/api/mes/historia', async (req, res) => {
   if (!['30m', '1h', '4h', '1D', '1W', '1M'].includes(String(req.query.tf))) return res.status(400).json({ ok: false, error: 'tf: 30m, 1h, 4h, 1D, 1W o 1M' });
-  try { const r = await mes.historia(String(req.query.tf || '')); res.json({ ok: true, tf: req.query.tf, ...r }); }
+  try { const r = await mes.historia(String(req.query.tf || ''), req.query.raiz === 'MNQ' ? 'MNQ' : 'MES'); res.json({ ok: true, tf: req.query.tf, ...r }); }
   catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // 1-dic: velas del MES que manda el respaldo del PC (scripts/mes_respaldo.js) cuando dxLink rechaza la conexión desde Railway

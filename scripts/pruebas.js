@@ -1870,6 +1870,18 @@ async function conServidorLocal(fn) {
   }
 }
 
+// 27-dic: la vista MNQ 24h de Discord data pide /api/mes?raiz=MNQ. El humo de arriba solo llama rutas sin parámetros, así que esta
+// no la tocaría nunca: se prueba aparte que responda, que sea del MNQ y que no traiga la base MES−SPX ni señales del MES.
+async function humoMnq(base) {
+  seccion('Humo: la vista MNQ 24h (/api/mes?raiz=MNQ)');
+  let j = null, err = null;
+  try { const r = await fetch(base + '/api/mes?raiz=MNQ', { signal: AbortSignal.timeout(45000) }); j = await r.json(); } catch (e) { err = e.message; }
+  chequear('/api/mes?raiz=MNQ responde con las velas del MNQ', !!(j && j.ok && j.raiz === 'MNQ' && /^\/MNQ/.test((j.contrato || {}).simbolo || '')), err || JSON.stringify(j && { ok: j.ok, raiz: j.raiz, contrato: j.contrato }));
+  chequear('...sin la base MES−SPX ni señales (va a su propio precio)', !!(j && j.base === null && Array.isArray(j.senales) && j.senales.length === 0));
+  let k = null; try { k = await fetch(base + '/api/mes').then((r) => r.json()); } catch { /* lo dice el chequeo */ }
+  chequear('/api/mes sin raíz sigue siendo el MES', !!(k && k.ok && k.raiz === 'MES'));
+}
+
 // ── Humo de POST (2026-09-06) ───────────────────────────────────────────────
 //
 // POR QUE EXISTE, con caso y fecha. Esta bateria nacio el 2026-08-22 para cazar
@@ -2826,6 +2838,21 @@ seccion('MES: la clave de dxLink no se suelta con TastyTrade caído (src/mes.js,
   })());
 }
 
+// 27-dic (Guillermo: "dibujemos ese gráfico [del Nasdaq] en Discord data también"): la vista MNQ 24h pide las velas largas
+// del Micro Nasdaq; sin esto el gráfico diario / semanal / mensual del MNQ mostraría el del MES.
+seccion('Discord data MNQ 24h: las velas largas salen del MNQ (src/mes.js, 27-dic)');
+{
+  const { Mes } = require('../src/mes');
+  pruebasAsync.push((async () => {
+    const m = new Mes({ tt: { _req: async () => { throw new Error('sin red en la prueba'); } }, dataDir: require('os').tmpdir(), log: () => {} });
+    const pedidos = []; m.velasPeriodo = async (sim, periodo) => { pedidos.push([sim, periodo]); return { simbolo: sim, velas: [] }; };
+    await m.historia('1D', 'MNQ'); await m.historia('1h', 'MNQ'); await m.historia('1D');
+    chequear('el diario del MNQ sale del MNQ continuo', pedidos[0][0] === '/MNQ:XCME', JSON.stringify(pedidos[0]));
+    chequear('el de 1 h del MNQ sale del contrato vigente del MNQ', /^\/MNQ[HMUZ]\d{2}:XCME$/.test(pedidos[1][0]), JSON.stringify(pedidos[1]));
+    chequear('sin raíz sigue siendo el MES (la vista MES 24h no cambia)', pedidos[2][0] === '/MES:XCME', JSON.stringify(pedidos[2]));
+  })());
+}
+
 seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 2026-12-01)');
 {
   const { simularDia, CUENTAS } = require('../src/fondeo_demo');
@@ -3003,7 +3030,7 @@ seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 202
 (async () => {
   // Pruebas de unidad asincronas (2026-11-09, ejecutor de TastyTrade): se esperan antes del resumen.
   await Promise.all(pruebasAsync);
-  if (LOCAL) await conServidorLocal(async (base) => { await humo(base); await humoPost(base); });
+  if (LOCAL) await conServidorLocal(async (base) => { await humo(base); await humoPost(base); await humoMnq(base); });
   if (HUMO) await humo();
   console.log('\n' + '='.repeat(70));
   if (fail) {

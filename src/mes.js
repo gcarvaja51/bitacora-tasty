@@ -234,16 +234,16 @@ class Mes {
   // 1-dic (Guillermo: "pon las temporalidades completas desde 1 m hasta 1 mes"): velas de 30m / 1h / 4h del contrato vigente y
   // diarias / semanales / mensuales del MES continuo (el contrato trimestral solo existe unos meses). Pedido puntual a dxLink
   // (máx. 8.000 velas por pedido) con caché: 1 min para las intradía, 15 min para las largas.
-  async historia(tf) {
+  async historia(tf, raiz = 'MES') {   // 27-dic: raiz 'MNQ' para la vista MNQ 24h de Discord data
     const P = { '30m': ['30m', 90], '1h': ['h', 200], '4h': ['4h', 400], '1D': ['d', 365 * 4], '1W': ['w', 365 * 12], '1M': ['mo', 365 * 12] }[tf];
     if (!P) throw new Error('temporalidad no válida');
-    const continuo = ['1D', '1W', '1M'].includes(tf), sim = continuo ? '/MES:XCME' : contratoDe(cal.fechaET()).simbolo;
+    const continuo = ['1D', '1W', '1M'].includes(tf), sim = continuo ? `/${raiz}:XCME` : contratoDe(cal.fechaET(), raiz).simbolo;
     return this.velasPeriodo(sim, P[0], P[1], continuo ? 900000 : 60000);
   }
   // velas de un período de dxLink ('2m', '15m', 'h', '2h', '4h', 'd', 'w', 'mo'...) desde hace 'dias' días; caché de 'ttl' ms
   async velasPeriodo(sim, periodo, dias, ttl = 60000) {
     this._hist = this._hist || new Map();
-    const P = [periodo, dias], continuo = sim === '/MES:XCME';
+    const P = [periodo, dias], continuo = /^\/(MES|MNQ):XCME$/.test(sim);
     const k = sim + '|' + periodo + '|' + dias, c = this._hist.get(k);
     if (c && Date.now() - c.t < ttl) return c.r;
     let q; try { q = await this.pedirClave(); } catch (e) { q = this.claveVigente(); if (!q) throw e; }   // 27-dic: con TastyTrade caído, la última clave vigente

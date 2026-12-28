@@ -73,6 +73,9 @@
   #tfsDer { display:none; } .dividido2 #tfsDer { display:inline-flex; }
   /* 3-dic: MES 24h separado del SPX: fuera lo que viene del SPX o de Discord */
   .modoMes #divV, .modoMes #secDer, .modoMes #tfsDer, .modoMes #bDiv, .modoMes #bCap, .modoMes #flujo, .modoMes #capPanel, .modoMes #hiroGrande, .modoMes .tick .soloSpx { display:none !important; }
+  /* 27-dic (Guillermo: "dibujemos ese gráfico [del Nasdaq] en Discord data también"): MNQ 24h = el modo MES con el Micro Nasdaq a su
+     propio precio; sin la boleta ni el semáforo (son del MES y del SPX). El cuadro del MNQ de la cabecera, solo en esa vista */
+  body:not(.modoMnq) .tick .soloMnq, .modoMnq #boleta, .modoMnq #semConf { display:none !important; }
   #secHiro { flex:0 0 auto; }
   #gMain, #gHiro, #lienzo { position:absolute; inset:0; }
   #lienzo { pointer-events:none; z-index:2; width:100%; height:100%; display:block; }
@@ -225,6 +228,7 @@
   <div class="tick">
     <div>^SPX <b id="tSpx">—</b><br><span id="tSpxCh">—</span></div>
     <div title="Futuro MES (contrato vigente): último precio y cambio contra el cierre de la sesión anterior (5 pm de NY)"><span id="tMesNom" style="margin:0">MES</span> <b id="tMes">—</b><br><span id="tMesCh">—</span></div>
+    <div class="soloMnq" title="Futuro MNQ (Micro Nasdaq-100, contrato vigente): último precio y cambio contra el cierre de la sesión anterior (5 pm de NY). Solo en la vista MNQ 24h"><span id="tMnqNom" style="margin:0">MNQ</span> <b id="tMnq">—</b><br><span id="tMnqCh">—</span></div>
     <div class="soloSpx">Calls <b id="tC" style="color:var(--azul)">—</b><br><span style="font-size:11px;color:#888">HIRO acumulado</span></div>
     <div class="soloSpx">Puts <b id="tP" style="color:var(--naranja)">—</b><br><span style="font-size:11px;color:#888">HIRO acumulado</span></div>
   </div>
@@ -235,9 +239,9 @@
   <div class="seg tf" id="tfs">
     <button data-tf="1">1m</button><button data-tf="2">2m</button><button data-tf="3">3m</button><button data-tf="5">5m</button>
     <button data-tf="10">10m</button><button data-tf="15">15m</button><button data-tf="30">30m</button><button data-tf="60">1h</button>
-    <button data-tf="120">2h</button><button data-tf="240">4h</button><span id="tfLargos" title="Solo en MES 24h: velas del MES continuo (TastyTrade), con medias"><button data-tf="1440">1D</button><button data-tf="10080">1S</button><button data-tf="43200">1M</button></span>
+    <button data-tf="120">2h</button><button data-tf="240">4h</button><span id="tfLargos" title="Solo en MES 24h y MNQ 24h: velas del futuro continuo (TastyTrade), con medias"><button data-tf="1440">1D</button><button data-tf="10080">1S</button><button data-tf="43200">1M</button></span>
   </div>
-  <div class="seg" id="segMercado" title="SPX: el día de la bolsa (9:30–4 pm) con todo lo de Discord y las sugerencias de entrada. MES 24h: el futuro MES con la sesión completa de MFFU (desde las 6 pm), solo con lo que calculamos sobre el MES y las ejecuciones de las cuentas A, B y C"><button data-m="SPX">SPX</button><button data-m="MES">MES 24h</button></div>
+  <div class="seg" id="segMercado" title="SPX: el día de la bolsa (9:30–4 pm) con todo lo de Discord y las sugerencias de entrada. MES 24h: el futuro MES con la sesión completa de MFFU (desde las 6 pm), solo con lo que calculamos sobre el MES y las ejecuciones de las cuentas A, B y C. MNQ 24h: el Micro Nasdaq con la misma sesión, a su propio precio, con las ejecuciones de la cuenta D1 MNQ"><button data-m="SPX">SPX</button><button data-m="MES">MES 24h</button><button data-m="MNQ">MNQ 24h</button></div>
   <span id="cuentaTV" title="Dónde entran las órdenes del clic maestro: la cuenta conectada en TradingView del PC" style="cursor:pointer;position:relative;font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;border:1px solid #444;background:#111;color:#aaa;white-space:nowrap">⚪ sin vigilante</span>
   <span id="noticiaDD" title="Noticias de 3 estrellas de Investing (EE.UU.): de 2 min antes a 2 min después ninguna estrategia abre" style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;border:1px solid #444;background:#111;color:#888;white-space:nowrap;display:none"></span>
   <button class="bRepro" id="bDiv" title="Partir el gráfico en dos, como TradingView: izquierda la temporalidad mayor con todas las capas; derecha la menor, solo precio, EMAs y las entradas de 5m">▥ 2 pantallas</button>
@@ -303,7 +307,7 @@ const CAPAS = [
   // 29-nov (Guillermo, documento "Esquema_Entrada_Direccional_15m_2m_Alejandro"): señal de COMPRA / VENTA como las etiquetas
   // de TradingView. Dirección = Fase 2 / Fase 4 en 15 min; gatillo = vela de 2 min que sale de las EMAs tras un pullback.
   // Se ve en cualquier temporalidad (la etiqueta cae en la vela que contiene el cierre de esa vela de 2 min).
-  { id: 'senal', nom: 'Señales', color: '#089981', opciones: [['todas', 'Señales sugeridas (COMPRA / VENTA)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Entradas de 5 min / 2 min (las que usa B en días de rango corto y de noche)'], ['bots', 'Operaciones del bot (lo que se ejecutó)'], ['botA', 'Bot A · PB-15', 'bots'], ['botB15', 'Bot B · PB-15+5 · 15/2', 'bots'], ['botB5', 'Bot B · PB-15+5 · 5/2', 'bots'], ['botD1', 'Bot D1 · CIAR-5', 'bots'], ['botD2', 'Bot D2 · CIAR-2', 'bots'], ['botD4', 'Bot D4 · CIAR-2 Filtro', 'bots']] },
+  { id: 'senal', nom: 'Señales', color: '#089981', opciones: [['todas', 'Señales sugeridas (COMPRA / VENTA)'], ['reentradas', 'Re-entradas +1 / +2 (piramidar en un pullback nuevo)'], ['maduras', 'Mostrar en gris las de tendencia madura (15m: desde la 4.ª señal de la fase o el 4.º impulso · 5m: desde la 6.ª señal)'], ['recuadro', 'Recuadro: qué falta para la próxima señal'], ['sombra', 'Entradas de 5 min / 2 min (las que usa B en días de rango corto y de noche)'], ['bots', 'Operaciones del bot (lo que se ejecutó)'], ['botA', 'Bot A · PB-15', 'bots'], ['botB15', 'Bot B · PB-15+5 · 15/2', 'bots'], ['botB5', 'Bot B · PB-15+5 · 5/2', 'bots'], ['botD1', 'Bot D1 · CIAR-5', 'bots'], ['botD2', 'Bot D2 · CIAR-2', 'bots'], ['botD4', 'Bot D4 · CIAR-2 Filtro', 'bots'], ['botD1MNQ', 'Bot D1 MNQ · CIAR-5 (se ve en MNQ 24h)', 'bots']] },
   { id: 'kgs', nom: 'Medias (KGS)', color: '#FFEB3B', opciones: [], config: true },
   { id: 'sigma', nom: 'Muros Sigma', color: '#c9a227', opciones: [['callWall', 'Call Wall'], ['putWall', 'Put Wall'], ['gammaFlip', 'Gamma Flip'], ['mvs', 'Key Gamma (MVS)'], ['maxPain', 'Max Pain'], ['last', 'Last Closing'], ['suave', 'Suavizar (mediana de las últimas 3 lecturas ≈ 1,5 min)']] },
   // 28-nov (Guillermo, tras revisar GAMMAlito de Chalito Trader): la gamma presentada como GAMMAlito: histograma pegado al
@@ -330,7 +334,7 @@ const CAPAS = [
 ];
 const DEFECTO = {
   precio: { on: true, sel: 'velas' },
-  senal: { on: true, todas: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: true, bots: false, botA: false, botB15: false, botB5: false, botD1: false, botD2: false, botD4: false },   // 19-dic: «Entradas del bot (todas)» y dentro una casilla por cuenta (B separada en 15/2 y 5/2)   // 11-dic: bot = entradas de A, B, D1 y D2 (apagadas)   // 30-nov tarde (Guillermo): "muestra las entradas en 15 min y en 5 min también"   // 30-nov (Guillermo): "dejemos solo entradas en 15 minutos, las de 5 en la sombra"
+  senal: { on: true, todas: true, reentradas: true, maduras: false, entrada: true, pullback: true, recuadro: true, sombra: true, bots: false, botA: false, botB15: false, botB5: false, botD1: false, botD2: false, botD4: false, botD1MNQ: true },   // 19-dic: «Entradas del bot (todas)» y dentro una casilla por cuenta (B separada en 15/2 y 5/2)   // 11-dic: bot = entradas de A, B, D1 y D2 (apagadas)   // 30-nov tarde (Guillermo): "muestra las entradas en 15 min y en 5 min también"   // 30-nov (Guillermo): "dejemos solo entradas en 15 minutos, las de 5 en la sombra"
   // Medias móviles configurables, como "SMA by KGS" en TradingView: EMA 10/20/50/100/200 (colores de su TV) + 3 casillas libres
   kgs: { on: true, relleno: true, rellA: 0, rellB: 1, medias: [
     { on: true, tipo: 'EMA', p: 10, color: '#FFEB3B', w: 1 }, { on: true, tipo: 'EMA', p: 20, color: '#F23645', w: 3 },
@@ -494,11 +498,11 @@ const bResetEl = $('bReset');   // 3-dic: referencia fija: al vaciar #capas el b
 function armarBarra() {
   const c = $('capas'); c.innerHTML = '';
   for (const cp of CAPAS) {
-    if (mercado === 'MES' && CAPAS_SPX.has(cp.id)) continue;   // 3-dic: en MES 24h solo las capas propias del MES
-    const e = est[cp.id];
+    if (mercado !== 'SPX' && CAPAS_SPX.has(cp.id)) continue;   // 3-dic: en MES 24h solo las capas propias del MES
+    const e = est[cp.id], nomV = mercado === 'MNQ' ? cp.nom.replace('(MES)', '(MNQ)') : cp.nom;   // 27-dic: «Volumen (MNQ)» en MNQ 24h
     const div = document.createElement('div'); div.className = 'capa' + (e.on ? ' on' : '') + (cp.prox ? ' prox' : '');
-    const b = document.createElement('button'); b.className = 'nom'; b.title = cp.prox ? 'Próximamente' : (e.on ? 'Apagar' : 'Prender') + ' ' + cp.nom;
-    b.innerHTML = `<i style="background:${cp.color}"></i>${cp.nom}${cp.prox ? ' · pronto' : ''}`;
+    const b = document.createElement('button'); b.className = 'nom'; b.title = cp.prox ? 'Próximamente' : (e.on ? 'Apagar' : 'Prender') + ' ' + nomV;
+    b.innerHTML = `<i style="background:${cp.color}"></i>${nomV}${cp.prox ? ' · pronto' : ''}`;
     if (cp.id === 'conf') {
       div.style.gridColumn = 'span 2'; b.style.padding = '2px 9px'; b.style.overflow = 'visible';
       b.innerHTML += `<span id="semConf" style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600"></span>`;
@@ -508,7 +512,7 @@ function armarBarra() {
     if (cp.opciones.length) {
       const m = document.createElement('button'); m.className = 'mas'; m.textContent = '▾';
       const menu = document.createElement('div'); menu.className = 'menu';
-      menu.innerHTML = `<div class="t">${cp.nom}</div>`
+      menu.innerHTML = `<div class="t">${nomV}</div>`
         + (cp.primero || []).map(([k, t]) => `<label style="border-bottom:1px solid #333;padding-bottom:7px;margin-bottom:3px"><input type="checkbox" data-vista="1" value="${k}" ${k === 'grande' && $('hiroGrande').classList.contains('on') ? 'checked' : ''}> ${t}</label>`).join('')
         + cp.opciones.map(([k, t, padre]) => cp.radio
         ? `<label><input type="radio" name="r_${cp.id}" value="${k}" ${e.sel === k ? 'checked' : ''}> ${t}</label>`
@@ -607,6 +611,7 @@ setInterval(() => {
     cargarDecisiones();
   }));
   setInterval(() => {
+    if (esMnq()) { bol.style.display = 'none'; desarmar(); return; }   // 27-dic: la boleta es de la cuenta C (MES): no va en MNQ 24h
     const p = (() => { if (esMes()) { const u = mesData.velas[mesData.velas.length - 1]; return u && Date.now() - u[0] < 5 * 60000 ? u[4] : null; } const u = velasDia[velasDia.length - 1]; return u && baseMes ? u.c + baseMes : null; })();
     if (!(esHoyVivo() && (esMes() ? msDeRealH(ahoraNY().min) < msDeRealH(955) : ahoraNY().min >= 570 && ahoraNY().min < 955)) || p == null) { bol.style.display = 'none'; desarmar(); return; }
     const a = $('gMain').getBoundingClientRect();
@@ -628,13 +633,15 @@ function aplicarFormatoEje() {
 }
 function pintarMercado() {
   document.querySelectorAll('#segMercado button').forEach((b) => b.classList.toggle('on', b.dataset.m === mercado));
-  $('tfLargos').style.display = mercado === 'MES' ? '' : 'none';
-  if (mercado !== 'MES' && esLargo()) { tf = 240; guardar('hiroTf', tf); if (typeof aplicarTf === 'function' && fecha) aplicarTf(); }
+  $('tfLargos').style.display = mercado !== 'SPX' ? '' : 'none';
+  if (mercado === 'SPX' && esLargo()) { tf = 240; guardar('hiroTf', tf); if (typeof aplicarTf === 'function' && fecha) aplicarTf(); }
   // 3-dic: en MES 24h se esconde lo que es del SPX / Discord (HIRO de la cabecera, capturas, option flow, 2 pantallas del SPX)
-  document.body.classList.toggle('modoMes', mercado === 'MES');
+  document.body.classList.toggle('modoMes', mercado !== 'SPX');
+  document.body.classList.toggle('modoMnq', mercado === 'MNQ');   // 27-dic: MNQ 24h (además de modoMes)
+  tickMnq();
   armarBarra();
 }
-$('segMercado').onclick = async (ev) => { const b = ev.target.closest('button'); if (!b || b.dataset.m === mercado) return; mercado = b.dataset.m; guardar('hiroMercado', mercado); if (mercado === 'SPX') mesData = null; pintarMercado(); primera = true; await cargar(); aplicarFormatoEje(); redibujar(); cargarDecisiones(); };
+$('segMercado').onclick = async (ev) => { const b = ev.target.closest('button'); if (!b || b.dataset.m === mercado) return; mercado = b.dataset.m; guardar('hiroMercado', mercado); mesData = null; pintarMercado(); primera = true; await cargar(); aplicarFormatoEje(); redibujar(); cargarDecisiones(); };
 
 // ── Datos ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -661,7 +668,24 @@ async function tickMes() {
   } catch (e) { /* sin conexión: queda el último valor */ }
 }
 tickMes(); setInterval(tickMes, 15000);
-const esMes = () => mercado === 'MES' && mesData && mesData.ok;
+// 27-dic: en MNQ 24h, el mismo cuadro con el Micro Nasdaq (solo se ve y se pide en esa vista)
+async function tickMnq() {
+  if (mercado !== 'MNQ') return;
+  try {
+    const j = await fetch('/api/mes/ultimo?raiz=MNQ').then((r) => r.json()); if (!j.ok || j.precio == null) return;
+    const viejo = !j.t || Date.now() - j.t > 5 * 60000;
+    $('tMnqNom').textContent = 'MNQ' + (j.contrato ? ' ' + String(j.contrato).replace(/^\/?MNQ/, '').replace(/:.*/, '') : '');
+    $('tMnq').textContent = j.precio.toFixed(2); $('tMnq').style.color = viejo ? '#888' : '';
+    if (j.cierrePrevio) { const ch = j.precio - j.cierrePrevio; $('tMnqCh').innerHTML = `<span class="${ch < 0 ? 'neg' : 'pos'}">${ch < 0 ? '↓' : '↑'} ${ch.toFixed(2)} (${(ch / j.cierrePrevio * 100).toFixed(2)}%)</span>${viejo ? ' <span style="color:#888">cerrado</span>' : ''}`; }
+  } catch (e) { /* sin conexión: queda el último valor */ }
+}
+setInterval(tickMnq, 15000);
+// 27-dic (Guillermo: "dibujemos ese gráfico [del Nasdaq] en Discord data también"): esMes() = vista de futuros 24 h, MES o MNQ. El MNQ
+// usa todo lo del MES salvo lo que es del MES o del SPX: la base (va a su propio precio), la cuenta C, la boleta, el semáforo, las
+// señales y los niveles del SPX. Sus ejecuciones son las de la cuenta D1 MNQ.
+const esMes = () => (mercado === 'MES' || mercado === 'MNQ') && mesData && mesData.ok;
+const esMnq = () => mercado === 'MNQ' && mesData && mesData.ok;
+const instr = () => (mercado === 'MNQ' ? 'MNQ' : 'MES');
 // 3-dic (Guillermo: "separemos todo... el de SPX con todo el apoyo de Discord y MES con lo que tenemos y calculamos"): en MES 24h
 // no se dibuja nada que venga del SPX o de Discord (muros Sigma, gamma, GexBot, HIRO, Bola 8, Tradytics, option flow, TTD de
 // plataformas, señales del SPX). Lo guardado de cada capa no se toca: al volver a SPX se ven igual que antes.
@@ -677,12 +701,12 @@ const tNYh = (t) => { let v = cacheNYh.get(t); if (v == null) { const p = Object
 // velas de 1 min del MES [t,o,h,l,c,ms,vol] agrupadas en velas de tf minutos alineadas a las 6 pm; precios en escala SPX (− base)
 function velasMesTf(arr, p = tf) {
   if (TF_LARGO[p]) {   // diario / semanal / mensual: velas del continuo, pedidas una vez (caché de 15 min en el servidor)
-    const c = histLargo[p], b = baseVista();
+    const kL = instr() + p, c = histLargo[kL], b = baseVista();   // 27-dic: una caché por futuro (MES / MNQ)
     if (!c || (Date.now() - c.t > 600000 && !c.pidiendo)) {
-      histLargo[p] = { ...(c || { velas: [] }), t: c ? c.t : 0, pidiendo: true };
-      fetch('/api/mes/historia?tf=' + TF_LARGO[p]).then((x) => x.json()).then((r) => { histLargo[p] = { t: Date.now(), velas: r && r.ok ? r.velas : [] }; if (tf === p) { redibujar(); irAHoy(); } }).catch(() => { histLargo[p] = { t: Date.now(), velas: [] }; });
+      histLargo[kL] = { ...(c || { velas: [] }), t: c ? c.t : 0, pidiendo: true };
+      fetch('/api/mes/historia?tf=' + TF_LARGO[p] + '&raiz=' + instr()).then((x) => x.json()).then((r) => { histLargo[kL] = { t: Date.now(), velas: r && r.ok ? r.velas : [] }; if (tf === p) { redibujar(); irAHoy(); } }).catch(() => { histLargo[kL] = { t: Date.now(), velas: [] }; });
     }
-    return (histLargo[p].velas || []).map(([t, o, h, l, c2], i) => ({ time: Date.UTC(...new Date(t).toISOString().slice(0, 10).split('-').map((n, j) => (j === 1 ? n - 1 : +n))) / 1000, k: i, ses: t, o: o - b, h: h - b, l: l - b, c: c2 - b }));
+    return (histLargo[kL].velas || []).map(([t, o, h, l, c2], i) => ({ time: Date.UTC(...new Date(t).toISOString().slice(0, 10).split('-').map((n, j) => (j === 1 ? n - 1 : +n))) / 1000, k: i, ses: t, o: o - b, h: h - b, l: l - b, c: c2 - b }));
   }
   const out = [], b = baseVista();
   for (const [t, o, h, l, c, ms, vol] of arr) {
@@ -950,8 +974,8 @@ function redibujar() {
   if (esMes() && est.vol.on) {   // 1-dic: perfil de volumen del MES (escala SPX, como las velas); la etiqueta muestra el precio del MES
     const b = baseVista();
     const pf = est.vol.poc ? perfilMes(mesData.velas) : null;
-    if (pf) { add(pf.poc - b, 'POC MES ' + pf.poc, '#fbbf24'); add(pf.vah - b, 'VAH MES ' + pf.vah, '#a3a3a3'); add(pf.val - b, 'VAL MES ' + pf.val, '#a3a3a3'); }
-    if (est.vol.pocAyer) { const ses = new Map(); for (const x of mesData.previas) { const k = Math.round((x[0] - x[5] * 60000) / 3600000); if (!ses.has(k)) ses.set(k, []); ses.get(k).push(x); } const u = [...ses.keys()].sort((a2, b2) => a2 - b2).pop(); const pa = u != null ? perfilMes(ses.get(u)) : null; if (pa) add(pa.poc - b, 'POC ayer MES ' + pa.poc, '#b45309'); }
+    if (pf) { add(pf.poc - b, 'POC ' + instr() + ' ' + pf.poc, '#fbbf24'); add(pf.vah - b, 'VAH ' + instr() + ' ' + pf.vah, '#a3a3a3'); add(pf.val - b, 'VAL ' + instr() + ' ' + pf.val, '#a3a3a3'); }
+    if (est.vol.pocAyer) { const ses = new Map(); for (const x of mesData.previas) { const k = Math.round((x[0] - x[5] * 60000) / 3600000); if (!ses.has(k)) ses.set(k, []); ses.get(k).push(x); } const u = [...ses.keys()].sort((a2, b2) => a2 - b2).pop(); const pa = u != null ? perfilMes(ses.get(u)) : null; if (pa) add(pa.poc - b, 'POC ayer ' + instr() + ' ' + pa.poc, '#b45309'); }
   }
   // Muros Sigma: con historial del día → escalones que respetan la reproducción; sin historial (días viejos) → la
   // lectura actual como línea horizontal, solo si es hoy y no se está reproduciendo
@@ -1038,7 +1062,7 @@ function redibujar() {
   recuadros();
   pintarFlujo();
   pedirLienzo();
-  $('rotMain').textContent = (esMes() ? 'MES ' + ((mesData.contrato && mesData.contrato.nombre) || '') : 'SPX') + (est.precio.on ? ' · ' + (tf === 60 ? '1h' : tf + 'm') : ' (precio oculto)');
+  $('rotMain').textContent = (esMes() ? instr() + ' ' + ((mesData.contrato && mesData.contrato.nombre) || '') : 'SPX') + (est.precio.on ? ' · ' + (tf === 60 ? '1h' : tf + 'm') : ' (precio oculto)');
   requestAnimationFrame(medir);
   pintarHiroGrande(); pintarHiroSobre();
 }
@@ -1055,7 +1079,7 @@ function quietoTxt(clave) {
 }
 function recuadros() {
   const r = [];
-  if (est.senal.on && est.senal.recuadro && fecha) {   // 19-dic (Guillermo: "ponlo también en la vista MES 24h"): en MES, precios traducidos con la base MES−SPX
+  if (est.senal.on && est.senal.recuadro && fecha && !esMnq()) {   // 19-dic (Guillermo: "ponlo también en la vista MES 24h"): en MES, precios traducidos con la base MES−SPX
     const L = senalesHoy(), es = L.estado, bR = esMes() && mesData.base != null ? mesData.base : 0, fP = (v) => FP(+v + bR);
     if (es) {
       const f = es.fase, c = f === 2; let txt;
@@ -1344,10 +1368,10 @@ const epochNY = (f, hm) => {   // AAAA-MM-DD + hh:mm en hora de Nueva York -> ep
 function pedirFases() {
   if (!(est.conf.on && est.conf.fases && fecha) || ttdFasesPidiendo) return;
   const hasta = corte != null ? epochNY(fecha, hmDe(corte)) : null;
-  const clave = (esMes() ? 'MES' : 'SPX') + (hasta ? 'h' + hasta : 'vivo' + Math.floor(Date.now() / 60000));   // en vivo: a lo sumo una vez por minuto (y otra vez al cambiar de mercado)
+  const clave = (esMes() ? instr() : 'SPX') + (hasta ? 'h' + hasta : 'vivo' + Math.floor(Date.now() / 60000));   // en vivo: a lo sumo una vez por minuto (y otra vez al cambiar de mercado)
   if (clave === ttdFasesClave) return;
   ttdFasesPidiendo = true;
-  fetch('/api/ttd-fases?mercado=' + (esMes() ? 'MES' : 'SPX') + (hasta ? '&hasta=' + hasta : '')).then((r) => r.json()).then((j) => {
+  fetch('/api/ttd-fases?mercado=' + (esMes() ? instr() : 'SPX') + (hasta ? '&hasta=' + hasta : '')).then((r) => r.json()).then((j) => {
     if (j && j.ok) { ttdFases = j.filas; ttdFasesClave = clave; pintarTTD(); }
   }).catch(() => {}).finally(() => { ttdFasesPidiendo = false; });
 }
@@ -1381,6 +1405,7 @@ function veredictoTTD(F, spx, gpos, b8) {
 // Medido sobre sus trades de C en NY (30-nov → 17-dic): veredicto a favor +$52/trade (39), sin veredicto +$5/trade (19).
 function pintarSemaforo() {
   const el = $('semConf'); if (!el) return;
+  if (esMnq()) { el.innerHTML = ''; return; }   // 27-dic: en MNQ 24h no hay semáforo (la confluencia es del SPX y del MES)
   if (!fecha) { el.innerHTML = ''; return; }   // 17-dic: también en MES 24h (la confluencia sale del SPX y las plataformas)
   let ver = null, F = []; try { const t = filasTTD(); F = t.F; ver = veredictoTTD(t.F, t.spx, t.gpos, t.b8).veredicto; } catch (e) { ver = null; }
   const luz = (lado) => (ver === 'ALCISTA' ? (lado > 0 ? 'V' : 'R') : ver === 'BAJISTA' ? (lado > 0 ? 'R' : 'V') : 'A');
@@ -2099,7 +2124,7 @@ function lienzoStrikeGB(ctx, W, H) {
 // naranja y continua. Rótulo «Niveles Alejandro · precio · etiqueta» a la izquierda (a la derecha va el de GexBot). En MES 24h
 // las velas van restando la base MES−SPX, así que el nivel del SPX se dibuja tal cual y el eje muestra los dos precios.
 function lienzoNivelesAle(ctx, W, H) {
-  if (esLargo() || !nivelesAleDD || !nivelesAleDD.items || !nivelesAleDD.items.length) return;
+  if (esLargo() || esMnq() || !nivelesAleDD || !nivelesAleDD.items || !nivelesAleDD.items.length) return;   // 27-dic: niveles del SPX, no van en MNQ 24h
   const ancho = W - gM.priceScale('right').width();
   ctx.save(); ctx.font = '9px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
   const items = nivelesAleDD.items, puestos = [];
@@ -2230,7 +2255,7 @@ function txtVentana(s) {
 // la vela de cada entrada, partida en fucsia en el precio de entrada (pintarVelaEntrada). MES: las entradas de la cuenta C.
 // SPX (8-dic): las entradas de las señales 15m/2m (al cierre de la vela de 2 min del gatillo) y las de C traducidas con la base MES−SPX.
 function lienzoEntradasC(ctx, W, H) {
-  if (esLargo()) return;
+  if (esLargo() || esMnq()) return;   // 27-dic: en MNQ 24h no van las entradas de C (opera MES)
   const ancho = W - gM.priceScale('right').width();
   let bs = 6; try { bs = gM.timeScale().options().barSpacing || 6; } catch { bs = 6; }
   const porVela = new Map();   // time de la vela vista → { vela, ents: [{min, ...}] }
@@ -2272,9 +2297,9 @@ function lienzoEntradasC(ctx, W, H) {
 // 3-dic (Guillermo: "las entradas también serían separadas... sugerencia en SPX y ejecución en MES (A y B)"): en MES 24h, las
 // operaciones que de verdad hicieron las cuentas A y B, al precio del MES: etiqueta en la vela de entrada, ✕ en la de salida y una
 // raya entre las dos. De día la señal salió del SPX (está en su gráfico); de noche, del propio MES.
-const COLOR_CTA = { A: '56,189,248', B: '245,158,11', D: '163,230,53', D2: '45,212,191', D4: '129,140,248' };   // 19-dic: D4 índigo   // celeste, ámbar, lima, turquesa (C es fucsia)
-const ETQ_CTA = { A: 'A · PB-15', B: 'B · PB-15+5', C: 'C · PB-Manual', D: 'D1 · CIAR-5', D2: 'D2 · CIAR-2', D4: 'D4 · CIAR-2 Filtro' };
-const ETQ_MINI = { D: 'D1', D2: 'D2', D4: 'D4' };   // etiqueta chica sobre la vela (como antes del 20-dic)   // 20-dic: nombres por familia   // 10-dic: D pasa a llamarse D1 en pantalla; D2 = CIAR 2m solo NY
+const COLOR_CTA = { A: '56,189,248', B: '245,158,11', D: '163,230,53', D2: '45,212,191', D4: '129,140,248', D1MNQ: '250,204,21' };   // 19-dic: D4 índigo   // celeste, ámbar, lima, turquesa (C es fucsia)
+const ETQ_CTA = { A: 'A · PB-15', B: 'B · PB-15+5', C: 'C · PB-Manual', D: 'D1 · CIAR-5', D2: 'D2 · CIAR-2', D4: 'D4 · CIAR-2 Filtro', D1MNQ: 'D1 MNQ · CIAR-5' };
+const ETQ_MINI = { D: 'D1', D2: 'D2', D4: 'D4', D1MNQ: 'D1 MNQ' };   // etiqueta chica sobre la vela (como antes del 20-dic)   // 20-dic: nombres por familia   // 10-dic: D pasa a llamarse D1 en pantalla; D2 = CIAR 2m solo NY
 function lienzoEjecucionesAB(ctx, W, H) {
   if (!esMes() || esLargo() || !ejecucionesAB.length || !(capaOn('senal') && BOT_CASILLA.some((k) => est.senal[k]))) return;   // 11-dic: solo si se piden en la capa 15m / 2m
   // vela por (día de sesión de MFFU, minuto de sesión): el día de sesión = fecha de NY 7 h después de su arranque (6 pm → 1 am)
@@ -2288,14 +2313,14 @@ function lienzoEjecucionesAB(ctx, W, H) {
   for (const t of ejecucionesAB) { if (!est.senal[botCasilla(t)]) continue; const k = t.cuenta + t.dia + t.hora + t.lado + t.entrada; if (!grupos.has(k)) grupos.set(k, { ...t, salidas: [] }); const g = grupos.get(k); if (t.abierta) g.abierta = t; else g.salidas.push(t); }
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 10px Inter, system-ui';
   for (const g of grupos.values()) {
-    const col = COLOR_CTA[g.cuenta], ve = velaDe(g.hora, g.dia), xe = X(ve), ye = Y(g.entrada), compra = g.lado === 'C';
+    const insG = g.cuenta === 'D1MNQ' ? 'MNQ' : 'MES', col = COLOR_CTA[g.cuenta], ve = velaDe(g.hora, g.dia), xe = X(ve), ye = Y(g.entrada), compra = g.lado === 'C';
     if (xe == null || ye == null) continue;
     const fin = g.salidas.length ? g.salidas : [];
     for (const s of fin) {   // raya entrada → salida y ✕ en la salida
       const xs = X(velaDe(s.horaSalida, s.dia)), ys = Y(s.salida); if (xs == null || ys == null) continue;
       ctx.strokeStyle = `rgba(${col},.8)`; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(xe, ye); ctx.lineTo(xs, ys); ctx.stroke(); ctx.setLineDash([]);
       ctx.lineWidth = 2; ctx.strokeStyle = s.pts >= 0 ? '#22c55e' : '#ef4444'; ctx.beginPath(); ctx.moveTo(xs - 4, ys - 4); ctx.lineTo(xs + 4, ys + 4); ctx.moveTo(xs + 4, ys - 4); ctx.lineTo(xs - 4, ys + 4); ctx.stroke();
-      zona(xs - 6, ys - 6, 12, 12, caja(`Salida · cuenta ${ETQ_CTA[g.cuenta] || g.cuenta}`, `rgb(${col})`, `${s.horaSalida} en <span class="v">${fP(s.salida)}</span> (MES) · ${s.motivo}${s.parcial ? ' (la mitad)' : ''}<br>${s.pts >= 0 ? '+' : ''}${s.pts} pts · <b class="${s.usd >= 0 ? 'pos' : 'neg'}">${s.usd >= 0 ? '+' : '−'}$${Math.abs(Math.round(s.usd))}</b> con ${s.contratos} MES`));
+      zona(xs - 6, ys - 6, 12, 12, caja(`Salida · cuenta ${ETQ_CTA[g.cuenta] || g.cuenta}`, `rgb(${col})`, `${s.horaSalida} en <span class="v">${fP(s.salida)}</span> (${insG}) · ${s.motivo}${s.parcial ? ' (la mitad)' : ''}<br>${s.pts >= 0 ? '+' : ''}${s.pts} pts · <b class="${s.usd >= 0 ? 'pos' : 'neg'}">${s.usd >= 0 ? '+' : '−'}$${Math.abs(Math.round(s.usd))}</b> con ${s.contratos} MES`));
     }
     if (g.abierta && ult) {   // posición viva: raya hasta la última vela
       const xa = X(ult), ya = Y(g.abierta.actual ?? g.entrada);
@@ -2307,8 +2332,8 @@ function lienzoEjecucionesAB(ctx, W, H) {
     ctx.fillStyle = `rgb(${col})`; ctx.beginPath(); ctx.arc(xe, ye, 3, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(xe - tw / 2, yt, tw, th, 3); else ctx.rect(xe - tw / 2, yt, tw, th); ctx.fill();
     ctx.fillStyle = '#0e0e12'; ctx.fillText(txt, xe, yt + th / 2 + 0.5);
-    const origen = g.noche ? 'precio y EMAs del MES (de noche el SPX no cotiza)' : `sugerencia del gráfico del <b>SPX</b>${g.precioSpx != null ? ` (cierre ${fP(g.precioSpx)})` : ''}`;
-    zona(xe - tw / 2, yt, tw, th, caja(`Ejecución · cuenta ${ETQ_CTA[g.cuenta] || g.cuenta}`, `rgb(${col})`, `${compra ? '▲ COMPRA' : '▼ VENTA'} de ${g.contratos} MES a las <b>${g.hora}</b> en <span class="v">${fP(g.entrada)}</span> (precio del MES)<br>Señal ${g.tt}m de las ${g.senal}: ${origen}<br>${g.abierta ? `Abierta · ${g.abierta.pts >= 0 ? '+' : ''}${g.abierta.pts} pts · stop ${g.abierta.stop}` : `Cerrada en ${g.salidas.length} parte${g.salidas.length > 1 ? 's' : ''}`}`));
+    const origen = insG === 'MNQ' ? 'el CIAR de 5 min sobre las velas del MNQ' : g.noche ? 'precio y EMAs del MES (de noche el SPX no cotiza)' : `sugerencia del gráfico del <b>SPX</b>${g.precioSpx != null ? ` (cierre ${fP(g.precioSpx)})` : ''}`;
+    zona(xe - tw / 2, yt, tw, th, caja(`Ejecución · cuenta ${ETQ_CTA[g.cuenta] || g.cuenta}`, `rgb(${col})`, `${compra ? '▲ COMPRA' : '▼ VENTA'} de ${g.contratos} ${insG} a las <b>${g.hora}</b> en <span class="v">${fP(g.entrada)}</span> (precio del ${insG})<br>Señal ${g.tt}m de las ${g.senal}: ${origen}<br>${g.abierta ? `Abierta · ${g.abierta.pts >= 0 ? '+' : ''}${g.abierta.pts} pts · stop ${g.abierta.stop}` : `Cerrada en ${g.salidas.length} parte${g.salidas.length > 1 ? 's' : ''}`}`));
   }
   ctx.restore();
 }
@@ -2519,9 +2544,9 @@ function perfilMes(velas) {
 }
 const AY_TITULO = [
   [/^POC ayer/, ['POC ayer · punto de control de la sesión anterior (MES)', '#b45309', 'El POC de la sesión anterior: el precio con más volumen de ayer. Suele seguir funcionando como <b>imán</b> y como <b>soporte o resistencia</b> al día siguiente.<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>']],
-  [/^POC MES/, ['POC · punto de control de la sesión (MES)', '#fbbf24', 'El precio donde <b>más contratos</b> se negociaron desde las 6 pm (Point of Control). Funciona como <b>imán</b>: si el precio se aleja, tiende a volver; y cuando vuelve, suele <b>frenarse ahí</b>.<br><b>Uso:</b> buen lugar para el take profit o para mover el stop. Una compra con espacio hasta el POC tiene recorrido; una compra justo debajo puede frenarse.<br><b>Dentro de la zona de valor</b> el mercado está en equilibrio: tiende a ir y volver hacia el POC (rango, no tendencia).<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>']],
-  [/^VAH MES/, ['VAH · techo de la zona de valor (MES)', '#a3a3a3', 'Techo de la <b>zona de valor</b>: entre VAL y VAH se negoció el <b>70 %</b> del volumen de la sesión. Por encima, el precio está <b>"caro"</b> para la sesión.<br><b>Si sale por arriba y se sostiene:</b> los compradores aceptan precios más altos (tendencia alcista) y el VAH pasa a ser soporte. <b>Si sale y vuelve a entrar:</b> intento fallido; lo normal es que vaya a buscar el POC.<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>']],
-  [/^VAL MES/, ['VAL · piso de la zona de valor (MES)', '#a3a3a3', 'Piso de la <b>zona de valor</b>: entre VAL y VAH se negoció el <b>70 %</b> del volumen de la sesión. Por debajo, el precio está <b>"barato"</b> para la sesión.<br><b>Si pierde el VAL y se sostiene abajo:</b> los vendedores aceptan precios más bajos (tendencia bajista) y el VAL pasa a ser resistencia. <b>Si lo pierde y vuelve a entrar:</b> intento fallido; suele ir a buscar el POC.<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>']],
+  [/^POC (MES|MNQ)/, ['POC · punto de control de la sesión (MES)', '#fbbf24', 'El precio donde <b>más contratos</b> se negociaron desde las 6 pm (Point of Control). Funciona como <b>imán</b>: si el precio se aleja, tiende a volver; y cuando vuelve, suele <b>frenarse ahí</b>.<br><b>Uso:</b> buen lugar para el take profit o para mover el stop. Una compra con espacio hasta el POC tiene recorrido; una compra justo debajo puede frenarse.<br><b>Dentro de la zona de valor</b> el mercado está en equilibrio: tiende a ir y volver hacia el POC (rango, no tendencia).<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>']],
+  [/^VAH (MES|MNQ)/, ['VAH · techo de la zona de valor (MES)', '#a3a3a3', 'Techo de la <b>zona de valor</b>: entre VAL y VAH se negoció el <b>70 %</b> del volumen de la sesión. Por encima, el precio está <b>"caro"</b> para la sesión.<br><b>Si sale por arriba y se sostiene:</b> los compradores aceptan precios más altos (tendencia alcista) y el VAH pasa a ser soporte. <b>Si sale y vuelve a entrar:</b> intento fallido; lo normal es que vaya a buscar el POC.<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>']],
+  [/^VAL (MES|MNQ)/, ['VAL · piso de la zona de valor (MES)', '#a3a3a3', 'Piso de la <b>zona de valor</b>: entre VAL y VAH se negoció el <b>70 %</b> del volumen de la sesión. Por debajo, el precio está <b>"barato"</b> para la sesión.<br><b>Si pierde el VAL y se sostiene abajo:</b> los vendedores aceptan precios más bajos (tendencia bajista) y el VAL pasa a ser resistencia. <b>Si lo pierde y vuelve a entrar:</b> intento fallido; suele ir a buscar el POC.<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>']],
   [/^Call Wall/, 'sgCall'], [/^Put Wall/, 'sgPut'], [/^Gamma Flip/, 'sgFlip'], [/^Key Gamma/, 'sgMvs'], [/^Max Pain/, 'sgMp'],
   [/^Last Closing/, ['Last Closing', '#8a8a8a', 'Cierre de ayer del SPX: referencia de gap y de recuperación.']],
   [/^Target 1/, ['Bola 8 · Target 1', 'rgb(255,165,0)', 'Primer objetivo de precio de la Bola 8 (última lectura; tenue y punteado si tiene más de 20 min).']],
@@ -2542,9 +2567,9 @@ function lineasEnCursor(p, margen = 8) {
     if (!cerca(v)) continue;
     const m = AY_TITULO.find(([re]) => re.test(tit)); if (!m) continue;
     const def = typeof m[1] === 'string' ? AY_LINEA[m[1]] : m[1];
-    out.push(caja(def[0], def[1], `Nivel <span class="v">${fP(/ MES /.test(tit) ? v + baseVista() : v)}</span>${/ MES /.test(tit) ? ' (precio del MES)' : ''}<br>${def[2]}`));   // los niveles del MES se muestran en precio del MES
+    out.push(caja(def[0].replace('(MES)', '(' + instr() + ')'), def[1], `Nivel <span class="v">${fP(/ (MES|MNQ) /.test(tit) ? v + baseVista() : v)}</span>${/ (MES|MNQ) /.test(tit) ? ' (precio del ' + instr() + ')' : ''}<br>${def[2]}`));   // los niveles del MES se muestran en precio del MES
   }
-  { const v = enSerie(sVwapH, p.time); if (cerca(v)) out.push(caja('VWAP de la sesión (MES)', '#f472b6', `Nivel <span class="v">${fP(v + baseVista())}</span> en el MES<br>Precio <b>promedio</b> de la sesión (desde las 6 pm), ponderado por volumen. <b>Por encima</b>, mandan los compradores; <b>por debajo</b>, los vendedores. Es la referencia que miran los institucionales: un pullback a la VWAP a favor de la tendencia suele ser buena zona de entrada.<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>`)); }
+  { const v = enSerie(sVwapH, p.time); if (cerca(v)) out.push(caja('VWAP de la sesión (' + instr() + ')', '#f472b6', `Nivel <span class="v">${fP(v + baseVista())}</span> en el ${instr()}<br>Precio <b>promedio</b> de la sesión (desde las 6 pm), ponderado por volumen. <b>Por encima</b>, mandan los compradores; <b>por debajo</b>, los vendedores. Es la referencia que miran los institucionales: un pullback a la VWAP a favor de la tendencia suele ser buena zona de entrada.<br><span class="g">Se calculan con el volumen del futuro MES (el SPX no tiene volumen propio). Tu señal dice <b>cuándo</b> entrar; estos niveles ayudan a decidir si vale la pena y dónde salir.</span>`)); }
   est.kgs.medias.forEach((x, i) => {
     if (!(est.kgs.on && x.on)) return; const v = enSerie(sMA[i], p.time);
     if (cerca(v)) out.push(caja(`${x.tipo} ${x.p} (Medias KGS)`, x.color, `Valor <span class="v">${fP(esMes() ? Math.round((v + baseVista()) * 100) / 100 : v)}</span><br>Media ${x.tipo === 'EMA' ? 'exponencial' : 'simple'} de ${x.p} velas de ${tf === 60 ? '1 hora' : tf + ' min'}. Precio encima = tendencia a favor; los cruces entre medias marcan cambios de fase.`));
@@ -2605,7 +2630,7 @@ async function cargarDecisiones() {
   pintarCuentaC((j.cuentas || []).find((c) => c.id === 'C'));
   // 3-dic: en MES se dibujan las ejecuciones de TODOS los días que trae la cuenta (el gráfico muestra días previos): a las 6 pm
   // arranca la sesión siguiente y, leyendo solo la del día, las de la sesión anterior desaparecían de las velas que siguen a la vista
-  ejecucionesAB = ['A', 'B', 'D', 'D2', 'D4'].flatMap((id) => {
+  ejecucionesAB = (esMnq() ? ['D1MNQ'] : ['A', 'B', 'D', 'D2', 'D4']).flatMap((id) => {   // 27-dic: en MNQ 24h, solo la cuenta D1 MNQ
     const c = (j.cuentas || []).find((x) => x.id === id); if (!c) return [];
     const dias = [...(c.dias || [])]; if (c.hoy && !dias.some((d) => d.fecha === c.hoy.fecha)) dias.push(c.hoy);
     return dias.flatMap((h) => [...(h.trades || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha })), ...(h.abiertas || []).map((t) => ({ ...t, cuenta: id, dia: h.fecha, abierta: true }))]);
@@ -2613,8 +2638,8 @@ async function cargarDecisiones() {
   pedirLienzo();
 }
 // 1-dic: recuadro "Cuenta C" en la barra + líneas de entrada / stop / meta de la posición abierta en el gráfico
-const BOT_CASILLA = ['botA', 'botB15', 'botB5', 'botD1', 'botD2', 'botD4'];   // 19-dic: entradas del bot por cuenta (B por temporalidad)
-const botCasilla = (t) => (t.cuenta === 'B' ? (+t.tt === 15 ? 'botB15' : 'botB5') : { A: 'botA', D: 'botD1', D2: 'botD2', D4: 'botD4' }[t.cuenta]);
+const BOT_CASILLA = ['botA', 'botB15', 'botB5', 'botD1', 'botD2', 'botD4', 'botD1MNQ'];   // 19-dic: entradas del bot por cuenta (B por temporalidad)
+const botCasilla = (t) => (t.cuenta === 'B' ? (+t.tt === 15 ? 'botB15' : 'botB5') : { A: 'botA', D: 'botD1', D2: 'botD2', D4: 'botD4', D1MNQ: 'botD1MNQ' }[t.cuenta]);
 let ctrAbiertosC = 0, hayAbiertasC = false, lineasC = [], baseMes = 0, arrastrablesC = [], arrastreC = null, entradasC = [], ejecucionesAB = [];
 function pintarCuentaC(c) {
   const el = $('cuentaC'), h = c && c.hoy;
@@ -2646,7 +2671,7 @@ function pintarCuentaC(c) {
   // 8-dic (Guillermo: "que me aparecieran el tp y sl traducidos al SPX... verlo en SPX y en MES a la vez"): también en el SPX,
   // restando la base MES−SPX en vivo (baseMes, de /api/fondeo-demo); el rótulo lleva el precio real del MES y se arrastran igual
   // (al soltar se manda línea + base = precio del MES)
-  const series = esMes() || baseMes ? [sBase] : [];
+  const series = esMnq() ? [] : esMes() || baseMes ? [sBase] : [];   // 27-dic: en MNQ 24h no van las líneas de C (son precios del MES)
   const enMes = (v) => (esMes() ? '' : ` · MES ${(+v).toFixed(2)}`);
   const bC = esMes() ? baseVista() : baseMes;   // 4-dic: la base del eje (mesData.base), no la de la cuenta: el stop 7340 salía como 7340,88
   for (const a of abiertas) {
@@ -2980,7 +3005,7 @@ async function cargar() {
   const [r, c] = await Promise.all([fetch('/api/hiro' + qs).then((x) => x.json()).catch(() => null), fetch('/api/capas' + qc).then((x) => x.json()).catch(() => null)]);
   if (!r || !r.ok) { $('estado').textContent = 'sin respuesta del servidor'; return; }
   fecha = r.fecha; filasTodo = r.filas.filter((x) => x.spx); velasTodo = r.velas || []; cierrePrevio = r.cierrePrevio || cierrePrevio;
-  if (mercado === 'MES') { const m = await fetch('/api/mes' + (q ? '?fecha=' + q : '')).then((x) => x.json()).catch(() => null); if (m && m.ok) mesData = m; aplicarFormatoEje(); }
+  if (mercado !== 'SPX') { const m = await fetch('/api/mes?raiz=' + mercado + (q ? '&fecha=' + q : '')).then((x) => x.json()).catch(() => null); if (m && m.ok && (m.raiz || 'MES') === mercado) mesData = m; aplicarFormatoEje(); }   // 27-dic: MES o MNQ; una respuesta que llega después de cambiar de futuro no se usa
   if (previasDe !== fecha) {   // velas de los días anteriores, una vez por fecha, para calentar las medias
     previasDe = fecha;
     fetch('/api/hiro/previas?fecha=' + fecha).then((x) => x.json()).then((p) => { if (p && p.ok) { velasPrevias = p.velas; redibujar(); } else previasDe = null; }).catch(() => { previasDe = null; });
@@ -3003,7 +3028,7 @@ async function cargar() {
   if (nivelesAleDD && nivelesAleDD.fecha !== fecha) cargarNivelesAle();
   {   // en MES el encabezado dice el día de la sesión del MES (desde las 6 pm de la víspera), no el último día del SPX
     const fs = fechaSesion(), largo = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    $('fecha').textContent = esMes() && fs !== fecha ? largo(fs) + ' · sesión MES' : largo(fecha);
+    $('fecha').textContent = esMes() && fs !== fecha ? largo(fs) + ' · sesión ' + instr() : largo(fecha);
   }
   aplicarCorte();
   if (primera) {
