@@ -44,6 +44,9 @@ async function yahoo(raiz) {
   if (!r || !r.timestamp) return [];
   const q = r.indicators.quote[0], out = [];
   r.timestamp.forEach((t, i) => {
+    // 27-dic: solo minutos cerrados y en punto. El último punto de Yahoo es el minuto a medio formar con la hora del último trade
+    // (p. ej. 20:44:37, apertura = máximo = mínimo = cierre): mandado tal cual, el servidor lo guardaba como una vela más del minuto.
+    if (t % 60 !== 0 || (t + 60) * 1000 > Date.now()) return;
     const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
     if ([o, h, l, c].every((x) => x != null && x > 0)) out.push([t * 1000, o, h, l, c, q.volume[i] || 0]);
   });
