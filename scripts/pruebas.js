@@ -3175,6 +3175,65 @@ seccion('HIRO: velas de 1 min del SPX de respaldo (src/hiro.js, 2026-12-28)');
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+seccion('Respaldo de velas: las de 1 min armadas leyendo un gráfico de 2 min (scripts/velas_muestreo.js, 2026-12-28)');
+{
+  // Guillermo (28-dic): "cuando tasty se caiga, tu haces lo necesario para que mes y mnq te traigan informacion de 1 minuto". El
+  // MES no está a 1 minuto en TradingView: se lee la vela en curso del de 2 min y se arman las de 1 min. Con precios que cambian
+  // solo entre lecturas (cada lectura ve todos), las velas armadas tienen que dar exactas.
+  const { crearAgregador, pausaMs, simboloTV, minutosRes } = require('./velas_muestreo');
+  chequear('Respaldo de velas: contrato del servidor → símbolo de TradingView',
+    simboloTV('/MESH27:XCME') === 'CME_MINI:MESH2027' && simboloTV('/MNQZ26:XCME') === 'CME_MINI:MNQZ2026' && simboloTV('ESH27') === null && simboloTV(null) === null);
+  chequear('Respaldo de velas: resolución de TradingView en minutos',
+    minutosRes('1') === 1 && minutosRes('2') === 2 && minutosRes('1D') === 1440 && minutosRes('D') === 1440 && minutosRes('1S') === null && minutosRes('') === null);
+  chequear('Respaldo de velas: lecturas cada 0,1 s junto al cambio de minuto y cada 0,25 s el resto',
+    pausaMs(59000) === 100 && pausaMs(60100) === 100 && pausaMs(30000) === 250);
+  const T = 1798464000000;                                           // minuto par (las velas de 2 min empiezan aquí)
+  const precio = (k) => 7000 + Math.round(8 * Math.sin(k / 7) + 4 * Math.cos(k / 13)) * 0.25;   // cambia cada 250 ms
+  const barra2m = (k) => {                                           // la vela de 2 min en curso tras la lectura k
+    const k0 = Math.floor(k / 480) * 480; let h = -Infinity, l = Infinity;
+    for (let i = k0; i <= k; i++) { h = Math.max(h, precio(i)); l = Math.min(l, precio(i)); }
+    return [(T + k0 * 250) / 1000, precio(k0), h, l, precio(k), k - k0 + 1];
+  };
+  const real = (j) => { const p = []; for (let k = j * 240; k < (j + 1) * 240; k++) p.push(precio(k)); return [T + j * 60000, p[0], Math.max(...p), Math.min(...p), p[p.length - 1], 240]; };
+  const armar = (desdeK, saltar = () => false) => {
+    const a = crearAgregador();
+    for (let k = desdeK; k < 960; k++) if (!saltar(k)) a.muestra(T + k * 250 + 10, barra2m(k));
+    return a.completas(0, T + 3 * 60000 + 62001);
+  };
+  const v = armar(0);
+  chequear('Respaldo de velas: 4 minutos completos, idénticos a las velas reales de 1 min (apertura, máximo, mínimo, cierre y volumen)',
+    v.length === 4 && v.every((x, j) => JSON.stringify(x) === JSON.stringify(real(j))), JSON.stringify({ armadas: v, reales: [0, 1, 2, 3].map(real) }));
+  const d = armar(240);
+  chequear('Respaldo de velas: si empieza a leer con la vela de 2 min ya empezada, ese primer minuto no se entrega (sus extremos podrían ser del anterior)',
+    d.length === 2 && d[0][0] === T + 2 * 60000 && JSON.stringify(d[1]) === JSON.stringify(real(3)), JSON.stringify(d.map((x) => x[0] - T)));
+  const g = armar(0, (k) => k >= 240 + 80 && k < 240 + 100);       // 5 s sin lecturas en el minuto 1
+  chequear('Respaldo de velas: un minuto con un hueco de más de 3 s entre lecturas no se entrega (lo completa Yahoo)',
+    g.length === 3 && !g.some((x) => x[0] === T + 60000), JSON.stringify(g.map((x) => x[0] - T)));
+  chequear('Respaldo de velas: solo las posteriores a la última vela que tenía el servidor', armar(0).length === 4 && crearAgregador().completas(0).length === 0
+    && (() => { const a = crearAgregador(); for (let k = 0; k < 960; k++) a.muestra(T + k * 250 + 10, barra2m(k)); return a.completas(T + 60000, T + 3 * 60000 + 62001).map((x) => x[0] - T).join(',') === '120000,180000'; })());
+  // al empezar la vela de 2 min, TradingView sigue mostrando la anterior hasta la primera operación (aquí 0,25 s): la apertura es la
+  // de la vela nueva (7003), no el cierre de la anterior (7002)
+  {
+    const a = crearAgregador(), t0 = T + 120000, vieja = [T / 1000, 7000, 7005, 6995, 7002, 100];
+    a.muestra(t0 - 100, vieja); a.muestra(t0 + 50, vieja); a.muestra(t0 + 150, vieja);
+    let h = 7003, l = 7003, c = 7003, vol = 2;
+    for (let ms = 250; ms <= 59900; ms += 250) {
+      if (ms > 250) { c = 7003 + Math.round(6 * Math.sin(ms / 4000)) * 0.25; h = Math.max(h, c); l = Math.min(l, c); vol++; }
+      a.muestra(t0 + ms, [t0 / 1000, 7003, h, l, c, vol]);
+    }
+    const r = a.completas(0, t0 + 62001);
+    chequear('Respaldo de velas: la apertura del minuto en que empieza la vela grande es la suya, aunque llegue después del cambio de minuto',
+      r.length === 1 && JSON.stringify(r[0]) === JSON.stringify([t0, 7003, h, l, c, vol]), JSON.stringify(r));
+  }
+  // un minuto sin operaciones no tiene vela (como en dxLink)
+  {
+    const a = crearAgregador(), b = [T / 1000, 7000, 7005, 6995, 7002, 100];
+    for (let ms = 0; ms < 120000; ms += 250) a.muestra(T + ms + 10, b);
+    chequear('Respaldo de velas: un minuto sin operaciones no se entrega', JSON.stringify(a.completas(0, T + 182001).map((x) => x[0] - T)) === '[0]',
+      JSON.stringify(a.completas(0, T + 182001)));
+  }
+}
+
 (async () => {
   // Pruebas de unidad asincronas (2026-11-09, ejecutor de TastyTrade): se esperan antes del resumen.
   await Promise.all(pruebasAsync);

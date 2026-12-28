@@ -17911,7 +17911,11 @@ app.get('/api/mes/ultimo', (req, res) => {
     const raiz = req.query.raiz === 'MNQ' ? 'MNQ' : 'MES', ses = fondeoDemo.sesionAhora(), sim = (contratoMes(ses.dia, raiz) || {}).simbolo;
     const velas = mes.sesion(ses.dia, sim), previas = mes.previas(ses.dia, 1, raiz);
     const u = velas[velas.length - 1] || previas[previas.length - 1] || null, p = velas.length ? previas[previas.length - 1] : null;
-    res.json({ ok: true, raiz, contrato: sim || null, dia: ses.dia, precio: u ? u.c : null, t: u ? u.t : null, cierrePrevio: p ? p.c : null });
+    // 28-dic: `conectado` (colector de dxLink conectado y autorizado) para el respaldo de velas del PC, que pregunta cada minuto
+    // todo el día y así no baja /api/mes (~370 KB)
+    const e = mes.estado ? mes.estado() : {};
+    res.json({ ok: true, raiz, contrato: sim || null, dia: ses.dia, precio: u ? u.c : null, t: u ? u.t : null, cierrePrevio: p ? p.c : null,
+      conectado: !!(e.conectado && e.autorizado) });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // 1-dic: temporalidades largas del gráfico MES 24h (30m, 1h, 4h del contrato vigente; 1D, 1W, 1M del continuo). Solo lectura.
