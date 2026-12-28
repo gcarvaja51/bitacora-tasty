@@ -37,6 +37,11 @@ td.n, th.n { text-align:right; }
 .x:hover { color:var(--rojo); }
 #msg { font-size:12px; }
 svg text { fill:var(--muted); font-size:10px; }
+/* 27-dic: el gráfico con el esquema de /fondeo.html (dibujarCurva) */
+#tipCurva { position:fixed; z-index:50; display:none; background:var(--card); border:1px solid var(--azul); border-radius:6px; padding:6px 9px; color:var(--text); font-size:12.5px; line-height:1.45; box-shadow:0 4px 14px rgba(0,0,0,.5); pointer-events:none; white-space:nowrap; }
+.curvaLienzo { position:relative; height:260px; } .curvaLienzo svg { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+.curvaLienzo .ej { font-size:10px; fill:var(--muted); font-family:inherit; }
+.leyCurva { display:flex; flex-wrap:wrap; gap:3px 12px; font-size:11px; color:var(--muted); margin-top:4px; } .leyCurva i { display:inline-block; width:12px; height:3px; border-radius:2px; margin-right:5px; vertical-align:middle; }
 .ayuda { font-size:12px; color:var(--muted); line-height:1.55; }
 /* 23-dic: comentario y foto por operación (mismo sistema que A/B/C de /fondeo.html: /api/fondeo-demo/notas, clave R|…) */
 .bNota { background:none; border:1px solid var(--border); border-radius:4px; color:var(--text); cursor:pointer; font-size:11.5px; padding:1px 6px; }
@@ -66,7 +71,7 @@ img.mini { height:28px; border-radius:3px; border:1px solid var(--border); verti
 <div id="msg"></div>
 <div id="alertaInact"></div>
 <div class="kpis" id="kpis"></div>
-<div class="card" style="margin-bottom:12px"><div class="dim" style="margin-bottom:4px">Saldo al cierre de cada sesión · meta y piso del drawdown EOD</div><div id="curva"></div></div>
+<div class="card" style="margin-bottom:12px"><div class="dim" style="margin-bottom:4px">Ganancia acumulada por sesión · meta y piso del drawdown EOD (pasa el mouse para ver el detalle)</div><div id="curva"></div></div>
 <div class="sec">Por día de sesión (6 pm → 4:10 pm NY)</div>
 <div class="card" style="overflow-x:auto"><table id="tDias"></table></div>
 <div class="sec">Operaciones</div>
@@ -144,24 +149,71 @@ function pintar() {
   $('cargas').innerHTML = D.cargas.length ? 'Últimas cargas: ' + D.cargas.map((c) => `<span class="dim">${c.cuando.slice(0, 16).replace('T', ' ')} UTC · ${c.tipo === 'caja' ? 'Cash History' : 'Desempeño'}${c.nombre ? ' (' + c.nombre + ')' : ''} · ${c.nuevos} nuevas${c.repetidos ? ', ' + c.repetidos + ' repetidas' : ''}</span>`).join(' · ') : '';
   curva();
 }
+// 27-dic (Guillermo: "haz el gráfico de MFFU REAL similar a los otros gráficos de la prueba de fondeo"): el esquema de /fondeo.html
+// (dibujarCurva): ganancia acumulada desde $0 en azul con área, piso EOD escalonado con zona roja (arranca en −$2.000 y sube con el
+// máximo de cierre), meta +$3.000 punteada, barras del P&L neto de cada sesión y detalle al pasar el mouse. Solo pantalla.
+const tipCurva = document.createElement('div'); tipCurva.id = 'tipCurva'; document.body.appendChild(tipCurva);
+document.addEventListener('scroll', () => { tipCurva.style.display = 'none'; }, true);
+const roCurva = new ResizeObserver((es) => es.forEach((e) => dibujarCurva(e.target)));
 function curva() {
-  const R = D.reglas, W = Math.max(320, $('curva').clientWidth || 600), H = 180, p = { l: 64, r: 12, t: 10, b: 22 };
-  const pts = [{ dia: 'inicio', saldo: R.saldoInicial, piso: R.saldoInicial - R.drawdown }, ...D.dias];
-  const vals = pts.flatMap((x) => [x.saldo, x.piso]).concat([R.saldoInicial + R.meta]);
-  const lo = Math.min(...vals) - 100, hi = Math.max(...vals) + 100;
-  const X = (i) => p.l + (pts.length < 2 ? 0 : i * (W - p.l - p.r) / (pts.length - 1)), Y = (v) => p.t + (hi - v) * (H - p.t - p.b) / (hi - lo);
-  const lin = (k) => pts.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(x[k]).toFixed(1)}`).join('');
-  const piso = pts.map((x, i) => `${i ? `L${X(i).toFixed(1)},${Y(pts[i - 1].piso).toFixed(1)}L` : 'M'}${X(i).toFixed(1)},${Y(x.piso).toFixed(1)}`).join('');
-  const marcas = [lo + 100, R.saldoInicial, R.saldoInicial + R.meta, hi - 100].filter((v, i, a) => a.indexOf(v) === i);
-  $('curva').innerHTML = `<svg width="${W}" height="${H}">
-    ${marcas.map((v) => `<line x1="${p.l}" x2="${W - p.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)" stroke-width="1"/><text x="4" y="${Y(v) + 3}">${Math.round(v).toLocaleString('es-CO')}</text>`).join('')}
-    <line x1="${p.l}" x2="${W - p.r}" y1="${Y(R.saldoInicial + R.meta)}" y2="${Y(R.saldoInicial + R.meta)}" stroke="var(--verde)" stroke-dasharray="4 4"/>
-    <text x="${W - p.r - 70}" y="${Y(R.saldoInicial + R.meta) - 4}" style="fill:var(--verde)">meta +3.000</text>
-    <path d="${piso}" fill="none" stroke="var(--rojo)" stroke-width="1.5" stroke-dasharray="3 3"/>
-    <path d="${lin('saldo')}" fill="none" stroke="var(--azul)" stroke-width="2"/>
-    ${pts.map((x, i) => `<circle cx="${X(i)}" cy="${Y(x.saldo)}" r="3" fill="var(--azul)"><title>${x.dia}: ${plano(x.saldo)}</title></circle>`).join('')}
-    ${pts.map((x, i) => (pts.length <= 12 || i % Math.ceil(pts.length / 12) === 0) ? `<text x="${X(i) - 14}" y="${H - 6}">${x.dia === 'inicio' ? 'inicio' : x.dia.slice(5)}</text>` : '').join('')}
-  </svg>`;
+  const R = D.reglas, fl = (f) => f.slice(8, 10) + '/' + f.slice(5, 7);
+  // el piso de cada punto es el que queda al cierre de esa sesión (máximo de cierre − $2.000), como en /fondeo.html: el último es el
+  // piso de hoy (la tarjeta «Distancia al piso»). La tabla de abajo muestra el piso que regía DURANTE cada sesión.
+  let maxE = R.saldoInicial;
+  const P = [{ f: 'Inicio de la cuenta', fl: 'inicio', s: 0, piso: -R.drawdown }]
+    .concat(D.dias.map((d) => { maxE = Math.max(maxE, d.saldo);
+      return { f: d.dia, fl: fl(d.dia), pnl: d.neto, n: d.n, est: d.comisionEstimada, s: d.saldo - R.saldoInicial, piso: maxE - R.drawdown - R.saldoInicial }; }));
+  const meta = D.aprobada ? null : R.meta;
+  $('curva').innerHTML = `<div class="curvaLienzo" data-p="${esc(JSON.stringify({ P, ini: 0, meta, base: R.saldoInicial }))}"></div>
+    <div class="leyCurva"><span><i style="background:#60a5fa"></i>acumulado</span>${meta != null ? `<span><i style="background:#22c55e"></i>meta +${plano(R.meta)}</span>` : ''}<span><i style="background:#ef4444"></i>piso del drawdown EOD</span><span><i style="background:#22c55e;height:8px;width:5px"></i><i style="background:#ef4444;height:8px;width:5px;margin-left:-3px"></i>P&amp;L neto de la sesión</span></div>`;
+  roCurva.disconnect(); roCurva.observe($('curva').querySelector('.curvaLienzo'));
+}
+function dibujarCurva(el) {
+  let C; try { C = JSON.parse(el.dataset.p); } catch (e) { return; }
+  const P = C.P, n = P.length, W = el.clientWidth, H = el.clientHeight;
+  if (!n || W < 80 || H < 80) return;
+  const L = 52, Rm = 10, T = 8, B = 18, GAP = 10, util = H - T - B - GAP, hBal = util * 0.7, hBar = util - hBal, yBase = T + hBal;
+  const vals = P.flatMap((p) => [p.s, p.piso]).concat([C.ini], C.meta != null ? [C.meta] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.07 || 100; lo -= pad; hi += pad;
+  const paso = (W - L - Rm) / n, X = (i) => L + paso * (i + 0.5), Y = (v) => T + ((hi - v) * hBal) / (hi - lo);
+  const k = (v) => { const r = Math.round(v); return (r < 0 ? '−' : '') + '$' + Math.abs(r).toLocaleString('es-CO'); };
+  const crudo = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(crudo)));
+  const st = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= crudo);
+  let g = '';
+  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) g += `<line x1="${L}" x2="${W - Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)"/><text x="${L - 6}" y="${Y(v) + 3.5}" text-anchor="end" class="ej">${k(v)}</text>`;
+  const id = 'gc' + Math.random().toString(36).slice(2, 8);
+  let esc_ = '';
+  P.forEach((p, i) => { const x0 = i === 0 ? L : X(i) - paso / 2, x1 = i === n - 1 ? W - Rm : X(i) + paso / 2; esc_ += `${i ? 'L' : 'M'}${x0},${Y(p.piso)} L${x1},${Y(p.piso)} `; });
+  g += `<path d="${esc_}L${W - Rm},${yBase} L${L},${yBase} Z" fill="#ef4444" opacity=".10"/><path d="${esc_}" fill="none" stroke="#ef4444" stroke-width="1.5"/>`;
+  g += `<line x1="${L}" x2="${W - Rm}" y1="${Y(C.ini)}" y2="${Y(C.ini)}" stroke="var(--muted)" stroke-dasharray="3 3"/><text x="${W - Rm - 2}" y="${Y(C.ini) - 4}" text-anchor="end" class="ej">inicio</text>`;
+  if (C.meta != null) g += `<line x1="${L}" x2="${W - Rm}" y1="${Y(C.meta)}" y2="${Y(C.meta)}" stroke="#22c55e" stroke-dasharray="5 3" stroke-width="1.3"/><text x="${W - Rm - 2}" y="${Y(C.meta) - 4}" text-anchor="end" class="ej" style="fill:#22c55e">meta ${k(C.meta)}</text>`;
+  const lin = P.map((p, i) => `${i ? 'L' : 'M'}${X(i)},${Y(p.s)}`).join(' ');
+  g += `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#60a5fa" stop-opacity=".35"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/></linearGradient></defs>`;
+  g += `<path d="${lin} L${X(n - 1)},${yBase} L${X(0)},${yBase} Z" fill="url(#${id})"/><path d="${lin}" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linejoin="round"/>`;
+  P.forEach((p, i) => { g += `<circle cx="${X(i)}" cy="${Y(p.s)}" r="${i === n - 1 ? 4.5 : 2.8}" fill="${i === n - 1 ? '#60a5fa' : 'var(--bg)'}" stroke="#60a5fa" stroke-width="1.6"/>`; });
+  const u = P[n - 1]; g += `<text x="${Math.min(X(n - 1), W - Rm - 4)}" y="${Y(u.s) - 9}" text-anchor="end" class="ej" style="fill:var(--azul);font-weight:600">${k(u.s)}</text>`;
+  const y0 = yBase + GAP, mid = y0 + hBar / 2, maxAbs = Math.max(1, ...P.map((p) => Math.abs(p.pnl || 0))), bw = Math.max(3, Math.min(22, paso * 0.55));
+  g += `<line x1="${L}" x2="${W - Rm}" y1="${mid}" y2="${mid}" stroke="var(--border)"/><text x="${L - 6}" y="${y0 + 8}" text-anchor="end" class="ej">P&amp;L</text>`;
+  P.forEach((p, i) => { if (p.pnl == null) return; const h = (Math.abs(p.pnl) / maxAbs) * (hBar / 2 - 2);
+    g += `<rect x="${X(i) - bw / 2}" y="${p.pnl >= 0 ? mid - h : mid}" width="${bw}" height="${Math.max(1, h)}" rx="2" fill="${p.pnl >= 0 ? '#22c55e' : '#ef4444'}" opacity=".9"/>`; });
+  const cada = Math.max(1, Math.ceil(38 / paso));
+  P.forEach((p, i) => { if (i % cada === 0 || i === n - 1) g += `<text x="${X(i)}" y="${H - 4}" text-anchor="middle" class="ej">${esc(p.fl)}</text>`; });
+  g += `<line class="guia" x1="0" x2="0" y1="${T}" y2="${y0 + hBar}" stroke="var(--muted)" stroke-dasharray="2 2" style="display:none"/><circle class="foco" r="6" fill="none" stroke="var(--bright)" stroke-width="1.5" style="display:none"/>`;
+  el.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>`;
+  const sv = el.firstChild, guia = sv.querySelector('.guia'), foco = sv.querySelector('.foco');
+  sv.onmouseleave = () => { tipCurva.style.display = 'none'; guia.style.display = foco.style.display = 'none'; };
+  sv.onmousemove = (ev) => {
+    const r = sv.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor((ev.clientX - r.left - L) / paso))), p = P[i];
+    guia.setAttribute('x1', X(i)); guia.setAttribute('x2', X(i)); foco.setAttribute('cx', X(i)); foco.setAttribute('cy', Y(p.s));
+    guia.style.display = foco.style.display = '';
+    tipCurva.innerHTML = `<b>${esc(p.f)}</b>` + (p.pnl != null ? `<br>P&amp;L neto de la sesión <b>${us(p.pnl, p.est)}</b>${p.n != null ? ` · ${p.n} operación${p.n === 1 ? '' : 'es'}` : ''}` : '')
+      + `<br>Acumulado <b>${us(p.s - C.ini)}</b> · saldo <b>${plano(C.base + p.s)}</b><br><span style="color:var(--rojo)">Piso ${plano(C.base + p.piso)} · a ${plano(p.s - p.piso)} del piso</span>`
+      + (C.meta != null ? `<br><span style="color:var(--verde)">${p.s >= C.meta ? 'meta alcanzada' : 'faltan ' + plano(C.meta - p.s) + ' para la meta'}</span>` : '');
+    tipCurva.style.display = 'block';
+    const w = tipCurva.offsetWidth, h = tipCurva.offsetHeight;
+    tipCurva.style.left = (ev.clientX + 16 + w > innerWidth ? ev.clientX - w - 16 : ev.clientX + 16) + 'px';
+    tipCurva.style.top = Math.max(6, Math.min(innerHeight - h - 6, ev.clientY - h / 2)) + 'px';
+  };
 }
 // 22-dic (Guillermo: "en MFFU no aplica, el reporte es de Tradovate"): sin botón para quitar operaciones; lo que dice Tradovate manda
 $('arch').onchange = async (ev) => {
@@ -222,7 +274,6 @@ function cerrarEditor() { editando = null; fotoNueva = undefined; $('editorNota'
 $('enGuardar').onclick = () => guardarNota($('enTxt').value);
 $('enBorrar').onclick = () => guardarNota('', true);
 $('enCancelar').onclick = cerrarEditor;
-window.addEventListener('resize', () => D && curva());
 cargar(); setInterval(() => { if (!editando) cargar(); }, 60000);
 </script>
 </body>
