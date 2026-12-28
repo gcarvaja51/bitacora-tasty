@@ -70,6 +70,9 @@ class Mes {
     if (!this.velas.has(sim)) {
       const m = new Map();
       try { for (const v of JSON.parse(fs.readFileSync(this.archivo(sim), 'utf8'))) m.set(v[0], v); } catch { /* primera vez */ }
+      // 27-dic: toda vela va en minuto exacto (dxLink siempre). El respaldo de Yahoo mandó el minuto a medio formar con la hora del
+      // último trade (58 por serie entre 19:58 y 20:50): se descartan al leer el archivo y se guarda limpio.
+      for (const t of [...m.keys()]) if (t % 60000) { m.delete(t); m._cambio = true; }
       this.velas.set(sim, m);
     }
     return this.velas.get(sim);
@@ -197,6 +200,7 @@ class Mes {
       if (!Array.isArray(v) || v.length < 5) continue;
       const [t, o, h, l, c, vol = 0] = v.map(Number);
       if (!(t > 1.7e12) || t > Date.now() + 120000 || ![o, h, l, c].every((x) => x > 0) || h < l) continue;
+      if (t % 60000) continue;   // 27-dic: solo minutos en punto (ver mapa)
       if (ref && Math.abs(c / ref - 1) > 0.05) continue;
       if (!m.has(t)) nuevas++;
       m.set(t, [t, o, h, l, c, vol > 0 ? vol : 0]); m._cambio = true;

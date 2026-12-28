@@ -2853,6 +2853,22 @@ seccion('Discord data MNQ 24h: las velas largas salen del MNQ (src/mes.js, 27-di
   })());
 }
 
+seccion('MES: las velas van en minuto exacto (src/mes.js, 27-dic: el respaldo de Yahoo metía el minuto a medio formar)');
+{
+  const { Mes } = require('../src/mes');
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mes-prueba-'));
+  fs.mkdirSync(path.join(dir, 'mes'));
+  const t0 = Date.parse('2026-12-28T01:44:00Z');
+  fs.writeFileSync(path.join(dir, 'mes', 'MESH27.json'), JSON.stringify([[t0, 7470, 7471, 7469, 7470.5, 10], [t0 + 37000, 7470, 7470, 7470, 7470, 0], [t0 + 60000, 7470.5, 7472, 7470, 7471, 12]]));
+  const m = new Mes({ tt: { _req: async () => { throw new Error('sin red en la prueba'); } }, dataDir: dir, log: () => {} });
+  const mapa = m.mapa('/MESH27:XCME');
+  chequear('al leer el archivo se borra la vela a medio minuto y quedan las dos en punto', mapa.size === 2 && !mapa.has(t0 + 37000) && mapa._cambio === true, String([...mapa.keys()]));
+  const r = m.ingerir('/MESH27:XCME', [[t0 + 135000, 7471, 7471, 7471, 7471, 0], [t0 + 120000, 7471, 7473, 7470, 7472, 8]]);
+  chequear('ingerir descarta la que no cae en minuto exacto', r.ok && r.nuevas === 1 && !mapa.has(t0 + 135000) && mapa.has(t0 + 120000), JSON.stringify(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 seccion('Prueba de fondeo: cuenta C con varias entradas (src/fondeo_demo.js, 2026-12-01)');
 {
   const { simularDia, CUENTAS } = require('../src/fondeo_demo');
