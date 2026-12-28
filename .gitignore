@@ -171,7 +171,9 @@ mffu_real.json
 
 # 27-dic: respaldo del MES desde Yahoo (log y parada)
 scripts/mes_respaldo_yahoo.log
+scripts/mes_respaldo_yahoo.lock
 scripts/mes_respaldo_yahoo.STOP
+scripts/mes_respaldo_yahoo.log.1
 
 # 27-dic: datos de DATA_DIR que crea el servidor local (en Railway viven en el volumen; CLAUDE.md § Persistencia de datos)
 clic_maestro.json
