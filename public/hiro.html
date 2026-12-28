@@ -1241,6 +1241,20 @@ async function cargarNivelesAle() {
   if (antes !== JSON.stringify(r)) pedirLienzo();
 }
 setTimeout(cargarNivelesAle, 3000); setInterval(cargarNivelesAle, 60000);
+// 27-dic (Guillermo: "pipe envia en el grupo de operaciones iron balls un mapa institucional en SPX, traducelo a MES tambien y
+// pintemoslo en discord data"): el «Mapa institucional» de Pipe, de GET /api/mapa-pipe. En MES 24h se pide el de la sesión en
+// curso (desde las 6 pm, la del día siguiente: el domingo en la noche ya es el del lunes); en SPX, el del día del gráfico (si ese
+// día no tiene, el servidor da el de la próxima sesión mientras no haya pasado, o el último anterior). Solo dibujo (lienzoMapaPipe).
+let mapaPipeDD = null;
+const fechaMapaPipe = () => (esMes() ? fechaSesion() : fecha);
+async function cargarMapaPipe() {
+  const f = fechaMapaPipe();
+  const r = await fetch('/api/mapa-pipe' + (f ? '?fecha=' + f : '')).then((x) => x.json()).catch(() => null);
+  if (!r || !r.ok) return;
+  const antes = JSON.stringify(mapaPipeDD); mapaPipeDD = r;
+  if (antes !== JSON.stringify(r)) pedirLienzo();
+}
+setTimeout(cargarMapaPipe, 3500); setInterval(cargarMapaPipe, 60000);
 // en una entrada manual durante la noticia, el botón pide un clic más (no bloquea: C y MFFU real los opera Guillermo)
 let okNoticiaTs = 0;
 function pasaNoticia(boton, avisar) {
@@ -1826,7 +1840,9 @@ function lienzoNiveles() {
   lienzoSesiones(ctx, W, H);
   lienzoNocheMes(ctx, W, H);
   lienzoNoticias(ctx, W, H);
+  rotulosNivel = [];   // 27-dic: los rótulos de Alejandro y del mapa de Pipe se corren entre sí para no taparse
   lienzoNivelesAle(ctx, W, H);
+  lienzoMapaPipe(ctx, W, H);
   marcasLienzo = { W, H, izq };   // las marcas de entradas se dibujan después, en marcasArriba()
   // 28-nov (Guillermo: "las dos rayas amarillas de bola 8 en 7150 y en 7200... no me permiten saber realmente cual es el
   // valor de gexbot en esos strikes"): las metas de la Bola 8 arrancan donde termina el histograma (20 % izquierdo, o hasta el
@@ -2127,7 +2143,7 @@ function lienzoNivelesAle(ctx, W, H) {
   if (esLargo() || esMnq() || !nivelesAleDD || !nivelesAleDD.items || !nivelesAleDD.items.length) return;   // 27-dic: niveles del SPX, no van en MNQ 24h
   const ancho = W - gM.priceScale('right').width();
   ctx.save(); ctx.font = '9px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-  const items = nivelesAleDD.items, puestos = [];
+  const items = nivelesAleDD.items, puestos = rotulosNivel;
   for (const n of items) {
     // el mismo nivel en la foto y en un texto se dibuja una vez (gana el de control, si no el de la foto)
     if (n.tipo === 'texto' && items.some((o) => o !== n && o.tipo !== 'texto' && Math.abs(o.precio - n.precio) < 0.5)) continue;
@@ -2151,6 +2167,73 @@ function lienzoNivelesAle(ctx, W, H) {
       + `${n.tipo === 'foto' ? 'De su foto «Niveles estructurales para el día de hoy»' : 'De su mensaje'}${n.hora ? ' de las ' + n.hora + ' NY' : ''}${viejo ? ' del ' + n.deFecha + ' (ese día no mandó foto nueva)' : ''}.`
       + (n.texto && n.tipo !== 'foto' ? '<br><i>' + n.texto.replace(/[<>]/g, '').replace(/[*_]/g, '').slice(0, 160) + '</i>' : ''),
       'Grupo «Operaciones by Iron Balls» · solo referencia, no abre ni cierra nada'));
+  }
+  ctx.restore();
+}
+// 27-dic: rótulos ya puestos a la izquierda en este dibujo (Alejandro y mapa de Pipe), para correr el siguiente si choca
+let rotulosNivel = [];
+// Mapa institucional de Pipe: resistencias en rojo, soportes en verde, pivotes en amarillo, con punteado corto (los niveles de
+// Alejandro van con raya larga amarilla pálida). Un rango («7.304–7.300») es una franja tenue con sus dos bordes; la zona de
+// decisión, una franja amarilla muy tenue. El rótulo, a la izquierda, lleva el precio del SPX y el del MES con la base en vivo
+// (en MES 24h, primero el MES). Las franjas responden al mouse solo en sus bordes y su rótulo: si respondiera la franja entera,
+// la ayuda saltaría todo el tiempo con el precio adentro. El mapa de una sesión anterior se dibuja más tenue y con su fecha.
+const DIAS_MAPA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const MESES_MAPA = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const diaMapa = (f) => DIAS_MAPA[new Date(f + 'T12:00:00Z').getUTCDay()] + ' ' + (+f.slice(8)) + '-' + MESES_MAPA[+f.slice(5, 7) - 1];
+function lienzoMapaPipe(ctx, W, H) {
+  const d = mapaPipeDD && mapaPipeDD.mapa;
+  if (esLargo() || esMnq() || !d || !d.niveles || !d.niveles.length) return;   // niveles del SPX: no van en MNQ 24h
+  const ancho = W - gM.priceScale('right').width(), rel = mapaPipeDD.relacion, tenue = rel === 'anterior';
+  const base = esMes() ? mesData.base : baseMes;
+  const t = (x, y) => (x === y ? fP(x) : fP(y) + '–' + fP(x));
+  const precios = (a, b) => {   // a = alto, b = bajo (iguales si es un solo precio)
+    if (!base) return t(a, b);
+    const m = (x) => Math.round(x + base);
+    return esMes() ? 'MES ' + t(m(a), m(b)) + ' (SPX ' + t(a, b) + ')' : t(a, b) + ' (MES ' + t(m(a), m(b)) + ')';
+  };
+  const cuando = rel === 'proxima' ? ' · para el ' + diaMapa(d.fecha) : rel === 'anterior' ? ' (del ' + diaMapa(d.fecha) + ')' : '';
+  const COL = { resistencia: '248,113,113', soporte: '74,222,128', pivote: '250,204,21' };
+  const NOMBRE = { resistencia: 'Resistencia', soporte: 'Soporte', pivote: 'Pivote' };
+  const alfa = tenue ? 0.4 : 0.8, limpio = (s) => String(s || '').replace(/[<>&]/g, '');
+  const origen = `Mapa institucional de Pipe ${rel === 'proxima' ? 'para' : 'de'} la sesión del ${diaMapa(d.fecha)}`
+    + (d.hora ? `, mandado el ${diaMapa(d.diaMensaje || d.fecha)} a las ${d.hora} NY` : '') + '.'
+    + (d.cierre ? `<br>Cierre previo del SPX en el mapa: ${fP(d.cierre)}.` : '')
+    + (tenue ? '<br>Para esta sesión Pipe todavía no mandó mapa: es el último que mandó.' : '');
+  const pie = 'Grupo «Operaciones by Iron Balls» · solo referencia, no abre ni cierra nada';
+  const visible = (y) => y != null && y >= 0 && y <= H - 28;
+  ctx.save(); ctx.font = '9px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+  const rotulo = (txt, y, col) => {   // a la izquierda, después del cuadro de temporalidades; si choca con otro rótulo, a continuación
+    let xt = 90;
+    for (const q of rotulosNivel) if (Math.abs(q.y - y) < 10) xt = Math.max(xt, q.x1 + 10);
+    const tw = ctx.measureText(txt).width; rotulosNivel.push({ y, x1: xt + tw });
+    ctx.fillStyle = col; ctx.fillText(txt, xt, y - 2);
+    return { x: xt, w: tw };
+  };
+  if (d.zona) {   // zona de decisión: franja amarilla muy tenue, con su rótulo al medio si cabe entre los de sus bordes
+    const y1 = sBase.priceToCoordinate(d.zona.alto), y2 = sBase.priceToCoordinate(d.zona.bajo);
+    if (y1 != null && y2 != null && y2 >= 0 && y1 <= H - 28) {
+      ctx.fillStyle = `rgba(250,204,21,${tenue ? 0.03 : 0.06})`; ctx.fillRect(0, y1, ancho, y2 - y1);
+      const ym = (y1 + y2) / 2;
+      if (y2 - y1 > 30 && visible(ym)) {
+        const col = `rgba(250,204,21,${tenue ? 0.35 : 0.6})`, r = rotulo('Mapa Pipe · zona de decisión ' + precios(d.zona.alto, d.zona.bajo) + cuando, ym, col);
+        zona(r.x, ym - 12, r.w, 12, caja('Mapa Pipe · zona de decisión ' + precios(d.zona.alto, d.zona.bajo), col,
+          'La «zona de decisión inmediata» del mapa: mientras el precio siga adentro, todavía no eligió lado.<br>' + origen, pie));
+      }
+    }
+  }
+  for (const n of d.niveles) {
+    const y1 = sBase.priceToCoordinate(n.alto), y2 = sBase.priceToCoordinate(n.bajo);
+    if (y1 == null || y2 == null || y2 < 0 || y1 > H - 28) continue;
+    const rgb = COL[n.tipo] || COL.soporte, col = `rgba(${rgb},${alfa})`;
+    const rango = n.alto !== n.bajo;
+    if (rango) { ctx.fillStyle = `rgba(${rgb},${tenue ? 0.05 : 0.1})`; ctx.fillRect(0, y1, ancho, y2 - y1); }
+    ctx.strokeStyle = col; ctx.lineWidth = n.tipo === 'pivote' ? 1.4 : 1; ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    for (const y of rango ? [y1, y2] : [y1]) { ctx.moveTo(0, y); ctx.lineTo(ancho, y); }
+    ctx.stroke(); ctx.setLineDash([]);
+    rotulo('Mapa Pipe · ' + precios(n.alto, n.bajo) + (n.etiqueta ? ' · ' + n.etiqueta : '') + cuando, visible(y1) ? y1 : y2, col);
+    const ayuda = caja('Mapa Pipe · ' + precios(n.alto, n.bajo), col, `${NOMBRE[n.tipo] || 'Nivel'}: ${limpio(n.etiqueta) || '—'}<br>` + origen, pie);
+    for (const y of rango ? [y1, y2] : [y1]) if (visible(y)) zona(0, y - 4, ancho, 8, ayuda);
   }
   ctx.restore();
 }
@@ -3026,6 +3109,7 @@ async function cargar() {
   }
   $('selFecha').value = fecha; cargarCapturas();
   if (nivelesAleDD && nivelesAleDD.fecha !== fecha) cargarNivelesAle();
+  if (!mapaPipeDD || mapaPipeDD.fecha !== fechaMapaPipe()) cargarMapaPipe();   // 27-dic: al cambiar de día o de vista SPX ↔ MES 24h
   {   // en MES el encabezado dice el día de la sesión del MES (desde las 6 pm de la víspera), no el último día del SPX
     const fs = fechaSesion(), largo = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     $('fecha').textContent = esMes() && fs !== fecha ? largo(fs) + ' · sesión ' + instr() : largo(fecha);

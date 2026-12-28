@@ -2737,6 +2737,42 @@ seccion('Niveles de Alejandro para Discord data (src/niveles_alejandro.js, 22-di
   chequear('NIVELES ALE: el día sin foto muestra los de la última foto, con su fecha', e.items.length === 1 && e.items[0].deFecha === '2026-12-21');
   chequear('NIVELES ALE: el mismo mensaje no se guarda dos veces', na.estado(tmp, '2026-12-21').items.length === 1);
 }
+seccion('Mapa institucional de Pipe para Discord data (src/mapa_pipe.js, 27-dic)');
+{
+  const mp = require('../src/mapa_pipe');
+  const fsM = require('fs'), osM = require('os'), pathM = require('path');
+  chequear('MAPA PIPE: el del domingo 21:16 NY y el de las 00:25 del lunes son de la sesión del lunes',
+    mp.sesionDe('2026-12-28T02:16:00Z') === '2026-12-28' && mp.sesionDe('2026-12-28T05:25:00Z') === '2026-12-28');
+  chequear('MAPA PIPE: el del jueves 24 a las 3 pm (medio día, ya cerró) es del lunes 28: el 25 es feriado',
+    mp.sesionDe('2026-12-24T20:00:00Z') === '2026-12-28' && mp.sesionDe('2026-12-24T02:00:00Z') === '2026-12-24');
+  chequear('MAPA PIPE: el esquema pide todos los campos y no admite otros (salida estructurada)',
+    mp.ESQUEMA.additionalProperties === false && mp.ESQUEMA.required.length === Object.keys(mp.ESQUEMA.properties).length);
+  const lect = { es_mapa: true, fecha: '2026-12-28', cierre: 7430.93, zona_desde: 7400, zona_hasta: 7450, niveles: [
+    { desde: 7304, hasta: 7300, tipo: 'soporte', etiqueta: 'Defensa de la recuperación' }, { desde: 7500, hasta: 7500, tipo: 'resistencia', etiqueta: 'Barrera' },
+    { desde: 7500, hasta: 7500, tipo: 'resistencia', etiqueta: 'Repetido' }, { desde: 28003.51, hasta: 28003.51, tipo: 'soporte', etiqueta: 'NDX' },
+    { desde: 7317, hasta: 7317, tipo: 'otro', etiqueta: 'Pivote' }] };
+  const n = mp.normalizar(lect, '2026-12-28');
+  chequear('MAPA PIPE: rangos como bajo/alto, sin repetidos ni el Nasdaq, de arriba abajo, con su zona de decisión',
+    n.esMapa && JSON.stringify(n.niveles.map((x) => [x.bajo, x.alto])) === '[[7500,7500],[7317,7317],[7300,7304]]' && n.zona.bajo === 7400 && n.zona.alto === 7450 && n.cierre === 7430.93,
+    JSON.stringify(n));
+  chequear('MAPA PIPE: una fecha mal leída (otro año) no manda: queda la sesión esperada',
+    mp.normalizar({ ...lect, fecha: '2025-12-28' }, '2026-12-28').fecha === '2026-12-28' && mp.normalizar({ ...lect, fecha: '2026-12-29' }, '2026-12-28').fecha === '2026-12-29');
+  chequear('MAPA PIPE: el calendario económico (es_mapa false) no es mapa',
+    !mp.normalizar({ es_mapa: false, fecha: '', cierre: 0, zona_desde: 0, zona_hasta: 0, niveles: [] }, '2026-12-28').esMapa);
+  const tmp = fsM.mkdtempSync(pathM.join(osM.tmpdir(), 'mapapipe-'));
+  mp.guardar(tmp, n, { alertId: 'p1', mensajeAt: '2026-12-28T02:16:00Z' });
+  chequear('MAPA PIPE: el mismo mensaje no se guarda dos veces', mp.guardar(tmp, n, { alertId: 'p1' }).repetido === true);
+  const e1 = mp.estado(tmp, '2026-12-28', '2026-12-27');
+  chequear('MAPA PIPE: la sesión del mapa lo muestra como suyo, con la hora NY del mensaje',
+    e1.relacion === 'del_dia' && e1.mapa.hora === '21:16' && e1.mapa.diaMensaje === '2026-12-27', JSON.stringify(e1));
+  chequear('MAPA PIPE: la víspera (gráfico del jueves 24, domingo 27) ya trae el del lunes; pasado el lunes, ya no',
+    mp.estado(tmp, '2026-12-24', '2026-12-27').relacion === 'proxima' && mp.estado(tmp, '2026-12-24', '2027-01-05').mapa === null);
+  chequear('MAPA PIPE: el martes sin mapa nuevo muestra el del lunes como anterior', mp.estado(tmp, '2026-12-29', '2026-12-29').relacion === 'anterior');
+  chequear('MAPA PIPE: un mapa corregido de la misma sesión reemplaza al anterior', mp.guardar(tmp, n, { alertId: 'p2', mensajeAt: '2026-12-28T02:40:00Z' }).reemplazo === true
+    && mp.estado(tmp, '2026-12-28', '2026-12-27').mapa.alertId === 'p2');
+  mp.marcarVisto(tmp, 'cal1', { esMapa: false });
+  chequear('MAPA PIPE: una foto ya leída (aunque no fuera el mapa) no se vuelve a leer', mp.visto(tmp, 'cal1') && !mp.visto(tmp, 'otra'));
+}
 seccion('Noticias de 3 estrellas: entradas congeladas de T-2 a T+2 (src/noticias.js, 22-dic)');
 {
   const nt = require('../src/noticias');

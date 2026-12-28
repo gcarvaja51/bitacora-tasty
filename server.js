@@ -9387,6 +9387,52 @@ app.post('/api/niveles-alejandro', async (req, res) => {
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
+// 27-dic (Guillermo: "pipe envia en el grupo de operaciones iron balls un mapa institucional en SPX, traducelo a MES tambien y
+// pintemoslo en discord data... ponlo como rutina"): el mapa institucional de Pipe (src/mapa_pipe.js). El lector del PC manda
+// cada foto de Pipe de la noche (18:00–9:30 NY); aquí se lee con Claude UNA vez por foto y, si es el mapa del SPX, se guarda por
+// la sesión de su título. Solo dibujo en Discord data. Una foto que falla 3 veces se da por ilegible (no se reintenta sin fin).
+const mapaPipe = require('./src/mapa_pipe');
+const mapaPipeFallos = {}, mapaPipeEnCurso = new Set();
+app.get('/api/mapa-pipe', (req, res) => {
+  const f = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.fecha || '')) ? req.query.fecha : calendario.fechaET();
+  res.json({ ok: true, ...mapaPipe.estado(DATA_DIR, f, calendario.fechaET()) });
+});
+app.post('/api/ironballs/pipe-mapa', async (req, res) => {
+  const clave = process.env.IRONBALLS_TOKEN, dada = String(req.get('x-ironballs-token') || '');
+  if (!clave || dada.length !== clave.length || !require('crypto').timingSafeEqual(Buffer.from(dada), Buffer.from(clave))) return res.status(401).json({ ok: false, error: 'clave inválida' });
+  const { alertId, mensajeAt, texto, imagenB64, mime } = req.body || {};
+  if (!alertId || !mensajeAt || isNaN(new Date(mensajeAt)) || !imagenB64) return res.status(400).json({ ok: false, error: 'faltan alertId, mensajeAt (ISO) e imagenB64' });
+  const id = String(alertId);
+  if (mapaPipe.visto(DATA_DIR, id)) return res.json({ ok: true, estado: 'REPETIDA', motivo: 'esa foto ya se leyó' });
+  if (mapaPipeEnCurso.has(id)) return res.status(409).json({ ok: false, error: 'esa foto se está leyendo' });
+  mapaPipeEnCurso.add(id);
+  try {
+    const l = await mapaPipe.leerMapa({ b64: String(imagenB64), mime: String(mime || 'image/jpeg') });
+    const m = mapaPipe.normalizar(l, mapaPipe.sesionDe(mensajeAt));
+    mapaPipe.marcarVisto(DATA_DIR, id, { esMapa: m.esMapa, fecha: m.fecha, mensajeAt });
+    if (!m.esMapa) {
+      console.log(`[MAPA_PIPE] ${id}: no es el mapa (${l.ms} ms)`);
+      return res.json({ ok: true, estado: 'NO_ES_MAPA', motivo: 'la foto no es el mapa institucional del SPX' });
+    }
+    const r = mapaPipe.guardar(DATA_DIR, m, { alertId: id, mensajeAt, texto, ms: l.ms, modelo: l.modelo });
+    const lista = m.niveles.map((n) => (n.alto === n.bajo ? n.alto : `${n.bajo}-${n.alto}`)).join(', ');
+    console.log(`[MAPA_PIPE] ${m.fecha}: ${lista}${m.zona ? ` · zona ${m.zona.bajo}-${m.zona.alto}` : ''} (${l.ms} ms)`);
+    logStrategyEvent({ strategyFamily: 'IRONBALLS', stage: 'MAPA_PIPE', passed: true,
+      reason: `Mapa de Pipe para el ${m.fecha}: ${m.niveles.length} niveles${m.zona ? `, zona de decisión ${m.zona.bajo}-${m.zona.alto}` : ''}` });
+    res.json({ ok: true, estado: 'MAPA', motivo: `${m.niveles.length} niveles para el ${m.fecha}${r.reemplazo ? ' (reemplaza al anterior)' : ''}`, ...r });
+  } catch (e) {
+    const n = (mapaPipeFallos[id] = (mapaPipeFallos[id] || 0) + 1);
+    console.error(`[MAPA_PIPE] ${id} intento ${n}: ${e.message}`);
+    if (n >= 3) {
+      mapaPipe.marcarVisto(DATA_DIR, id, { esMapa: false, error: e.message, mensajeAt });
+      return res.json({ ok: true, estado: 'ILEGIBLE', motivo: `3 intentos fallidos: ${e.message}` });
+    }
+    res.status(500).json({ ok: false, error: e.message });   // el lector reintenta en el ciclo siguiente
+  } finally {
+    mapaPipeEnCurso.delete(id);
+  }
+});
+
 async function procesarAle({ alertId, mensajeAt, texto, imagenB64, mime, autor, grupo, prueba }) {
   const previa = loadIronBallsAlertas().find(a => a.alertId === alertId);
   if (previa) return { ok: true, repetida: true, estado: previa.estado, motivo: 'ya procesada' };

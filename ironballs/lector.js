@@ -11,6 +11,8 @@
 //   - "Operaciones by Iron Balls"      (linea COLOMBIA) → Alejandro/Emerson: la FOTO de OptionStrat con los
 //                                                      strikes (POST /api/ironballs/ale) y los textos de Alejandro
 //                                                      ("Fuera +40", "Nivel de control", "Dentro con")
+//   - 27-dic: el mismo grupo como fuente «mapa» → las fotos de Pipe de la noche (18:00–9:30 NY, todos los dias) van a
+//     POST /api/ironballs/pipe-mapa; el servidor se queda con el «Mapa institucional» del SPX y lo dibuja en Discord data
 //
 // Uso:
 //   node ironballs/lector.js            # bucle: cada 10 s en dia de mercado 9:00-16:15 ET
@@ -47,12 +49,19 @@ const AUTORES = {
 // Lo publicado fuera de la ventana se recoge en el primer barrido: se leen los ultimos 60 mensajes de cada grupo.
 const VENTANA_IRONBALLS = [9 * 60 + 30, 16 * 60];   // 21-dic: 9:45 → 9:30 (Pipe publica a veces antes de las 9:45; las que vencen otro día se aceptan desde las 9:30)
 const VENTANA_SIGMA = [9 * 60 + 30, 16 * 60];
+// 27-dic (Guillermo: "pintemos los de pipe y ponlo como rutina"): el mapa institucional de Pipe llega la víspera de cada sesión
+// (medido del 31-oct al 27-dic: ~20:00–00:50 NY; el domingo para el lunes). Fuente aparte sobre el mismo grupo, todos los días de
+// 18:00 a 9:30 NY aunque no sea día de mercado (el domingo en la noche no lo es). Solo fotos de Pipe de hasta 12 h.
+const MAPA_MAX_H = 12;
+const enNocheMapa = () => { const m = calendario.minutosET(); return m >= 18 * 60 || m < 9 * 60 + 30; };
 const TODAS_FUENTES = [
   { id: 'canal', cuenta: 'usa', jid: '120363233546136336@g.us', grupo: 'Canal Oficial', modo: 'pipe', ventana: VENTANA_IRONBALLS, cada: 10 * 1000 },
   { id: 'vip', cuenta: 'usa', jid: '120363399540609677@g.us', grupo: 'Chat VIP', modo: 'pipe', ventana: VENTANA_IRONBALLS, cada: 10 * 1000 },
   { id: 'operaciones', cuenta: 'colombia', jid: '120363189733565990@g.us', grupo: 'Operaciones', modo: 'ale', ventana: VENTANA_IRONBALLS, cada: 10 * 1000 },
   // 2026-11-16: canal de Sigma → libro Señales Sigma de la Demo Tasty (el servidor decide: 30 min de vida, sin meta)
   { id: 'sigma', cuenta: 'usa', jid: '120363403656198230@g.us', grupo: 'Notificaciones 5 Sigma', modo: 'sigma', ventana: VENTANA_SIGMA },
+  // 27-dic: el mapa institucional de Pipe → POST /api/ironballs/pipe-mapa → Discord data. Sin ntfy si falla (es de noche).
+  { id: 'mapa', cuenta: 'colombia', jid: '120363189733565990@g.us', grupo: 'Operaciones (mapa de Pipe)', modo: 'mapa', enVentana: enNocheMapa, cada: 2 * 60 * 1000, sinAviso: true },
 ];
 const FOTO_AUTORES = new Set(['5491132318348@s.whatsapp.net', '18287810664@s.whatsapp.net']);   // Alejandro, Emerson
 const TEXTO_AUTORES = new Set(['5491132318348@s.whatsapp.net']);                                 // solo Alejandro
@@ -199,6 +208,14 @@ function clasificar(f, m, msgs) {
     return { ruta: '/api/libros/senales/alerta', resumen: `${p.tipo} ${p.profe} ${p.activo || ''} (${p.ok ? 'ok' : p.motivo})`,
              cuerpo: { alertId: m.id, mensajeAt: m.timestamp, texto: m.content, autorJid: m.sender_jid || '' } };
   }
+  if (f.modo === 'mapa') {
+    // 27-dic: toda foto de Pipe de la noche; el servidor la lee una vez y se queda solo con el mapa (el calendario lo descarta)
+    if (m.media_type !== 'image' || m.sender_jid !== PIPE_JID) return null;
+    const horas = (Date.now() - new Date(m.timestamp)) / 3600000;
+    if (horas > MAPA_MAX_H) return { saltar: `foto de Pipe con ${horas.toFixed(1)} h` };
+    return { ruta: '/api/ironballs/pipe-mapa', foto: true, resumen: `foto de Pipe${m.content ? ` "${m.content.slice(0, 40)}"` : ''}`,
+             cuerpo: { alertId: m.id, mensajeAt: m.timestamp, texto: m.content || '' } };
+  }
   // modo 'ale' (grupo Operaciones)
   if (m.media_type === 'image' && FOTO_AUTORES.has(m.sender_jid)) {
     const edad = (Date.now() - new Date(m.timestamp)) / 60000;
@@ -221,11 +238,15 @@ const errores = {};   // por grupo: { desde, msg, avisado }
 
 async function pasadaFuente(f) {
   const msgs = await ultimosMensajes(f);
-  const st = estado.fuentes[f.id];
+  let st = estado.fuentes[f.id];
   if (!st) {
-    estado.fuentes[f.id] = { creado: new Date().toISOString(), vistos: msgs.map(m => m.id) };
-    log(`[${f.grupo}] primera vez: ${msgs.length} mensajes existentes marcados como vistos (el historial no se copia).`);
-    return { nuevos: 0, enviados: 0 };
+    // 27-dic: la fuente del mapa no descarta las fotos recientes de Pipe (si arranca a las 21:20, el mapa de las 21:16 se lee)
+    const previos = f.modo === 'mapa'
+      ? msgs.filter((m) => !(m.media_type === 'image' && m.sender_jid === PIPE_JID && Date.now() - new Date(m.timestamp) <= MAPA_MAX_H * 3600000))
+      : msgs;
+    st = estado.fuentes[f.id] = { creado: new Date().toISOString(), vistos: previos.map(m => m.id) };
+    log(`[${f.grupo}] primera vez: ${previos.length} mensajes existentes marcados como vistos (el historial no se copia).`);
+    if (previos.length === msgs.length) return { nuevos: 0, enviados: 0 };
   }
   const vistos = new Set(st.vistos);
   const nuevos = msgs.filter(m => !vistos.has(m.id));
@@ -259,7 +280,7 @@ async function pasadaFuente(f) {
   return { nuevos: nuevos.length, enviados };
 }
 
-const enSuVentana = (f) => args.has('--una-vez') || calendario.enVentanaET(f.ventana[0], f.ventana[1]);
+const enSuVentana = (f) => args.has('--una-vez') || (f.enVentana ? f.enVentana() : calendario.enVentanaET(f.ventana[0], f.ventana[1]));
 
 async function pasada() {
   const res = {};
@@ -272,7 +293,7 @@ async function pasada() {
     } catch (e) {
       const er = errores[f.id] || (errores[f.id] = { desde: Date.now(), msg: e.message, avisado: false });
       if (er.msg !== e.message || !er.logueado) { log(`[${f.grupo}] error leyendo WhatsApp: ${e.message}`); er.msg = e.message; er.logueado = true; }
-      if (!er.avisado && Date.now() - er.desde > AVISO_CAIDA_MIN * 60000) {
+      if (!er.avisado && !f.sinAviso && Date.now() - er.desde > AVISO_CAIDA_MIN * 60000) {
         er.avisado = true;
         avisarNtfy(`⚠️ Lector Iron Balls: no lee ${f.grupo}`, `Hace ${AVISO_CAIDA_MIN}+ min que no puede leer "${f.grupo}" (línea ${f.cuenta}).\n${e.message}\nLas señales de ese grupo no se están copiando.`);
       }
