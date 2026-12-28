@@ -17923,17 +17923,34 @@ app.get('/api/mes/historia', async (req, res) => {
 });
 // 1-dic: velas del MES que manda el respaldo del PC (scripts/mes_respaldo.js) cuando dxLink rechaza la conexión desde Railway
 // ("502"). Firma HMAC-SHA256 con TT_CLIENT_SECRET sobre "ts|simbolo|n|último t"; vence a los 5 minutos.
+// null si la firma vale; si no, { status, error }. La usan las dos entradas de respaldo (MES/MNQ y SPX).
+function firmaRespaldo(req) {
+  const { ts, simbolo, velas } = req.body || {};
+  const secreto = process.env.TT_CLIENT_SECRET || '';
+  if (!secreto) return { status: 503, error: 'el servidor no tiene TT_CLIENT_SECRET' };
+  if (!Number.isFinite(+ts) || Math.abs(Date.now() - ts) > 300000) return { status: 401, error: 'firma vencida' };
+  const n = Array.isArray(velas) ? velas.length : 0, ult = n ? velas[n - 1][0] : 0;
+  const esperada = require('crypto').createHmac('sha256', secreto).update(`${ts}|${simbolo}|${n}|${ult}`).digest('hex');
+  const dada = String(req.headers['x-mes-firma'] || '');
+  if (dada.length !== esperada.length || !require('crypto').timingSafeEqual(Buffer.from(dada), Buffer.from(esperada))) return { status: 401, error: 'firma inválida' };
+  return null;
+}
 app.post('/api/mes/velas', (req, res) => {
   try {
-    const { ts, simbolo, velas } = req.body || {};
-    const secreto = process.env.TT_CLIENT_SECRET || '';
-    if (!secreto) return res.status(503).json({ ok: false, error: 'el servidor no tiene TT_CLIENT_SECRET' });
-    if (!Number.isFinite(+ts) || Math.abs(Date.now() - ts) > 300000) return res.status(401).json({ ok: false, error: 'firma vencida' });
-    const n = Array.isArray(velas) ? velas.length : 0, ult = n ? velas[n - 1][0] : 0;
-    const esperada = require('crypto').createHmac('sha256', secreto).update(`${ts}|${simbolo}|${n}|${ult}`).digest('hex');
-    const dada = String(req.headers['x-mes-firma'] || '');
-    if (dada.length !== esperada.length || !require('crypto').timingSafeEqual(Buffer.from(dada), Buffer.from(esperada))) return res.status(401).json({ ok: false, error: 'firma inválida' });
-    res.json(mes.ingerir(String(simbolo), velas));
+    const mal = firmaRespaldo(req);
+    if (mal) return res.status(mal.status).json({ ok: false, error: mal.error });
+    res.json(mes.ingerir(String(req.body.simbolo), req.body.velas));
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+// 28-dic (Guillermo: "porque no tomamos la informacion demo de trading view....ahi los datos estan en linea"; "hazlo ya"): velas de
+// 1 min del SPX de respaldo para HIRO mientras no hay dxLink (TastyTrade caído). Las manda el PC desde TradingView o Yahoo, con la
+// misma firma; solo se guardan sin conexión y del día en curso (ver Hiro.ingerirRespaldo).
+app.post('/api/hiro/velas', (req, res) => {
+  try {
+    const mal = firmaRespaldo(req);
+    if (mal) return res.status(mal.status).json({ ok: false, error: mal.error });
+    if (String(req.body.simbolo) !== 'SPX') return res.status(400).json({ ok: false, error: 'solo SPX' });
+    res.json(hiro.ingerirRespaldo(req.body.velas));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // ── 6-dic (Guillermo: "cuando tengamos opción de entradas en futuros en 5 min o en 15 min necesito que me llegue esa señal a mi

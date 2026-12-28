@@ -66,7 +66,7 @@ class Hiro {
     this.simbolos = new Set();
     this.centro = null; this.spx = null; this.cierrePrevio = null; this.ultimoMs = 0;
     this.nTrades = 0; this.exp = null; this.cadena = null; this.conectadoDesde = null; this.error = null;
-    this.nPatas = 0; this.nAnulados = 0; this.campos = null;
+    this.nPatas = 0; this.nAnulados = 0; this.campos = null; this.respaldo = null;
     const f = path.join(this.dir, fecha + '.json');
     try {
       const d = JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -389,6 +389,34 @@ class Hiro {
     } catch (e) { this.log('velas: ' + e.message); return null; } finally { this._cargando = false; }
   }
 
+  // 28-dic (Guillermo: "porque no tomamos la informacion demo de trading view....ahi los datos estan en linea"; "hazlo ya"): velas de
+  // 1 min del SPX de respaldo mientras no hay conexión con dxLink (TastyTrade caído desde el 27-dic, 6:27 pm). Las manda el PC
+  // (scripts/mes_respaldo_yahoo.js: TradingView y, si no hay, Yahoo) por POST /api/hiro/velas. Sin ellas A y B no tienen señales de
+  // día y Discord data no tiene el SPX. Solo el día en curso (9:30–16:15) y solo sin conexión: al volver, dxLink pide las velas desde
+  // las 9:30 y pisa estas.
+  ingerirRespaldo(velas) {
+    if (this.ws && this.autorizado) return { ok: true, recibidas: 0, nuevas: 0, aviso: 'conectado a dxLink: no hace falta respaldo' };
+    if (!Array.isArray(velas)) return { ok: false, error: 'datos inválidos' };
+    const antes = Object.keys(this.velas).length, ult = Object.keys(this.velas).sort().pop();
+    // referencia para descartar un precio que no es del SPX: la última vela, el cierre previo o, en un día vacío, la mediana de lo que llega
+    const cierres = velas.filter(Array.isArray).map((v) => +v[4]).filter((x) => x > 0).sort((a, b) => a - b);
+    const ref = (ult && this.velas[ult].c) || this.cierrePrevio || cierres[Math.floor(cierres.length / 2)] || null;
+    let recibidas = 0;
+    for (const v of velas.slice(-500)) {
+      if (!Array.isArray(v) || v.length < 5) continue;
+      const [t, o, h, l, c] = v.map(Number);
+      if (!(t > 1.7e12) || t % 60000 || t > Date.now() || ![o, h, l, c].every((x) => x > 0) || h < l) continue;
+      if (ref && Math.abs(c / ref - 1) > 0.05) continue;   // un precio que no es del SPX (otro símbolo, dato roto)
+      const hm = hmET(t);
+      if (hm < '09:30' || hm > '16:15' || new Date(t).toLocaleString('en-CA', { timeZone: 'America/New_York' }).slice(0, 10) !== this.fecha) continue;
+      recibidas++;
+      this.vela({ time: t, open: o, high: h, low: l, close: c }, this.velas, this.fecha);
+    }
+    const nuevas = Object.keys(this.velas).length - antes;
+    if (recibidas) { this.respaldo = { ultimo: new Date().toISOString(), recibidas, nuevas }; this.guardar(); }
+    return { ok: true, recibidas, nuevas, ultima: Object.keys(this.velas).sort().pop() || null };
+  }
+
   // Serie acumulada para la página: [{hora, spx, calls, puts, total}] (miles de millones = valor/1e9 en el cliente)
   serie(fecha = this.fecha) {
     let min = this.min, cierrePrevio = this.cierrePrevio, velas = this.velas;
@@ -407,7 +435,7 @@ class Hiro {
     return {
       fecha, filas, cierrePrevio, velas: listaVelas,
       estado: { conectado: !!this.ws && fecha === this.fecha, desde: this.conectadoDesde, contratos: this.simbolos.size, trades: this.nTrades, patasExcluidas: this.nPatas || 0, anulados: this.nAnulados || 0,
-                ultimo: this.ultimoMs ? new Date(this.ultimoMs).toISOString() : null, error: this.error },
+                ultimo: this.ultimoMs ? new Date(this.ultimoMs).toISOString() : null, error: this.error, respaldo: (fecha === this.fecha && this.respaldo) || null },
     };
   }
 }

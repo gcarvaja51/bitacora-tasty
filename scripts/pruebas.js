@@ -1880,6 +1880,12 @@ async function humoMnq(base) {
   chequear('...sin la base MES−SPX ni señales (va a su propio precio)', !!(j && j.base === null && Array.isArray(j.senales) && j.senales.length === 0));
   let k = null; try { k = await fetch(base + '/api/mes').then((r) => r.json()); } catch { /* lo dice el chequeo */ }
   chequear('/api/mes sin raíz sigue siendo el MES', !!(k && k.ok && k.raiz === 'MES'));
+  // 28-dic: las dos entradas de respaldo comparten la firma (firmaRespaldo): sin firma se rechazan, nunca 500
+  for (const ruta of ['/api/mes/velas', '/api/hiro/velas']) {
+    let st = null;
+    try { st = (await fetch(base + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ts: Date.now(), simbolo: 'SPX', velas: [] }), signal: AbortSignal.timeout(20000) })).status; } catch { /* lo dice el chequeo */ }
+    chequear(`POST ${ruta} sin firma se rechaza (401, o 503 sin TT_CLIENT_SECRET), no se cae`, st === 401 || st === 503, String(st));
+  }
 }
 
 // ── Humo de POST (2026-09-06) ───────────────────────────────────────────────
@@ -3144,6 +3150,29 @@ seccion('Prueba de fondeo: freno de 2 pérdidas seguidas en D2 y D4 (src/fondeo_
   chequear('Freno: una ganancia en medio reinicia la cuenta (la de mitad y resto cuenta como una) y frena tras otras 2 pérdidas',
     horas.includes('12:01') && r.trades.filter((t) => t.hora === '10:36').length === 2 && r.saltadas.length === 1 && r.saltadas[0].hora === '12:25' && /freno/.test(r.saltadas[0].motivo),
     JSON.stringify({ t: r.trades.map((t) => [t.hora, t.motivo, t.usd]), s: r.saltadas }));
+}
+
+seccion('HIRO: velas de 1 min del SPX de respaldo (src/hiro.js, 2026-12-28)');
+{
+  // Guillermo (28-dic): "porque no tomamos la informacion demo de trading view....ahi los datos estan en linea"; "hazlo ya". Con
+  // TastyTrade caído el SPX no tenía velas: el PC las manda (TradingView o Yahoo) y HIRO las guarda solo sin dxLink.
+  const { Hiro, msET } = require('../src/hiro');
+  const fs = require('fs'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'hiro-'));
+  const h = new Hiro({ tt: null, dataDir: dir, log: () => {} });
+  const F = '2026-12-24';
+  h.fecha = F; h.velas = {}; h.cierrePrevio = null;   // un día pasado, para que ninguna vela quede "en el futuro"
+  const v = (hm, c, fecha = F) => [msET(fecha, hm), c - 1, c + 1, c - 2, c];
+  let r = h.ingerirRespaldo([v('09:31', 7000), v('09:32', 7001), [msET(F, '09:33') + 30000, 7000, 7001, 6999, 7000], v('08:00', 7000), v('09:34', 7000, '2026-12-23'), v('09:35', 9000)]);
+  chequear('HIRO respaldo: guarda solo minutos en punto del día, 9:30–16:15, con precio de SPX',
+    r.ok && r.recibidas === 2 && r.nuevas === 2 && Object.keys(h.velas).sort().join(',') === '09:31,09:32' && h.velas['09:32'].c === 7001, JSON.stringify({ r, k: Object.keys(h.velas) }));
+  r = h.ingerirRespaldo([v('09:32', 7003), v('09:33', 7004)]);
+  chequear('HIRO respaldo: suma lo nuevo y actualiza un minuto que ya vino de respaldo', r.nuevas === 1 && h.velas['09:32'].c === 7003 && h.serie(F).velas.length === 3 && !!h.serie(F).estado.respaldo, JSON.stringify(r));
+  h.ws = {}; h.autorizado = true;
+  r = h.ingerirRespaldo([v('09:34', 7005)]);
+  chequear('HIRO respaldo: con dxLink conectado no se toca nada (dxLink manda)', r.ok && r.recibidas === 0 && !h.velas['09:34'] && /dxLink/.test(r.aviso || ''), JSON.stringify(r));
+  h.ws = null;
+  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 (async () => {
