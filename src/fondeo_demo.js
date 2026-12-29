@@ -207,8 +207,14 @@ const CONFIG = {
   // 27-dic (domingo; Guillermo: "si, prográmalo y súbelo", excepción a la norma 2: el SPX llevaba una semana lateral y las entradas
   // salían por stop una tras otra): D2 y D4 llevan `frenoPerdidas`: tras 2 operaciones cerradas en pérdida seguidas en el día no abren
   // nada más ese día; lo abierto sigue con su stop y su meta (ver simularDia). Desde la sesión del lunes 28-dic; no es retroactivo.
+  // 28-dic (lunes; autopsia de D2, quemada ese día; Guillermo: "si a todo", plan § 7b): la D2 reabierta no abre entradas de 11:00 a
+  // 11:59 ni desde las 15:00 (hora de NY de la entrada, `sinEntradas.horas`); como en el freno y en los filtros de D4, la señal que no
+  // pasa cierra la contraria pero no abre (motivo en `saltadas`). Backtest 2 años con datos de CME (Databento), cuenta MFFU completa
+  // con freno de 2 pérdidas: −$1.120 → +$5.953 sin deslizamiento y −$22.462 → −$8.557 con $1 por contrato y lado (con costos reales
+  // sigue perdiendo: se opera para seguir midiendo). Rige desde la sesión del 29-dic (la de la cuenta nueva); no es retroactivo.
   cuentaD2: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900, desdeDia: '2026-12-10', desdeMs: 1150,
-    alinear: true, retroceso: true, nuevasDesde: { dia: '2026-12-17', ms: 1205 }, frenoPerdidas: { seguidas: 2, desdeDia: '2026-12-28' } },
+    alinear: true, retroceso: true, nuevasDesde: { dia: '2026-12-17', ms: 1205 }, frenoPerdidas: { seguidas: 2, desdeDia: '2026-12-28' },
+    sinEntradas: { horas: [11, 15], desdeDia: '2026-12-29' } },
   // 16-dic (Guillermo: "hagamos un D3 en sombra con esta regla... dejemos D2 igual"): D2 + «entrada al alinearse» (si el 2m ya va
   // en una dirección y la tendencia de 15m pasa a coincidir, entra sin esperar otra vuelta del Chandelier). Backtest 1–16 dic:
   // +$4.341,90 contra +$3.064,80 de D2, 38 trades contra 30, pero peor día −$900 contra −$176. Arranca la sesión del 17-dic.
@@ -220,8 +226,14 @@ const CONFIG = {
   // solo no abre. Backtest 2 años (Dukascopy USA500 1 min, 19-dic-2024 → 18-dic-2026): D2 −$20.572 → D4 +$19.003, los 4 semestres
   // en positivo, peor caída −$6.570 (D2 −$25.889), 52 entradas/mes. Detalle: `01. prueba de fondeo/backtesting/
   // INFORME_D2_RELOJ90_ADX15_2026-12-19.pdf`. Visible; arranca la sesión del lunes 21-dic (no retroactivo).
+  // 28-dic (lunes; Guillermo: "si a todo" a protegerla ya, excepción a la norma 2; el colchón de D4 era $499,10, menos que un stop
+  // completo de 6 MES, $611,40): `topeColchon` baja el límite diario de PÉRDIDA a mín(890, máx(100, ½ × colchón al empezar el día)),
+  // con el colchón = saldo − piso. La ganancia diaria (+890) no cambia. Al tocarlo se cierra todo y no se abre más ese día (pausa, no
+  // quema, mientras el colchón sea mayor que $100). Backtest 2 años (Databento), D4 + freno: −$1.414 → +$3.331 con $1 por contrato y
+  // lado y +$12.431 → +$10.404 sin deslizamiento. Rige desde la sesión del 29-dic; no es retroactivo.
   cuentaD4: { tfSenal: 2, tfTendencia: 15, atrLen: 50, atrMult: 4, mechas: true, contratos: 6, metaPts: 12, mitadPts: null, soloNY: true, limiteDiario: 900, gananciaDiaria: 900,
-    alinear: true, retroceso: true, relojMin: 90, adxMin: 15, desdeDia: '2026-12-21', desdeMs: 0, frenoPerdidas: { seguidas: 2, desdeDia: '2026-12-28' } },
+    alinear: true, retroceso: true, relojMin: 90, adxMin: 15, desdeDia: '2026-12-21', desdeMs: 0, frenoPerdidas: { seguidas: 2, desdeDia: '2026-12-28' },
+    topeColchon: { fraccion: 0.5, minimo: 100, desdeDia: '2026-12-29' } },
   // 26-dic (sábado; Guillermo: "programa solo la D1 en MNQ en cuenta demo a ver como nos va"): D1 MNQ = D1 (CIAR-5) tal cual, pero
   // sobre las velas de 1 min del Micro Nasdaq (MNQ, src/mes.js) y con 3 contratos ($2 por punto). Los puntos del MES van ×5 (el rango
   // de 5m del NQ es ~5,45 veces el del ES): stop fijo 100, mitad +37,5 (cierra 2 de 3), resto +75 → $600 de riesgo, el mismo de 6 MES
@@ -302,6 +314,15 @@ function senalesNoche(id, fecha, mesPrev, mes, cerrada) {
     .filter(visible(f.TT)).filter((s) => pasaFiltroNoche(id, s, fecha))
     .map((s) => ({ ...s, ses: true, noche: true, tt: f.TT, hm: hm(realDeMs(s.fin - 2)) }));
 }
+// 28-dic (autopsia de D2): ¿esta cuenta NO abre entradas a esa hora de NY? `D.sinEntradas = {horas, desdeDia}`: las horas son del reloj
+// de NY (11 = de 11:00 a 11:59; la última, 15 = desde las 15:00), se mide en el minuto de sesión `finMs` en que ejecuta la entrada.
+// Devuelve el motivo (para `saltadas`) o null si sí abre. Sin la regla, o antes de su fecha, siempre null (no es retroactivo).
+function motivoHorario(D, fecha, finMs) {
+  const SE = D && D.sinEntradas;
+  if (!SE || fecha < SE.desdeDia) return null;
+  const h = Math.floor(realDeMs(finMs) / 60);
+  return SE.horas.includes(h) ? `horario: sin entradas a las ${h} h` : null;
+}
 // 7-dic: señales de la cuenta D sobre las velas de 1 min del MES (las previas calientan las EMAs y el Chandelier). Las velas de 5m y
 // 15m se arman por reloj (t), como en TradingView. fin = minuto de sesión en que cierra la vela de 5m; se entra a su cierre.
 function senalesCiar(fecha, mesPrev, mes, cerrada, D = CONFIG.cuentaD) {
@@ -359,6 +380,8 @@ function senalesCiar(fecha, mesPrev, mes, cerrada, D = CONFIG.cuentaD) {
       else if (D.relojMin && !f5.slice(Math.max(0, u - W + 1), u + 1).some((y) => y.cruce)) filtro = `reloj: sin cruce de EMA 10/20 de 5m en ${D.relojMin} min`;
       else if (D.adxMin && !(f5[u].adx > D.adxMin)) filtro = `ADX 5m ${r2(f5[u].adx)} ≤ ${D.adxMin}`;
     }
+    // 28-dic, D2 reabierta: sin entradas en esas horas de NY; la contraria igual cierra lo abierto (la señal que no pasa no abre)
+    if (!filtro) filtro = motivoHorario(D, fecha, x.fin);
     out.push({ fin: x.fin, c: x.c, lado: dir > 0 ? 'C' : 'V', abre: tend === dir, tend, ...(filtro ? { filtro } : {}), hm: hm(realDeMs(x.fin - D.tfSenal)), tt: D.tfSenal, ...(alinea ? { alinea: true } : {}), ...(retro && !alinea ? { retroceso: true } : {}), orden: 1, reentrada: false, ses: true, noche: false, ciar: true, contratos: D.contratos, metaPts: D.metaPts, ...(D.mitadPts != null ? { mitadPts: D.mitadPts } : {}) });
   }
   return out;
@@ -427,8 +450,12 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
   // 10-dic: D2 tiene su propio tope diario ($900); las demás, el límite diario de MFFU
   const topesC = fecha >= C.topesTodas.desdeDia ? C.topesTodas   // 12-dic: ±890 en todas las cuentas desde el 14-dic
     : cuenta.id === 'C' && fecha >= C.topesC.desdeDia ? C.topesC : null;   // 10-dic: C con topes ±950 desde el 11-dic
-  const LIM = (topesC && topesC.limiteDiario) || (C[defCuenta.cfg] && C[defCuenta.cfg].limiteDiario) || C.limiteDiario;
-  const topeTxt = LIM !== C.limiteDiario ? 'tope diario $' + LIM : null;
+  const LIM0 = (topesC && topesC.limiteDiario) || (C[defCuenta.cfg] && C[defCuenta.cfg].limiteDiario) || C.limiteDiario;
+  // 28-dic (D4): el límite diario de pérdida baja a mín(el de siempre, máx(mínimo, fracción × colchón al empezar el día)); mismo cálculo
+  // que el backtest (`topeFrac` de sim_quema.js). El colchón es el saldo menos el piso de MFFU al abrir el día. Solo cuentas con `topeColchon`.
+  const TCOL = C[defCuenta.cfg] && C[defCuenta.cfg].topeColchon, conTopeColchon = !!(TCOL && fecha >= TCOL.desdeDia);
+  const LIM = conTopeColchon ? Math.min(LIM0, r2(Math.max(TCOL.minimo, TCOL.fraccion * (estado.saldo - estado.piso)))) : LIM0;
+  const topeTxt = LIM !== C.limiteDiario ? 'tope diario $' + LIM + (conTopeColchon && LIM < LIM0 ? ' (½ del colchón)' : '') : null;
   const TECHO = (topesC && topesC.gananciaDiaria) || (C[defCuenta.cfg] && C[defCuenta.cfg].gananciaDiaria) || null;   // 10-dic, D2: +$900 cierra y para el día
   // 27-dic (Guillermo: "si, prográmalo y súbelo"): freno de pérdidas seguidas (D2 y D4, `frenoPerdidas` en su config). Tras N operaciones
   // cerradas en pérdida seguidas en el día no se abre nada más ese día; lo abierto sigue con su stop y su meta. Semana del 21 al 28-dic
@@ -1211,9 +1238,12 @@ class FondeoDemo {
   reiniciar(id) {
     const i = this.estado.cuentas.findIndex((c) => c.id === id); if (i < 0) return false;
     (this.estado.archivo = this.estado.archivo || []).push({ ...this.estado.cuentas[i], archivada: new Date().toISOString() });
-    this.estado.cuentas[i] = cuentaNueva(CUENTAS.find((c) => c.id === id), this.cal.fechaET());
+    // 28-dic: la cuenta nueva empieza en la SESIÓN en curso (desde las 6 pm es la del día de mercado siguiente), no en la fecha de
+    // calendario: reiniciar de noche con la fecha de calendario la hacía «empezar» en una sesión ya cerrada y el simulador le repetía
+    // el día entero (en D2, la misma venta de las 10:02 que la había quemado). Nunca se había usado en producción.
+    this.estado.cuentas[i] = cuentaNueva(CUENTAS.find((c) => c.id === id), this.sesionAhora().dia);
     delete this.vivo[id]; this.guardar(); return true;
   }
 }
 
-module.exports = { FondeoDemo, ponerFuenteNoticias, ventanasApertura, esperasApertura, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS, instrDe, cfgInstr };
+module.exports = { FondeoDemo, ponerFuenteNoticias, ventanasApertura, esperasApertura, simularDia, pasaFiltroNoche, cerrarDia, cuentaNueva, resultadoAislado, CONFIG, CUENTAS, instrDe, cfgInstr, motivoHorario };

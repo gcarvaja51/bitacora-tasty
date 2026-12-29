@@ -19,7 +19,11 @@
   .bStop { margin-left:8px; padding:3px 10px; border-radius:6px; border:1px solid var(--neg); background:transparent; color:var(--neg); font-weight:700; cursor:pointer; font-size:12px; } .bStop:hover { background:var(--neg); color:#fff; }
   .bStop.reanudar { border-color:var(--pos); color:var(--pos); } .bStop.reanudar:hover { background:var(--pos); color:#fff; } .card.detenida { outline:2px solid var(--neg); opacity:.85; }
   .card { background:var(--card); border:1px solid var(--borde); border-radius:12px; padding:14px; }
-  .titulo { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+  /* 28-dic (Guillermo: "algunos informes del bot no muestran de primera mano toda la información, ajústalos para que se vea todo"):
+     si no caben al lado del nombre, las etiquetas (EN STOP, EVALUACIÓN / APROBADA, QUEMADA) y el botón STOP / Reanudar pasan a la
+     línea de abajo en vez de salirse de la tarjeta (antes solo en el celular) */
+  .titulo { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px 8px; margin-bottom:10px; }
+  .titulo .marcas { display:flex; flex-wrap:wrap; align-items:center; gap:6px; } .titulo .marcas .bStop { margin-left:0; }
   .titulo b { font-size:15px; } .badge { font-size:11.5px; padding:2px 8px; border-radius:999px; border:1px solid; white-space:nowrap; }
   .b-act { color:var(--azul); border-color:var(--azul); } .b-ok { color:var(--pos); border-color:var(--pos); } .b-mal { color:var(--neg); border-color:var(--neg); } .b-fon { color:var(--vio); border-color:var(--vio); }
   .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px; }
@@ -66,7 +70,11 @@
   .leyCurva { display:flex; flex-wrap:wrap; gap:3px 12px; font-size:11px; color:var(--dim); margin-top:4px; } .leyCurva i { display:inline-block; width:12px; height:3px; border-radius:2px; margin-right:5px; vertical-align:middle; }
   /* 10-dic (Guillermo: "la primera columna y la segunda están muy alejadas... se ve raro"): las columnas de días se ajustan a su
      contenido y el espacio que sobra queda en la última (P&L), en vez de repartirse entre Día y Fase */
-  .tabDias th:not(:last-child), .tabDias tr.dia td:not(:last-child) { width:1%; white-space:nowrap; padding-right:18px; }
+  .tabDias th:not(:last-child), .tabDias tr.dia td:not(:last-child) { width:1%; white-space:nowrap; padding-right:12px; }
+  /* 28-dic (Guillermo: "que no sea necesario mover nada abajo para ver la última columna, sugiero que la columna día sea más
+     estrecha"): la fecha va corta (28-dic; la completa al pasar el mouse), la fase también (eval. / fond.) y las notas del día
+     (en curso, quemada, límite, retiro) van en una segunda línea chica: la tabla de días cabe en la tarjeta y el P&L se ve sin deslizar */
+  .tabDias .notaDia { display:block; font-size:11px; line-height:1.25; } .tabDias tr.dia td { vertical-align:baseline; }
   details.reglasBox > summary { cursor:pointer; font-weight:700; list-style:none; } details.reglasBox > summary::before { content:'▸ '; color:var(--dim); } details.reglasBox[open] > summary::before { content:'▾ '; }
   /* 2-dic (Guillermo: "ayúdame a mejorar la visual" en el celular): una columna, letra y márgenes más chicos, tablas que se
      deslizan de lado en vez de desbordar la pantalla, y la explicación de cada criterio del tablero se esconde */
@@ -121,6 +129,8 @@ const opsDe = (d) => d.operaciones || d.trades;   // compatibilidad con el servi
 // el servidor los manda en orden de llegada; en pantalla van del más nuevo al más viejo
 const rev = (a) => [...(a || [])].reverse();
 const sg = (x) => `<span class="${x > 0 ? 'pos' : x < 0 ? 'neg' : 'dim'}">${x > 0 ? '+' : ''}${usd(x)}</span>`;
+const MESES_C = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fCorta = (f) => +f.slice(8, 10) + '-' + MESES_C[+f.slice(5, 7) - 1];   // 28-dic: «2026-12-28» → «28-dic» (columna Día)
 let modo = 'vivo', datos = null, abiertos = {};
 // 6-dic (Guillermo: "quiero poner comentarios al trade... manuales y no manuales también"): un comentario por operación de A, B y C,
 // guardado en el servidor (/api/fondeo-demo/notas). La mitad y el resto de una misma entrada comparten el comentario.
@@ -195,7 +205,7 @@ function tarjeta(c, cfg) {
   // 11-dic: botón STOP / REANUDAR por cuenta (solo en vivo)
   const st = modo === 'vivo' ? (datos.stops || []).find((x) => x.cuenta === c.id) : null;
   const bStop = modo !== 'vivo' || c.estado === 'QUEMADA' ? '' : st ? `<button class="bStop reanudar" data-c="${c.id}" data-a="reanudar" title="En STOP desde las ${st.hora} (${st.dia})${st.soloEntradas ? ' · las abiertas siguen' : st.precio != null ? ' · cerró en ' + p1(st.precio) : ''}">▶ Reanudar</button>` : `<button class="bStop" data-c="${c.id}" data-a="stop" title="${c.etiqueta || c.id} no abre nada nuevo hasta reanudar; lo abierto sigue con su stop y su meta">⏹ STOP</button>`;
-  let html = `<div class="card${st ? ' detenida' : ''}"><div class="titulo"><b>${c.etiqueta || c.id} · ${c.nombre}</b>${st ? `<span class="badge b-mal">EN STOP desde ${st.hora}</span>` : ''}${badge}${bStop}</div>
+  let html = `<div class="card${st ? ' detenida' : ''}"><div class="titulo"><b>${c.etiqueta || c.id} · ${c.nombre}</b><span class="marcas">${st ? `<span class="badge b-mal">EN STOP desde ${st.hora}</span>` : ''}${badge}${bStop}</span></div>
     <div class="kpis"><div class="kpi"><div class="l">Saldo sobre ${usd(cfg.drawdown)}${c.hoy ? ' (en vivo)' : ''}</div><div class="v">${usd(aBase(cfg, c.saldoVivo))}</div></div>
       <div class="kpi"><div class="l">Ganancia${fond ? ' en la fondeada' + (c.retirado ? ' (con lo retirado)' : '') : ''}${c.hoy ? ' (con hoy)' : ''} · rentabilidad</div><div class="v">${sg(gan)} <span class="${gan >= 0 ? 'pos' : 'neg'}" style="font-size:.8em">${rentab(cfg, gan)}</span></div></div>
       <div class="kpi"><div class="l">Trades · acierto</div><div class="v">${c.trades} · ${c.aciertoPct ?? '—'}%</div></div></div>`;
@@ -229,11 +239,11 @@ function tarjeta(c, cfg) {
   // 11-dic (Guillermo: "no tiene dato, deberíamos borrar esa columna"): Tend. solo en las cuentas que eligen temporalidad (A y B)
   const conTt = (c.hoy && c.hoy.tt) || c.dias.some((d) => d.tt), nCol = conTt ? 5 : 4;
   html += `<div class="diasYCurva"><div class="scroll"><table class="tabDias"><thead><tr><th>Día</th><th>Fase</th>${conTt ? '<th title="Temporalidad de la tendencia elegida ese día (A y B)">Tend.</th>' : ''}<th>Trades</th><th>P&amp;L</th></tr></thead><tbody>`;
-  if (c.hoy) html += `<tr class="dia"><td title="En curso desde las 6 pm de la víspera; se asienta a las 4:10 pm">${c.hoy.fecha} <span class="dim">(en curso)</span></td><td>${c.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td>${conTt ? `<td>${c.hoy.tt ? c.hoy.tt + 'm' : '—'}</td>` : ''}<td>${opsDe(c.hoy).length}</td><td>${sg(c.hoy.pnl)}</td></tr>`;
+  if (c.hoy) html += `<tr class="dia"><td title="${c.hoy.fecha} · en curso desde las 6 pm de la víspera; se asienta a las 4:10 pm">${fCorta(c.hoy.fecha)}<span class="notaDia dim">en curso</span></td><td title="${c.fase === 'FONDEADA' ? 'fondeada' : 'evaluación'}">${c.fase === 'FONDEADA' ? 'fond.' : 'eval.'}</td>${conTt ? `<td>${c.hoy.tt ? c.hoy.tt + 'm' : '—'}</td>` : ''}<td>${opsDe(c.hoy).length}</td><td>${sg(c.hoy.pnl)}</td></tr>`;
   for (const d of [...c.dias].reverse()) {
     const k = c.id + d.fecha;
     const conNota = modo === 'vivo' && d.trades.some((t) => notas[claveOp(c, d.fecha, t)]);
-    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${conNota ? ' 📝' : ''}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td>${conTt ? `<td>${d.tt ? d.tt + 'm' : '—'}</td>` : ''}<td>${d.n}</td><td>${sg(d.pnl)}${d.retiro ? ` <span class="dim" title="Retiro simulado al cierre del día">· retiro ${usd(d.retiro)}</span>` : ''}</td></tr>`;
+    html += `<tr class="dia" data-k="${k}"><td title="${d.fecha}${d.pausa ? ' · llegó al límite diario a las ' + d.pausa : ''}">${fCorta(d.fecha)}${conNota ? ' 📝' : ''}${d.quemada ? '<span class="notaDia neg">quemada ' + d.quemada + '</span>' : ''}${d.pausa ? '<span class="notaDia neg">límite ' + d.pausa + '</span>' : ''}</td><td title="${d.fase === 'FONDEADA' ? 'fondeada' : 'evaluación'}">${d.fase === 'FONDEADA' ? 'fond.' : 'eval.'}</td>${conTt ? `<td>${d.tt ? d.tt + 'm' : '—'}</td>` : ''}<td>${d.n}</td><td>${sg(d.pnl)}${d.retiro ? `<span class="notaDia dim" title="Retiro simulado al cierre del día">retiro ${usd(d.retiro)}</span>` : ''}</td></tr>`;
     if (abiertos[k] && c.id === 'C') html += `<tr class="det"><td colspan="${nCol}">${opsDe(d).length || d.saltadas.length ? tablaOpsC(c, d.fecha, opsDe(d), d.saltadas) : '<span class="dim">Sin señales ese día.</span>'}</td></tr>`;
     else if (abiertos[k]) {
       for (const t of rev(opsDe(d))) html += `<tr class="det"><td colspan="${nCol}">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra)' : ''} ${t.contratos} ${c.instr || 'MES'} en ${p1(t.entrada)} → ${salidasTxt(t)} ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}${modo === 'vivo' ? bNota(claveOp(c, d.fecha, t), `${c.id} · ${d.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}</td></tr>`;

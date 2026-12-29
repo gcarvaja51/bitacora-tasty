@@ -17843,13 +17843,16 @@ app.get('/api/fondeo-demo/simulacion', (req, res) => {
 // fuera de ese horario, señales de precio y EMAs calculadas sobre el propio MES (ventana 6:30 pm – 9:30 am). Solo lectura.
 // Señales 15m / 5m de una sesión del MES (noche sobre el MES, día sobre el SPX con el precio del MES). La usan /api/mes y los
 // avisos de ntfy para aprobar entradas de la cuenta C (6-dic).
-async function senalesSesionMes(fechaPedida) {
+// 28-dic: `raiz` = 'MNQ' calcula solo las de noche sobre las velas del Micro Nasdaq (para el aviso con voz; el MNQ no tiene señales
+// de día ni filtros de A y B, que son del MES y del SPX): `pasaA`/`pasaB` salen en false y no se mira el SPX.
+async function senalesSesionMes(fechaPedida, raiz = 'MES') {
     const { senalAlejandro } = require('./public/senal_alejandro.js');
     const { esMaduraTT } = require('./public/senal_alejandro.js');
+    const esMnq = raiz === 'MNQ';
     const ses = fondeoDemo.sesionAhora();
     const fecha = fechaPedida || ses.dia;
-    const contrato = contratoMes(fecha);
-    const velas = mes.sesion(fecha), previas = mes.previas(fecha, 5);   // 5 días previos: calientan las EMA y se ven en el gráfico
+    const contrato = contratoMes(fecha, raiz);
+    const velas = mes.sesion(fecha, contrato.simbolo), previas = mes.previas(fecha, 5, raiz);   // 5 días previos: calientan las EMA y se ven en el gráfico
     const enCurso = fecha === ses.dia;
     const precioEn = (ms) => { let u = null; for (const v of velas) { if (v.ms >= ms) break; u = v; } return u ? u.c : null; };
     // noche: reloj de sesión (hora = minutos desde las 6 pm) para que la noche y el día queden en una sola sesión continua
@@ -17858,11 +17861,11 @@ async function senalesSesionMes(fechaPedida) {
     const noche = [];
     for (const TT of [15, 5]) {
       const lista = senalAlejandro(velN, { dia: fecha, TT, ini: 0, fin: 1380, desde: 30, hasta: 930, cerrada: enCurso ? (x) => x.fin <= ultMs : null });   // 1-dic: también las maduras (en gris)
-      for (const x of lista) { const real = realDeMs(x.fin), madura = esMaduraTT(x, TT); noche.push({ tt: TT, lado: x.lado, fin: real, ms: x.fin, madura, atr: x.det && +x.det.a15.toFixed(2), pasaA: !madura && pasaFiltroNoche('A', x, fecha), pasaB: !madura && pasaFiltroNoche('B', x, fecha), hm: String(Math.floor(realDeMs(x.fin - 2) / 60)).padStart(2, '0') + ':' + String(realDeMs(x.fin - 2) % 60).padStart(2, '0'), c: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: true }); }
+      for (const x of lista) { const real = realDeMs(x.fin), madura = esMaduraTT(x, TT); noche.push({ tt: TT, lado: x.lado, fin: real, ms: x.fin, madura, atr: x.det && +x.det.a15.toFixed(2), pasaA: !esMnq && !madura && pasaFiltroNoche('A', x, fecha), pasaB: !esMnq && !madura && pasaFiltroNoche('B', x, fecha), hm: String(Math.floor(realDeMs(x.fin - 2) / 60)).padStart(2, '0') + ':' + String(realDeMs(x.fin - 2) % 60).padStart(2, '0'), c: x.c, pts: x.pts, reentrada: x.reentrada, orden: x.orden, noche: true }); }
     }
     // día (9:30–4 pm): las señales de Discord data sobre el SPX, con el precio del MES de ese minuto
     const dia = [];
-    const spx = fecha === calendario.fechaET() ? hiro.serie(fecha).velas : (fecha < calendario.fechaET() ? await fondeoDemo.velasDe(fecha) : []);
+    const spx = esMnq ? [] : fecha === calendario.fechaET() ? hiro.serie(fecha).velas : (fecha < calendario.fechaET() ? await fondeoDemo.velasDe(fecha) : []);
     if (spx.length) {
       const prevSpx = await hiro.velasPrevias(fecha) || [];
       const ultSpx = spx.length ? +String(spx[spx.length - 1].hora).slice(0, 2) * 60 + +String(spx[spx.length - 1].hora).slice(3, 5) : -1;
@@ -18130,11 +18133,20 @@ if (!MODO_PRUEBAS) setInterval(avisarEntradasB, 20000);
 // una de hace más de 10 min se anota sin avisar, avisosNtfy.senalesNoche) y la lista para la voz del vigilante del PC (`senales`
 // de /api/fondeo-demo/entradas-b). Solo avisa: no abre nada ni toca MFFU. El ntfy, solo en Railway (FONDEO_NTFY_APAGADO=1 lo calla).
 const avisosNoche = require('./src/avisos_noche');
+// 28-dic (Guillermo: "si a todo" a avisar también las del MNQ): el mismo aviso para el Micro Nasdaq, con «MNQ» en el texto y en la
+// voz; cada activo se calcula aparte (una falla en uno no calla al otro).
 async function cicloSenalesNoche() {
   try {
-    const { ses, fecha, senales } = await senalesSesionMes(null);
+    let ses = null, fecha = null; const todas = [];
+    for (const raiz of ['MES', 'MNQ']) {
+      try {
+        const r = await senalesSesionMes(null, raiz);
+        ses = r.ses; fecha = r.fecha;
+        todas.push(...avisosNoche.senalesAsiaLondres(r.senales, r.fecha, raiz));
+      } catch (e) { console.error('[senales-noche]', raiz, e.message); }
+    }
     if (!ses || fecha !== ses.dia) return;
-    senalesNocheAviso = { fecha, senales: avisosNoche.senalesAsiaLondres(senales, fecha) };
+    senalesNocheAviso = { fecha, senales: todas.sort((a, b) => a.ms - b.ms) };
     if (!IS_PRODUCTION || process.env.FONDEO_NTFY_APAGADO === '1') return;
     const hechos = avisosNtfy.senalesNoche = avisosNtfy.senalesNoche || {};
     let nuevos = false;

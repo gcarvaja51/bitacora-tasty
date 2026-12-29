@@ -2770,13 +2770,24 @@ seccion('Avisos de las señales de noche de Asia y Londres (src/avisos_noche.js,
     && r[1].frase === 'Trade alcista en MES, señal quince dos' && r[1].sesion === 'Londres', JSON.stringify(r));
   chequear('SEÑALES NOCHE: cada aviso tiene su audio en scripts/avisos/ (nombre solo con letras, números y _)',
     r.length && r.every((x) => /^[a-z0-9_]+$/.test(x.audio) && fsA.existsSync(pathA.join(__dirname, 'avisos', x.audio + '.wav'))), r.map((x) => x.audio).join(', '));
-  chequear('SEÑALES NOCHE: están los 4 audios de señal y los 4 de entrada de B',
-    ['alcista', 'bajista'].every((l) => ['quince', 'cinco'].every((t) => ['senal_mes_', 'entrada_'].every((p) => fsA.existsSync(pathA.join(__dirname, 'avisos', `${p}${l}_${t}.wav`))))));
+  chequear('SEÑALES NOCHE: están los 4 audios de señal del MES, los 4 del MNQ y los 4 de entrada de B',
+    ['alcista', 'bajista'].every((l) => ['quince', 'cinco'].every((t) => ['senal_mes_', 'senal_mnq_', 'entrada_'].every((p) => fsA.existsSync(pathA.join(__dirname, 'avisos', `${p}${l}_${t}.wav`))))));
+  // 28-dic (Guillermo: "si a todo" a avisar también las del MNQ): mismo aviso con «MNQ» en la frase, el texto, la clave y el audio
+  const rn = an.senalesAsiaLondres(lista, '2026-12-29', 'MNQ');
+  chequear('SEÑALES NOCHE MNQ: misma regla, con «MNQ» en la frase, el texto, la clave y el nombre del audio (y existe cada audio)',
+    rn.length === 2 && rn[0].frase === 'Trade bajista en MNQ, señal cinco dos' && rn[0].activo === 'MNQ' && /^Señal MNQ · ▼ VENTA 5\/2 \(Asia\)/.test(rn[0].texto)
+    && rn[0].clave === '2026-12-29|noche|MNQ|5|V|110' && rn[0].audio === 'senal_mnq_bajista_cinco' && rn[1].audio === 'senal_mnq_alcista_quince'
+    && rn.every((x) => fsA.existsSync(pathA.join(__dirname, 'avisos', x.audio + '.wav'))), JSON.stringify(rn));
+  chequear('SEÑALES NOCHE MNQ: la clave del MES y la del MNQ no se pisan (la misma señal en los dos activos avisa dos veces)',
+    new Set([...r, ...rn].map((x) => x.clave)).size === r.length + rn.length);
   chequear('SEÑALES NOCHE: la clave lleva la sesión de MFFU, el activo y el minuto (el aviso no se repite)',
     r[0].clave === '2026-12-29|noche|MES|5|V|110' && new Set(r.map((x) => x.clave)).size === r.length, r[0] && r[0].clave);
   const fuenteA = fsA.readFileSync(pathA.join(__dirname, '..', 'server.js'), 'utf8');
   chequear('SEÑALES NOCHE: /api/fondeo-demo/entradas-b las entrega con `reciente` y el ciclo de 20 s las avisa por ntfy',
     /senalesNocheAviso\.senales\.map\(\(s\) => \(\{ \.\.\.s, reciente:/.test(fuenteA) && /setInterval\(cicloSenalesNoche, 20000\)/.test(fuenteA) && /avisosNtfy\.senalesNoche/.test(fuenteA));
+  chequear('SEÑALES NOCHE MNQ: el ciclo calcula MES y MNQ por separado (una falla no calla al otro) y el MNQ no mira el SPX ni los filtros de A y B',
+    /for \(const raiz of \['MES', 'MNQ'\]\)/.test(fuenteA) && /senalesSesionMes\(null, raiz\)/.test(fuenteA)
+    && /async function senalesSesionMes\(fechaPedida, raiz = 'MES'\)/.test(fuenteA) && /const spx = esMnq \? \[\]/.test(fuenteA) && /pasaA: !esMnq && !madura/.test(fuenteA));
   chequear('ENTRADAS DE B: la frase y el título del ntfy dicen MES (28-dic, «aplica también para NY»)',
     /frase = `Trade \$\{t\.lado === 'C' \? 'alcista' : 'bajista'\} en MES, bot entrando en señal/.test(fuenteA) && fuenteA.includes("'ALCISTA MES 🟢' : 'BAJISTA MES 🔴'"));
 }
@@ -3196,6 +3207,61 @@ seccion('Prueba de fondeo: freno de 2 pérdidas seguidas en D2 y D4 (src/fondeo_
   chequear('Freno: una ganancia en medio reinicia la cuenta (la de mitad y resto cuenta como una) y frena tras otras 2 pérdidas',
     horas.includes('12:01') && r.trades.filter((t) => t.hora === '10:36').length === 2 && r.saltadas.length === 1 && r.saltadas[0].hora === '12:25' && /freno/.test(r.saltadas[0].motivo),
     JSON.stringify({ t: r.trades.map((t) => [t.hora, t.motivo, t.usd]), s: r.saltadas }));
+}
+
+seccion('Prueba de fondeo: tras las quemas del 28-dic — D2 sin 11 h ni 15 h, D4 con tope de ½ colchón y reiniciar por sesión (src/fondeo_demo.js)');
+{
+  // Guillermo (28-dic, autopsia de A y D2 quemadas; "si a todo"): D2 se reabre sin entradas de 11:00 a 11:59 ni desde las 15:00 (hora de NY);
+  // D4 baja su tope diario de pérdida a la mitad del colchón (mín. $100) porque su colchón ($499,10) era menor que un stop de 6 MES ($611,40);
+  // y `reiniciar` abre la cuenta nueva en la SESIÓN en curso, no en la fecha de calendario. Todo rige desde la sesión del 29-dic.
+  const fd = require('../src/fondeo_demo');
+  const { msDeReal } = require('../src/mes');
+  fd.ponerFuenteNoticias(() => []);
+  const D2c = fd.CONFIG.cuentaD2, D4c = fd.CONFIG.cuentaD4;
+  chequear('D2: sin entradas a las 11 h y desde las 15 h, desde la sesión del 29-dic; D4: tope de ½ colchón (mín. $100) desde el 29-dic; ninguna otra cuenta las tiene',
+    D2c.sinEntradas && D2c.sinEntradas.desdeDia === '2026-12-29' && D2c.sinEntradas.horas.join() === '11,15'
+    && D4c.topeColchon && D4c.topeColchon.fraccion === 0.5 && D4c.topeColchon.minimo === 100 && D4c.topeColchon.desdeDia === '2026-12-29'
+    && ['cuentaD', 'cuentaD3', 'cuentaD1MNQ', 'cuentaC'].every((k) => !(fd.CONFIG[k] || {}).sinEntradas && !(fd.CONFIG[k] || {}).topeColchon)
+    && !D2c.topeColchon && !D4c.sinEntradas);
+  // el horario: minuto de sesión de cada hora de NY (0 = 6 pm de la víspera)
+  const ms = (h, m = 0) => msDeReal(h * 60 + m), mh = (f, h, m, D = D2c) => fd.motivoHorario(D, f, ms(h, m));
+  chequear('Horario D2: bloquea de 11:00 a 11:59 y desde las 15:00 con su motivo; 10:59, 12:00, 14:59 pasan',
+    /sin entradas a las 11 h/.test(mh('2026-12-29', 11, 0)) && /sin entradas a las 11 h/.test(mh('2026-12-29', 11, 59)) && /sin entradas a las 15 h/.test(mh('2026-12-29', 15, 0)) && /sin entradas a las 15 h/.test(mh('2026-12-30', 15, 55))
+    && mh('2026-12-29', 10, 59) === null && mh('2026-12-29', 12, 0) === null && mh('2026-12-29', 14, 59) === null && mh('2026-12-29', 10, 0) === null,
+    JSON.stringify([mh('2026-12-29', 11, 0), mh('2026-12-29', 10, 59), mh('2026-12-29', 12, 0), mh('2026-12-29', 14, 59), mh('2026-12-29', 15, 0)]));
+  chequear('Horario D2: no es retroactivo (el 28-dic y antes, las 11 h y las 15 h sí abren) y las cuentas sin la regla nunca se frenan',
+    mh('2026-12-28', 11, 30) === null && mh('2026-12-23', 15, 10) === null && mh('2026-12-29', 11, 30, fd.CONFIG.cuentaD) === null && mh('2026-12-29', 11, 30, D4c) === null && fd.motivoHorario(null, '2026-12-29', ms(11, 30)) === null);
+  const fuenteF = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'fondeo_demo.js'), 'utf8');
+  chequear('Horario D2: la señal que no pasa se anota como filtro (cierra la contraria, no abre) por el mismo camino de los filtros de D4',
+    /if \(!filtro\) filtro = motivoHorario\(D, fecha, x\.fin\);/.test(fuenteF) && /if \(s\.filtro\) \{ res\.saltadas\.push\(\{ \.\.\.key, motivo: s\.filtro \}\); continue; \}/.test(fuenteF));
+  // tope de ½ colchón: la cuenta de decisiones lee la configuración de D4; 6 MES comprados a las 10:06 con el precio bajando 1 pt por minuto
+  const T = { ...fd.CUENTAS.find((c) => c.id === 'C'), id: 'T', cfg: 'cuentaD4' };
+  const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const precio = (m) => (m <= 600 ? 7100 : 7100 - (m - 600));
+  const velas = []; for (let m = 570; m <= 760; m++) { const p = precio(m); velas.push({ hora: hh(m), o: p, h: p + 0.5, l: p - 0.5, c: p }); }
+  const corre = (fecha, est) => fd.simularDia(T, fecha, [], velas, est, { completo: true, cierreMin: 960, decisiones: [{ fecha, tt: 15, lado: 'C', fin: 605, decision: 'aprobar', at: 606, precio: precio(606), contratos: 6 }] });
+  let r = corre('2026-12-29', { saldo: 48554, piso: 48054.9, fase: 'EVALUACION' });
+  chequear('Tope ½ colchón: D4 con colchón $499,10 cierra en −$249,55 («tope diario $249.55») y se pausa en vez de quemarse',
+    r.trades.length === 1 && r.trades[0].usd === -249.55 && /tope diario \$249\.55 \(½ del colchón\)/.test(r.trades[0].motivo) && !!r.pausa && !r.quemada, JSON.stringify({ t: r.trades.map((t) => [t.motivo, t.usd]), p: r.pausa, q: r.quemada }));
+  r = corre('2026-12-28', { saldo: 48554, piso: 48054.9, fase: 'EVALUACION' });
+  chequear('Tope ½ colchón: no es retroactivo (el 28-dic la misma operación quema la cuenta, −$499,10)',
+    r.trades.length === 1 && r.trades[0].usd === -499.1 && r.trades[0].motivo === 'drawdown máximo' && !!r.quemada && !r.pausa, JSON.stringify({ t: r.trades.map((t) => [t.motivo, t.usd]), q: r.quemada }));
+  r = corre('2026-12-29', { saldo: 48204.9, piso: 48054.9, fase: 'EVALUACION' });
+  chequear('Tope ½ colchón: con colchón $150 el tope no baja de $100 (mínimo) y se pausa', r.trades[0] && r.trades[0].usd === -100 && /tope diario \$100/.test(r.trades[0].motivo) && !!r.pausa && !r.quemada, JSON.stringify(r.trades.map((t) => [t.motivo, t.usd])));
+  r = corre('2026-12-29', { saldo: 48100, piso: 48054.9, fase: 'EVALUACION' });
+  chequear('Tope ½ colchón: con colchón menor al mínimo ($45,10) manda el piso de MFFU: es una quema, no una pausa', r.trades[0] && r.trades[0].usd === -45.1 && r.trades[0].motivo === 'drawdown máximo' && !!r.quemada && !r.pausa, JSON.stringify(r.trades.map((t) => [t.motivo, t.usd])));
+  r = corre('2026-12-29', { saldo: 52000, piso: 50000, fase: 'EVALUACION' });
+  chequear('Tope ½ colchón: con colchón holgado ($2.000, la mitad pasa de $890) rige el tope de siempre y la operación sale por su stop (−$611,40)',
+    r.trades[0] && r.trades[0].usd === -611.4 && r.trades[0].motivo === 'stop' && !r.pausa && !r.quemada, JSON.stringify(r.trades.map((t) => [t.motivo, t.usd])));
+  // reiniciar: la cuenta nueva empieza en la sesión en curso (de noche, la del día de mercado siguiente), no en la fecha de calendario
+  const vieja = { ...fd.cuentaNueva(fd.CUENTAS.find((c) => c.id === 'D2'), '2026-12-10'), estado: 'QUEMADA', fechaEstado: '2026-12-28', saldo: 49627.8 };
+  const fake = { estado: { cuentas: [vieja, { id: 'B', estado: 'ACTIVA' }] }, vivo: { D2: { x: 1 } }, cal: { fechaET: () => '2026-12-28' }, sesionAhora: () => ({ dia: '2026-12-29', ms: 215 }), guardado: 0, guardar() { this.guardado++; } };
+  const okR = fd.FondeoDemo.prototype.reiniciar.call(fake, 'D2'), nueva = fake.estado.cuentas[0];
+  chequear('Reiniciar: la cuenta nueva abre en la SESIÓN (29-dic, no el 28 de calendario: no se repite el día que la quemó), ACTIVA y a $50.000',
+    okR === true && nueva.inicio === '2026-12-29' && nueva.estado === 'ACTIVA' && nueva.saldo === 50000 && nueva.dias.length === 0 && !nueva.fechaEstado, JSON.stringify({ inicio: nueva.inicio, estado: nueva.estado, saldo: nueva.saldo }));
+  chequear('Reiniciar: archiva la vieja entera, borra su estado en vivo, guarda y no toca las demás cuentas; un id inexistente devuelve false',
+    fake.estado.archivo.length === 1 && fake.estado.archivo[0].estado === 'QUEMADA' && fake.estado.archivo[0].saldo === 49627.8 && !fake.vivo.D2 && fake.guardado === 1 && fake.estado.cuentas[1].id === 'B'
+    && fd.FondeoDemo.prototype.reiniciar.call(fake, 'ZZ') === false);
 }
 
 seccion('Prueba de fondeo: la fondeada simula los retiros y las noticias T1 de 2027 (src/fondeo_demo.js, 2026-12-28)');
