@@ -2203,7 +2203,9 @@ function lienzoMapaPipe(ctx, W, H) {
   const d = mapaPipeDD && mapaPipeDD.mapa;
   if (esLargo() || esMnq() || !d || !d.niveles || !d.niveles.length) return;   // niveles del SPX: no van en MNQ 24h
   if (!capaOn('niv') || !est.niv.pipe) return;   // 27-dic: capa «Niveles»
-  const ancho = W - gM.priceScale('right').width(), rel = mapaPipeDD.relacion, tenue = rel === 'anterior';
+  // 28-dic (Guillermo: "mantengámoslos hasta que él entregue los nuevos niveles... déjamelos visibles en la sesión de asia"): el
+  // último mapa que mandó Pipe sigue vigente (normal, sin la casilla) mientras no llegue el de la sesión siguiente (`vigente`)
+  const ancho = W - gM.priceScale('right').width(), rel = mapaPipeDD.relacion, tenue = rel === 'anterior' && !mapaPipeDD.vigente;
   if (tenue && !est.niv.viejos) return;   // 27-dic: el de una sesión pasada solo con «Incluir los de días anteriores»
   const base = esMes() ? mesData.base : baseMes;
   const t = (x, y) => (x === y ? fP(x) : fP(y) + '–' + fP(x));
@@ -2219,7 +2221,7 @@ function lienzoMapaPipe(ctx, W, H) {
   const origen = `Mapa institucional de Pipe ${rel === 'proxima' ? 'para' : 'de'} la sesión del ${diaMapa(d.fecha)}`
     + (d.hora ? `, mandado el ${diaMapa(d.diaMensaje || d.fecha)} a las ${d.hora} NY` : '') + '.'
     + (d.cierre ? `<br>Cierre previo del SPX en el mapa: ${fP(d.cierre)}.` : '')
-    + (tenue ? '<br>Para esta sesión Pipe todavía no mandó mapa: es el último que mandó.' : '');
+    + (rel === 'anterior' ? '<br>Para esta sesión Pipe todavía no mandó mapa: es el último que mandó' + (mapaPipeDD.vigente ? ' y sigue a la vista hasta que llegue el nuevo.' : '.') : '');
   const pie = 'Grupo «Operaciones by Iron Balls» · solo referencia, no abre ni cierra nada';
   const visible = (y) => y != null && y >= 0 && y <= H - 28;
   ctx.save(); ctx.font = '9px Inter, system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';

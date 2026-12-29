@@ -2778,6 +2778,14 @@ seccion('Mapa institucional de Pipe para Discord data (src/mapa_pipe.js, 27-dic)
     && mp.estado(tmp, '2026-12-28', '2026-12-27').mapa.alertId === 'p2');
   mp.marcarVisto(tmp, 'cal1', { esMapa: false });
   chequear('MAPA PIPE: una foto ya leída (aunque no fuera el mapa) no se vuelve a leer', mp.visto(tmp, 'cal1') && !mp.visto(tmp, 'otra'));
+  // 28-dic: el último mapa que mandó Pipe sigue vigente hasta que llegue el siguiente
+  const eV = mp.estado(tmp, '2026-12-29', '2026-12-28');
+  chequear('MAPA PIPE: el lunes 28 a las 7 pm (MES 24h ya pide la sesión del martes) el del lunes sigue vigente hasta que llegue el nuevo',
+    eV.relacion === 'anterior' && eV.vigente === true && eV.mapa.fecha === '2026-12-28', JSON.stringify({ relacion: eV.relacion, vigente: eV.vigente }));
+  chequear('MAPA PIPE: viendo un día pasado (reproducción) el mapa anterior no es vigente', mp.estado(tmp, '2026-12-29', '2026-12-30').vigente === false);
+  mp.guardar(tmp, mp.normalizar({ ...lect, fecha: '2027-01-04' }, '2027-01-04'), { alertId: 'p3', mensajeAt: '2027-01-04T02:00:00Z' });
+  chequear('MAPA PIPE: si ya hay uno más nuevo, el viejo deja de ser vigente', mp.estado(tmp, '2026-12-30', '2026-12-30').vigente === false
+    && mp.estado(tmp, '2027-01-04', '2027-01-03').relacion === 'del_dia');
 }
 seccion('Noticias de 3 estrellas: entradas congeladas de T-2 a T+2 (src/noticias.js, 22-dic)');
 {

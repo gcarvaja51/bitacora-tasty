@@ -181,7 +181,8 @@ function dias(DATA_DIR) {
  *  - el mapa de esa sesión (relacion 'del_dia');
  *  - si no hay, el de la PRÓXIMA sesión mientras todavía no pasó (relacion 'proxima'): el domingo en la noche el gráfico del SPX
  *    (que muestra el jueves o el viernes) ya trae el mapa del lunes;
- *  - si tampoco, el último mapa anterior de hasta 7 días (relacion 'anterior', se dibuja tenue con su fecha).
+ *  - si tampoco, el último mapa anterior de hasta 7 días (relacion 'anterior', se dibuja tenue con su fecha), salvo que sea el
+ *    último que mandó Pipe y se pida la sesión de hoy o una que viene (`vigente: true`, se dibuja normal: 28-dic).
  */
 function estado(DATA_DIR, fecha, hoy = calendario.fechaET()) {
   const propio = leer(DATA_DIR, fecha);
@@ -191,7 +192,11 @@ function estado(DATA_DIR, fecha, hoy = calendario.fechaET()) {
   try { sig = calendario.siguienteDiaDeMercado(fecha); } catch { /* calendario vencido: sin próxima */ }
   if (sig && sig >= hoy && hay.includes(sig)) return { fecha, relacion: 'proxima', mapa: leer(DATA_DIR, sig) };
   const prev = hay.filter((f) => f < fecha && (new Date(fecha) - new Date(f)) / 86400000 <= 7).pop();
-  if (prev) return { fecha, relacion: 'anterior', mapa: leer(DATA_DIR, prev) };
+  // 28-dic (Guillermo: "en MES, en este momento, no veo los niveles de pipe... mantengámoslos hasta que él entregue los nuevos
+  // niveles... déjamelos visibles en la sesión de asia"): si es el último mapa que mandó (no hay uno más nuevo) y se pide la sesión
+  // de hoy o una que viene, sigue VIGENTE: Discord data lo dibuja normal y sin la casilla «Incluir los de días anteriores» hasta que
+  // llegue el siguiente. Viendo un día pasado (reproducción) sigue siendo un mapa anterior, tenue y solo con la casilla.
+  if (prev) return { fecha, relacion: 'anterior', vigente: prev === hay[hay.length - 1] && fecha >= hoy, mapa: leer(DATA_DIR, prev) };
   return { fecha, relacion: null, mapa: null };
 }
 
