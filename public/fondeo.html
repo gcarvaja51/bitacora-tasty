@@ -272,13 +272,13 @@ function tablaDecisiones(ds, cfg) {
 // Una OPERACIÓN = una entrada (la mitad a +20 y el runner son dos filas de la misma operación). Día = entrada entre 9:30 y 4 pm.
 const CRIT = { n: 30, pf: 1.3, distMin: 1000 };
 function operaciones(c) {
-  const filas = [...c.dias.flatMap((d) => d.trades.map((t) => ({ ...t, fecha: d.fecha }))), ...(c.hoy ? c.hoy.trades.map((t) => ({ ...t, fecha: c.hoy.fecha })) : [])];
+  const filas = [...c.dias.flatMap((d) => d.trades.map((t) => ({ ...t, fecha: d.fecha, fase: d.fase }))), ...(c.hoy ? c.hoy.trades.map((t) => ({ ...t, fecha: c.hoy.fecha, fase: c.fase })) : [])];
   const clave = (t) => [t.fecha, t.hora, t.lado, t.entrada, t.tt].join('|');
   const abiertas = new Set(((c.hoy && c.hoy.abiertas) || []).map((a) => clave({ ...a, fecha: c.hoy.fecha })));   // con runner vivo todavía no cuenta
   const g = new Map();
   for (const t of filas) {
     const k = clave(t); if (abiertas.has(k)) continue;
-    const o = g.get(k) || { fecha: t.fecha, hora: t.hora, usd: 0, noche: !!t.noche || t.hora < '09:30' || t.hora >= '16:00' };
+    const o = g.get(k) || { fecha: t.fecha, hora: t.hora, usd: 0, noche: !!t.noche || t.hora < '09:30' || t.hora >= '16:00', fase: t.fase };
     o.usd += t.usd; g.set(k, o);
   }
   return [...g.values()];
@@ -306,13 +306,17 @@ function pintarTablero(cfg) {
   const mc = m('C'), ma = m('A'), mb = m('B'), dist = distMinima(cta.C, cfg);
   const otras = [['A', 'A · PB-15'], ['B', 'B · PB-15+5'], ['D', 'D1 · CIAR-5'], ['D2', 'D2 · CIAR-2'], ['D4', 'D4 · CIAR-2 Filtro'], ['D1MNQ', 'D1 MNQ · CIAR-5']].filter(([id]) => cta[id]).map(([id, et]) => [id, et, m(id)]);
   const pf = (x) => (x == null ? '—' : x === Infinity ? '∞' : x.toFixed(1).replace('.', ','));
+  // 28-dic (Guillermo: "en la cuenta fondeada, el valor de fondeo es uno y luego el valor reinicia de cero?... ajusta esos valores en el cuadro
+  // resumen, para saber que vamos con 63 dólares positivos después del fondeo"): al aprobar, el saldo vuelve a $50.000 y la fondeada empieza
+  // de cero. Una cuenta fondeada va en dos filas: la fondeada (lo que lleva desde que aprobó) y debajo la evaluación con la que aprobó.
+  const esFond = (o) => o.fase === 'FONDEADA', esEval = (o) => o.fase !== 'FONDEADA';
   const crit = [
     ['Muestra', `${mc.n} de ${CRIT.n} operaciones`, mc.n >= CRIT.n ? 'v' : mc.n >= CRIT.n / 2 ? 'a' : 'r', 'Sin muestra no hay conclusión: tu norma de ~30'],
     ['Rentabilidad', `neto ${usd(mc.neto)} (comisiones incluidas)`, mc.n === 0 ? 'g' : mc.neto > 0 ? 'v' : 'r', 'Lo básico: que deje plata'],
     ['Calidad', `cada $1 perdido devuelve $${pf(mc.pf)}`, mc.pf == null ? 'g' : mc.pf >= CRIT.pf ? 'v' : mc.pf >= 1 ? 'a' : 'r', `Meta: $${CRIT.pf.toFixed(1).replace('.', ',')} o más. Con menos, unas malas rachas lo borran`],
     ['Riesgo', `lo más cerca que estuvo del piso: ${usd(dist)}`, dist >= CRIT.distMin ? 'v' : dist >= CRIT.distMin / 2 ? 'a' : 'r', 'Nunca a menos de $1.000 de los $2.000 que quema MFFU'],
     // 15-dic (Guillermo: "aquí hacen falta las demás estrategias, para valorarlas todas"): C contra TODAS las demás cuentas (A, B, D1, D2)
-    ['Tu criterio aporta', `C · PB-Manual ${usd(mc.neto)} · ` + otras.map(([id, et, x]) => `${et} ${usd(x.neto)}`).join(' · '), mc.n === 0 || !otras.length ? 'g' : mc.neto > Math.max(...otras.map((o) => o[2].neto)) ? 'v' : mc.neto > Math.min(...otras.map((o) => o[2].neto)) ? 'a' : 'r', 'Si C no le gana a las estrategias automáticas (A, B, D1, D2), conviene dejar que entre el sistema solo'],
+    ['Tu criterio aporta', `C · PB-Manual ${usd(mc.neto)} · ` + otras.map(([id, et, x]) => `${et} ${usd(x.neto)}` + (cta[id].fase === 'FONDEADA' ? ` (evaluación ${usd(m(id, esEval).neto)} · fondeada ${sg(m(id, esFond).neto)})` : '')).join(' · '), mc.n === 0 || !otras.length ? 'g' : mc.neto > Math.max(...otras.map((o) => o[2].neto)) ? 'v' : mc.neto > Math.min(...otras.map((o) => o[2].neto)) ? 'a' : 'r', 'Si C no le gana a las estrategias automáticas (A, B, D1, D2), conviene dejar que entre el sistema solo'],
   ];
   const verdes = crit.filter((x) => x[2] === 'v').length;
   const ver = verdes === crit.length ? '<span class="pos">✅ ENTRADA DEMOSTRADA: se puede pasar a la Fase 2 (replicar)</span>'
@@ -322,7 +326,10 @@ function pintarTablero(cfg) {
   // 16-dic (Guillermo: "en donde dice horario, solo deja un solo dato, el total, lo demás no es necesario"): una fila por cuenta, sin día / noche
   let comp = '<div class="scroll"><table><thead><tr><th>Cuenta</th><th>Operaciones</th><th>Aciertos</th><th>Neto</th><th>$ por $1 perdido</th><th>Ganancia media / pérdida media</th></tr></thead><tbody>';
   for (const [id, nom] of [['C', 'C · PB-Manual · tú validas'], ['A', 'A · PB-15 · señal 15/2'], ['B', 'B · PB-15+5 · señales 15/2 y 5/2'], ['D', 'D1 · CIAR-5 · CIAR 5m a favor de 15m'], ['D2', 'D2 · CIAR-2 · CIAR 2m 50×4 · solo NY'], ['D4', 'D4 · CIAR-2 Filtro · CIAR-2 + reloj 90 + ADX > 15'], ['D1MNQ', 'D1 MNQ · CIAR-5 · D1 en el MNQ, 3 contratos']].filter(([id]) => cta[id]))
-    comp += `<tr class="sepCta"><td><b>${nom}</b></td>${celdas(id, () => true)}</tr>`;
+    comp += cta[id].fase === 'FONDEADA'
+      ? `<tr class="sepCta"><td><b>${nom}</b> <span class="dim">· fondeada (aprobada el ${cta[id].aprobada})</span></td>${celdas(id, esFond)}</tr>`
+        + `<tr><td class="dim" style="padding-left:18px">↳ evaluación ${cta[id].inicio} → ${cta[id].aprobada}</td>${celdas(id, esEval)}</tr>`
+      : `<tr class="sepCta"><td><b>${nom}</b></td>${celdas(id, () => true)}</tr>`;
   comp += '</tbody></table></div>';
   $('tablero').innerHTML = `<div class="card" style="margin-bottom:14px"><b>Fase 1 · ¿tu entrada es asertiva?</b> <span class="dim">(cuenta C, la que validas tú · desde ${cta.C.inicio})</span>
     <div class="veredicto">${ver}</div>
