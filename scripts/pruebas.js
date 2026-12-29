@@ -2743,6 +2743,44 @@ seccion('Niveles de Alejandro para Discord data (src/niveles_alejandro.js, 22-di
   chequear('NIVELES ALE: el día sin foto muestra los de la última foto, con su fecha', e.items.length === 1 && e.items[0].deFecha === '2026-12-21');
   chequear('NIVELES ALE: el mismo mensaje no se guarda dos veces', na.estado(tmp, '2026-12-21').items.length === 1);
 }
+seccion('Avisos de las señales de noche de Asia y Londres (src/avisos_noche.js, 28-dic)');
+{
+  const an = require('../src/avisos_noche');
+  const fsA = require('fs'), pathA = require('path');
+  chequear('SEÑALES NOCHE: Asia de 7 pm a 3 am NY, Londres de 3 a 9:30 am; fuera de eso, nada',
+    an.sesionDe('19:00') === 'Asia' && an.sesionDe('23:59') === 'Asia' && an.sesionDe('02:58') === 'Asia' && an.sesionDe('03:00') === 'Londres'
+    && an.sesionDe('09:28') === 'Londres' && an.sesionDe('09:30') === null && an.sesionDe('18:42') === null && an.sesionDe('12:00') === null && an.sesionDe('x') === null);
+  const s = (o) => ({ tt: 5, lado: 'V', ms: 110, hm: '19:48', c: 7476.25, orden: 1, reentrada: false, noche: true, madura: false, ...o });
+  const lista = [
+    s({}),                                                                   // primera de 5 min en Asia → se avisa
+    s({ tt: 15, lado: 'C', ms: 586, hm: '03:46', c: 7480 }),                 // primera de 15 min en Londres → se avisa
+    s({ ms: 124, hm: '20:02', orden: 2, reentrada: true }),                  // reentrada → no
+    s({ ms: 44, hm: '18:42' }),                                              // antes de Asia (la previa) → no
+    s({ ms: 68, hm: '19:06', ventana: { bolsa: 'Asia', tipo: 'espera' } }),  // ventana de apertura → no
+    s({ ms: 300, hm: '23:00', madura: true }),                               // madura → no
+    s({ ms: 940, hm: '09:40', noche: false }),                               // de día → no
+    s({ tt: 2, ms: 200, hm: '21:20' }),                                      // otra temporalidad → no
+    s({ ms: 210, hm: '21:30', c: null }),                                    // sin precio → no
+  ];
+  const r = an.senalesAsiaLondres(lista, '2026-12-29');
+  chequear('SEÑALES NOCHE: solo la primera de 15 y de 5 min en Asia y Londres (sin reentradas, previa, ventanas, maduras ni día)',
+    r.length === 2 && r[0].hora === '19:48' && r[1].hora === '03:46', JSON.stringify(r.map((x) => x.hora)));
+  chequear('SEÑALES NOCHE: la frase y el aviso dicen el activo (MES) y la sesión',
+    r[0].frase === 'Trade bajista en MES, señal cinco dos' && r[0].sesion === 'Asia' && r[0].activo === 'MES' && /^Señal MES · ▼ VENTA 5\/2 \(Asia\)/.test(r[0].texto)
+    && r[1].frase === 'Trade alcista en MES, señal quince dos' && r[1].sesion === 'Londres', JSON.stringify(r));
+  chequear('SEÑALES NOCHE: cada aviso tiene su audio en scripts/avisos/ (nombre solo con letras, números y _)',
+    r.length && r.every((x) => /^[a-z0-9_]+$/.test(x.audio) && fsA.existsSync(pathA.join(__dirname, 'avisos', x.audio + '.wav'))), r.map((x) => x.audio).join(', '));
+  chequear('SEÑALES NOCHE: están los 4 audios de señal y los 4 de entrada de B',
+    ['alcista', 'bajista'].every((l) => ['quince', 'cinco'].every((t) => ['senal_mes_', 'entrada_'].every((p) => fsA.existsSync(pathA.join(__dirname, 'avisos', `${p}${l}_${t}.wav`))))));
+  chequear('SEÑALES NOCHE: la clave lleva la sesión de MFFU, el activo y el minuto (el aviso no se repite)',
+    r[0].clave === '2026-12-29|noche|MES|5|V|110' && new Set(r.map((x) => x.clave)).size === r.length, r[0] && r[0].clave);
+  const fuenteA = fsA.readFileSync(pathA.join(__dirname, '..', 'server.js'), 'utf8');
+  chequear('SEÑALES NOCHE: /api/fondeo-demo/entradas-b las entrega con `reciente` y el ciclo de 20 s las avisa por ntfy',
+    /senalesNocheAviso\.senales\.map\(\(s\) => \(\{ \.\.\.s, reciente:/.test(fuenteA) && /setInterval\(cicloSenalesNoche, 20000\)/.test(fuenteA) && /avisosNtfy\.senalesNoche/.test(fuenteA));
+  chequear('ENTRADAS DE B: la frase y el título del ntfy dicen MES (28-dic, «aplica también para NY»)',
+    /frase = `Trade \$\{t\.lado === 'C' \? 'alcista' : 'bajista'\} en MES, bot entrando en señal/.test(fuenteA) && fuenteA.includes("'ALCISTA MES 🟢' : 'BAJISTA MES 🔴'"));
+}
+
 seccion('Mapa institucional de Pipe para Discord data (src/mapa_pipe.js, 27-dic)');
 {
   const mp = require('../src/mapa_pipe');

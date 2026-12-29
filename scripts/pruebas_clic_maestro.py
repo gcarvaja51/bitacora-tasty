@@ -122,5 +122,33 @@ chequear("etiquetas: sin posición se borran", m.tv.llamadas[-1] == ("etiquetas"
 mp = maestro({"tp": 7478.25, "sl": 7450.5, "mitad": 7473.25, "mitad_id": "M"}, [orden("BS", 3, 3, 7450.5, pt=2), orden("BT", 1, 1, 7478.25, pt=2), orden("M", 1, 2, 7473.25)], {})
 mp.etiquetas_mes(mp.tv.leer()["ord"])
 chequear("etiquetas en Paper: solo la mitad", [e["texto"] for e in mp.tv.llamadas[-1][1]] == ["MES · ½ 2 → +$46"], mp.tv.llamadas[-1])
+# 28-dic: la voz dice las entradas de B y las señales de noche de Asia y Londres, en orden, sin repetir y sin las viejas
+class Resp:
+    def __init__(self, j): self.j = j
+    def json(self): return self.j
+respuestas, dichos = [], []
+cm.requests.get = lambda url, **kw: Resp(respuestas.pop(0))
+mv = cm.Maestro(); mv.decir = lambda wav: dichos.append(os.path.basename(str(wav)))
+E1 = {"clave": "2026-12-29|18:42|C|1", "frase": "Trade alcista en MES, bot entrando en señal quince dos", "tt": 15, "lado": "C", "texto": "Bot B"}
+S1 = {"clave": "2026-12-29|noche|MES|5|V|110", "frase": "Trade bajista en MES, señal cinco dos", "audio": "senal_mes_bajista_cinco", "reciente": True, "texto": "Señal MES"}
+respuestas.append({"entradas": [E1], "senales": [S1]})
+mv.voz_bot_b(1000)
+chequear("voz: la primera lectura no dice lo que ya estaba", dichos == [], dichos)
+E2 = {**E1, "clave": "2026-12-29|10:12|V|1", "lado": "V", "tt": 5}
+S2 = {**S1, "clave": "2026-12-29|noche|MES|15|C|586", "audio": "senal_mes_alcista_quince"}
+S3 = {**S1, "clave": "2026-12-29|noche|MES|5|C|700", "audio": "senal_mes_alcista_cinco", "reciente": False}
+S4 = {**S1, "clave": "2026-12-29|noche|MES|5|C|710", "audio": "../../otro"}
+respuestas.append({"entradas": [E1, E2], "senales": [S1, S2, S3, S4]})
+mv.voz_bot_b(1020)
+chequear("voz: dice la entrada nueva de B y la señal nueva de noche, en orden", dichos == ["entrada_bajista_cinco.wav", "senal_mes_alcista_quince.wav"], dichos)
+chequear("voz: la vieja y la de nombre raro se anotan sin decirlas", {S3["clave"], S4["clave"]} <= mv.voz_dichas, mv.voz_dichas)
+respuestas.append({"entradas": [E1, E2], "senales": [S1, S2, S3, S4]})
+mv.voz_bot_b(1040)
+chequear("voz: no repite", len(dichos) == 2, dichos)
+respuestas.append({"entradas": [], "senales": []})
+mv.voz_bot_b(1045)
+chequear("voz: pregunta cada 15 s", len(respuestas) == 1, respuestas)
+mv2 = cm.Maestro(); mv2.decir(cm.Path("no_existe.wav"))
+chequear("voz: un audio que no está no se encola", mv2.cola_voz is None)
 print("\nfallas:", fallas)
 sys.exit(1 if fallas else 0)

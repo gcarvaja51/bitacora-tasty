@@ -28,7 +28,10 @@ Log:     scripts/clic_maestro.log
 import json
 import logging
 import os
+import queue
+import re
 import sys
+import threading
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -667,6 +670,7 @@ class Maestro:
         self.ult_sen = 0           # señales 15m / 5m de Discord data en el gráfico (cada 30 s)
         self.ult_voz = 0           # 19-dic: entradas del bot B dichas en voz alta (cada 15 s)
         self.voz_dichas = None     # claves ya dichas (None = primera lectura: lo que ya estaba no se dice)
+        self.cola_voz = None       # 28-dic: los audios suenan uno detrás de otro (la de 15 y la de 5 min pueden salir juntas)
         self.sen_firma = None
         self.ult_conf = 0          # luces de confluencia en TradingView (cada 30 s)
         self.c_visto = None        # 16-dic: última vez que la Bitácora tenía abierta en C la posición de TV (None = todavía no la vio)
@@ -1155,7 +1159,10 @@ class Maestro:
             return
         self.ult_voz = ahora
         o = requests.get(f"{URL}/api/fondeo-demo/entradas-b", timeout=15).json()
-        claves = {e["clave"] for e in o.get("entradas") or []}
+        # 28-dic (Guillermo: "en la sesion de asia y de londres me envie un audio con las senales de 5 min y 15 min primera senal...
+        # similar a lo que pasa en NY"): la misma respuesta trae `senales`, las de noche de Asia y Londres (ver src/avisos_noche.js)
+        senales = o.get("senales") or []
+        claves = {e["clave"] for e in (o.get("entradas") or []) + senales}
         if self.voz_dichas is None:
             self.voz_dichas = claves
             return
@@ -1165,12 +1172,39 @@ class Maestro:
             self.voz_dichas.add(e["clave"])
             log.info("🔊 %s · %s", e["frase"], e.get("texto"))
             # 19-dic: voz de hombre, «Trade (treid) alcista/bajista, bot entrando en señal quince/cinco dos», con pausa en la coma
-            wav = Path(__file__).parent / "avisos" / f"entrada_{'alcista' if e.get('lado') == 'C' else 'bajista'}_{'quince' if e.get('tt') == 15 else 'cinco'}.wav"
-            try:
-                import winsound
-                winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC)
-            except Exception as ex:
-                log.warning("no pude reproducir %s: %s", wav.name, ex)
+            # 28-dic: el audio dice el activo («Trade alcista en MES, bot entrando en señal quince dos»)
+            self.decir(Path(__file__).parent / "avisos" / f"entrada_{'alcista' if e.get('lado') == 'C' else 'bajista'}_{'quince' if e.get('tt') == 15 else 'cinco'}.wav")
+        # 28-dic: señales de noche (Asia y Londres) → «Trade alcista en MES, señal quince dos». Una de hace más de 10 min (velas
+        # atrasadas, por ejemplo) se anota sin decirla.
+        for e in senales:
+            if e["clave"] in self.voz_dichas:
+                continue
+            self.voz_dichas.add(e["clave"])
+            if not e.get("reciente", True) or not re.fullmatch(r"[a-z0-9_]+", str(e.get("audio") or "")):
+                continue
+            log.info("🔊 %s · %s", e.get("frase"), e.get("texto"))
+            self.decir(Path(__file__).parent / "avisos" / f"{e['audio']}.wav")
+
+    def decir(self, wav):
+        # 28-dic: con SND_ASYNC un audio corta al que está sonando; si la de 15 y la de 5 min salen en el mismo minuto se oía solo la
+        # última. Ahora van a una cola que un hilo aparte dice en orden, sin frenar la vuelta del vigilante.
+        if not Path(wav).exists():
+            log.warning("no está el audio %s", Path(wav).name)
+            return
+        if self.cola_voz is None:
+            self.cola_voz = queue.Queue()
+
+            def hablar():
+                while True:
+                    w = self.cola_voz.get()
+                    try:
+                        import winsound
+                        winsound.PlaySound(str(w), winsound.SND_FILENAME)
+                    except Exception as ex:
+                        log.warning("no pude reproducir %s: %s", Path(w).name, ex)
+
+            threading.Thread(target=hablar, daemon=True, name="voz").start()
+        self.cola_voz.put(str(wav))
 
     def senales_ayer(self, fecha, ahora):
         if not fecha:

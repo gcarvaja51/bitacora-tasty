@@ -18077,13 +18077,24 @@ function entradasB() {
   for (const t of [...(h.trades || []), ...(h.abiertas || [])]) {
     const clave = `${h.fecha}|${t.senal}|${t.lado}|${t.orden || 1}`;
     if (vistas.has(clave) || !t.hora) continue;
-    const quince = +t.tt === 15, frase = `Trade ${t.lado === 'C' ? 'alcista' : 'bajista'}, bot entrando en señal ${quince ? 'quince' : 'cinco'} dos`;
+    // 28-dic (Guillermo: "en las señales también debe decir el activo, MES o MNQ para diferenciar... aplica también para NY"): B opera MES
+    const quince = +t.tt === 15, frase = `Trade ${t.lado === 'C' ? 'alcista' : 'bajista'} en MES, bot entrando en señal ${quince ? 'quince' : 'cinco'} dos`;
     vistas.set(clave, { clave, hora: t.hora, frase, tt: quince ? 15 : 5, lado: t.lado, precio: t.entrada ?? t.precio, activo: contratoMes(h.fecha).nombre, noche: !!t.noche, orden: t.orden || 1,
       texto: `Bot B · ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${(t.orden || 1) > 1 ? ' +' + ((t.orden || 1) - 1) : ''} ${quince ? '15/2' : '5/2'}${t.noche ? ' (noche)' : ''} · ${t.hora} NY · MES ${t.entrada ?? t.precio}` });
   }
   return { fecha: h.fecha, entradas: [...vistas.values()] };
 }
-app.get('/api/fondeo-demo/entradas-b', (req, res) => { try { res.json(entradasB()); } catch (e) { res.status(500).json({ error: e.message }); } });
+// 28-dic: la misma respuesta trae `senales`, las de noche de Asia y Londres que se avisan (cicloSenalesNoche, más abajo), con
+// `reciente` (de hace ≤ 10 min) para que el vigilante no diga una vieja. Un vigilante anterior a esto las ignora.
+let senalesNocheAviso = { fecha: null, senales: [] };
+app.get('/api/fondeo-demo/entradas-b', (req, res) => {
+  try {
+    const ahora = fondeoDemo.sesionAhora();
+    const senales = senalesNocheAviso.fecha === ahora.dia
+      ? senalesNocheAviso.senales.map((s) => ({ ...s, reciente: ahora.ms - s.ms >= 0 && ahora.ms - s.ms <= 10 })) : [];
+    res.json({ ...entradasB(), senales });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 async function avisarEntradasB() {
   if (MODO_PRUEBAS || !IS_PRODUCTION || process.env.FONDEO_NTFY_APAGADO === '1') return;
   try {
@@ -18100,7 +18111,8 @@ async function avisarEntradasB() {
       // 19-dic (Guillermo: "pon 15/2 o 5/2, las letras no tienen sentido. no repitas datos"): título corto con tipo, señal,
       // activo y precio; el cuerpo solo lo que no está en el título (hora, n.º de entrada). La frase hablada queda para el PC.
       // Formato pedido por Guillermo (19-dic), una cosa por línea: TRADE ALCISTA / bot entrando en señal 15/2 / Strike / hora / nota.
-      await ntfyFondeo({ conTildes: true, title: `🔔 TRADE ${e.lado === 'C' ? 'ALCISTA 🟢' : 'BAJISTA 🔴'}`,
+      // 28-dic: el título lleva el activo (B opera MES), «🔔 TRADE ALCISTA MES 🟢»
+      await ntfyFondeo({ conTildes: true, title: `🔔 TRADE ${e.lado === 'C' ? 'ALCISTA MES 🟢' : 'BAJISTA MES 🔴'}`,
         message: `Bot entrando en señal ${e.tt}/2${e.noche ? ' (noche)' : ''}\nStrike: ${e.precio}\n${e.hora} NY\nNota: no genera entrada directa en la cuenta de fondeo`, priority: 5, tags: ['bell'],
         actions: [{ action: 'view', label: 'Ver Discord data', url: URL_PUBLICA + '/hiro.html' }] });
     }
@@ -18111,6 +18123,37 @@ async function avisarEntradasB() {
   } catch (e) { console.error('[fondeo-entradas-b]', e.message); }
 }
 if (!MODO_PRUEBAS) setInterval(avisarEntradasB, 20000);
+// 28-dic (Guillermo: "quiero que en la sesion de asia y de londres me envie un audio con las senales de 5 min y 15 min primera
+// senal....similar a lo que pasa en NY" · "en las senales tambien debe decir el activo, MES o MNQ para diferenciar"): cada 20 s,
+// las señales de noche del MES de Asia (7 pm – 3 am NY) y Londres (3 – 9:30 am) que se avisan (src/avisos_noche.js: de 15 y 5 min,
+// la primera de cada tanda, sin maduras ni ventanas de apertura) → un ntfy como el de las entradas de B (prioridad 5, con tildes;
+// una de hace más de 10 min se anota sin avisar, avisosNtfy.senalesNoche) y la lista para la voz del vigilante del PC (`senales`
+// de /api/fondeo-demo/entradas-b). Solo avisa: no abre nada ni toca MFFU. El ntfy, solo en Railway (FONDEO_NTFY_APAGADO=1 lo calla).
+const avisosNoche = require('./src/avisos_noche');
+async function cicloSenalesNoche() {
+  try {
+    const { ses, fecha, senales } = await senalesSesionMes(null);
+    if (!ses || fecha !== ses.dia) return;
+    senalesNocheAviso = { fecha, senales: avisosNoche.senalesAsiaLondres(senales, fecha) };
+    if (!IS_PRODUCTION || process.env.FONDEO_NTFY_APAGADO === '1') return;
+    const hechos = avisosNtfy.senalesNoche = avisosNtfy.senalesNoche || {};
+    let nuevos = false;
+    for (const e of senalesNocheAviso.senales) {
+      if (hechos[e.clave]) continue;
+      hechos[e.clave] = new Date().toISOString(); nuevos = true;
+      const edad = ses.ms - e.ms;
+      if (edad < 0 || edad > 10) continue;
+      await ntfyFondeo({ conTildes: true, title: `🔔 SEÑAL ${e.lado === 'C' ? 'ALCISTA' : 'BAJISTA'} ${e.activo} ${e.lado === 'C' ? '🟢' : '🔴'}`,
+        message: `Primera señal ${e.tt}/2 · sesión ${e.sesion}\nPrecio ${e.activo}: ${e.precio}\n${e.hora} NY\nNota: solo aviso, no genera entrada directa en la cuenta de fondeo`,
+        priority: 5, tags: ['bell'], actions: [{ action: 'view', label: 'Ver Discord data', url: URL_PUBLICA + '/hiro.html' }] });
+    }
+    if (nuevos) {
+      for (const k of Object.keys(hechos).sort().slice(0, -300)) delete hechos[k];   // guarda las últimas 300
+      fs.writeFile(AVISOS_NTFY_FILE, JSON.stringify(avisosNtfy), () => {});
+    }
+  } catch (e) { console.error('[senales-noche]', e.message); }
+}
+if (!MODO_PRUEBAS) { setTimeout(cicloSenalesNoche, 8000); setInterval(cicloSenalesNoche, 20000); }
 
 // ── BOT_B: el bot B de futuros llevado a opciones 0DTE del SPX (22-dic-2026) ──────────────────────────────────────────────
 // Guillermo (21-dic, pregunta por pregunta): "vamos a tomar el bot b de futuros y vamos a entrar en opciones". Misma señal que B
