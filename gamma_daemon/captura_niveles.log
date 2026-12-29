@@ -5377,3 +5377,57 @@ a capturar: SPX, GAP, F, NU, NIO
 [Fri 12/25/2026 15:40:01.20] Iniciando captura de niveles 
 [captura] SALTA — hoy no hay mercado (feriado). Con --forzar se captura igual.
 [Fri 12/25/2026 15:40:09.04] Terminado con codigo 0 
+[Mon 12/28/2026  9:45:01.47] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+a capturar: SPX, GAP, F, NU, NIO
+
+[SPX]
+   FALLO SPX: el panel muestra "NIO" y se pidio "SPX" -- no se guarda
+
+[GAP]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2026-12-31  maxPain=19  MVS=19  cw=20  pw=19
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  GAP    exp=2027-01-08  maxPain=19  MVS=19  cw=20.5  pw=18
+
+[F]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2026-12-31  maxPain=12  MVS=12.5  cw=13  pw=12.5
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  F      exp=2027-01-08  maxPain=12  MVS=12.5  cw=13  pw=12.5
+
+[NU]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2026-12-31  maxPain=12.5  MVS=13.5  cw=13.5  pw=12.5
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NU     exp=2027-01-08  maxPain=12.5  MVS=13.5  cw=13.5  pw=13
+
+[NIO]
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2026-12-31  maxPain=2.5  MVS=2.5  cw=null  pw=2.5
+[sigma] faltan metricas opcionales (ivPromedio) -- se sigue igual, ninguna estrategia decide con ellas. Si persiste, revisar si Sigma renombro la etiqueta.
+   guardado  NIO    exp=2027-01-08  maxPain=2.5  MVS=2.5  cw=null  pw=2.5
+
+[captura] Sigma restaurado a SPX + vencimiento del dia
+[Mon 12/28/2026  9:47:49.45] Terminado con codigo 1 
+[Mon 12/28/2026  9:47:49.45] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 
+[Mon 12/28/2026 15:40:07.76] Iniciando captura de niveles 
+[sigma] perfil liberado antes de lanzar
+file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57
+            this.#timeoutError = new TimeoutError(opts.message);
+                                 ^
+
+TimeoutError: Navigation timeout of 90000 ms exceeded
+    at new Deferred (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:57:34)
+    at Deferred.create (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/Deferred.js:18:16)
+    at new LifecycleWatcher (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/LifecycleWatcher.js:66:46)
+    at CdpFrame.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/cdp/Frame.js:146:29)
+    at CdpFrame.<anonymous> (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/util/decorators.js:101:27)
+    at CdpPage.goto (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/node_modules/puppeteer-core/lib/esm/puppeteer/api/Page.js:570:43)
+    at ensurePage (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:218:14)
+    at async pestanaAuxiliar (file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/sigma.js:775:21)
+    at async file:///C:/Users/gcarv/Documents/CARPETA%20PERSONAL/01.%20guillermo%20carvajal/01.%20Trading/Bitacoras/bitacora-tasty-futuros/gamma_daemon/capturar_niveles.mjs:184:11
+
+Node.js v24.15.0
+[Mon 12/28/2026 15:42:41.32] Terminado con codigo 1 
+[Mon 12/28/2026 15:42:41.41] *** REVISAR: la captura fallo. Si Sigma quedo en otro simbolo, el daemon no operara. 

@@ -1342,3 +1342,23 @@ Hoy, viernes 25 de diciembre de 2026, no hubo mercado por Navidad: `esDiaDeMerca
 - **Próxima sesión:** el lunes 28 de diciembre. La llamada para ese día ya quedó registrada en el cierre del 24.
 [Fri 12/25/2026 16:16:20.80] Finalizado (codigo 0) 
  
+[Mon 12/28/2026 17:55:47.74] Iniciando cierre del dia de 2026-12-28 
+El informe del cierre del 28-dic está hecho. Es la corrida del mismo día, no una recuperación: el calendario NYSE confirmó que hubo mercado y salió a las 18:05 ET, más tarde que las 16:00 habituales.
+
+**Lo que se generó**
+- `documentos premercado\12282026_cierre del dia.docx`, solo en Word, con el formato del molde del 24-dic. No había un `.docx` previo de esa fecha.
+- `premercado_hipotesis_log.json`: guardé un backup `.bak_20261228_cierre` y después llené `resultado` y `llamada_siguiente` en la entrada del día; la llamada es para el 29-dic.
+- `control_premercado.xlsx`: guardé el backup `_bak_20261228_cierre` y añadí el "CIERRE DEL DÍA" al Detalle de la fila 132.
+- El script quedó en `control premercado\cierre_12282026.py`.
+
+**Lo que tienes que saber**
+- **Hoy fue D19, y nos enteramos tarde.** En la pestaña Hoy de Investing apareció "Declaraciones de Trump" con 3 estrellas a las 10:30 ET. A las 08:33 el calendario decía que no había eventos. Ya pasó el 24-sep. Comprobé que el filtro era EE.UU. con 3 estrellas: en "Esta semana" solo aparecen eventos de 3 estrellas.
+- **No cambié `sin_trade_d19` en la entrada del premercado.** Sigue en `false` porque ese campo es del premercado. El D19 quedó anotado en `resultado` (`d19: true` y la nota de que no suma). Si el auditor o las estadísticas leen `sin_trade_d19`, ese campo hay que corregirlo a mano.
+- **El favorito acertó, pero por muy poco.** El Alcista (36 %) se activó a las 11:45, con un cierre de 7.408,08 contra un umbral de 7.408. Tocó el T1 de 7.420 y no llegó al T2. Igual no suma, porque el día es D19.
+- **Sigma no tiene lectura del cierre.** El `lastLevels` de `status.json` es del 30-nov a las 09:59 ET, y el daemon sigue degradado sin ciclos desde el 2-dic. Por eso usé como tono el cálculo propio de gamma del premercado.
+- **El precio del ES puede estar viejo.** El último dato es de las 16:59 ET y da una apertura implícita plana, alrededor de 7.420.
+- **Mañana, martes 29, no hay eventos de 3 estrellas**, así que no hay D19. El miércoles 30 sí es D19: inventarios de crudo a las 10:30 y actas del FOMC a las 14:00.
+
+No envié nada a nadie, no lancé TradingView ni le toqué el símbolo, y cerré la pestaña de Chrome que usé.
+[Mon 12/28/2026 18:05:26.06] Finalizado (codigo 0) 
+ 

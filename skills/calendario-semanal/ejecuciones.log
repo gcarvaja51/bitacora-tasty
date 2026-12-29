@@ -458,3 +458,32 @@ No mandé nada por WhatsApp: el parte lo manda la fase 3.
 [2026-12-23 13:20:53] semana del 2026-12-21 ya cargada: nada que hacer
 [Wed 12/23/2026 13:20:53.73] Fase 1 termino con codigo 1 - NO se arranca Claude 
  
+[Mon 12/28/2026 13:20:02.59] Iniciando calendario semanal 
+[2026-12-28 13:20:09] agenda encontrada (publicada 2026-12-28T09:24:07Z): 7 sesiones
+[Mon 12/28/2026 13:20:10.01] Fase 2, intento 1 de 3 
+La semana del 28 de diciembre ya está en Google Calendar: creé las 7 sesiones y no había ninguna antes, así que no quedó nada duplicado. Quedó escrito `semanas\2026-12-28_cargada.json`.
+
+El JSON coincide con el texto original: mismas sesiones y mismas horas. Todos los eventos van con `timeZone America/New_York`, 1 hora de duración, en dorado (`colorId 5`), sin invitados y con `notificationLevel NONE`.
+
+En diciembre la hora de Nueva York y la de Colombia son la misma, así que estas horas sirven para las dos:
+
+| Día | Hora | Sesión |
+|---|---|---|
+| Lun 28 | 9:15am | Sesión en Vivo con Gonza |
+| Lun 28 | 12:00pm | Sesión en Vivo con Rocío |
+| Mar 29 | 9:15am | Sesión en Vivo con Tarri |
+| Mar 29 | 11:00am | Sigma Live con Luis en YouTube |
+| Mié 30 | 9:15am | Sesión en Vivo con Facu |
+| Mié 30 | 12:00pm | Sesión en Vivo con Cristian |
+| Dom 3 ene | 6:30pm | Planeación Semanal |
+
+Las dos sesiones del lunes 28 ya habían pasado cuando las cargué, a la 1:21pm. Las dejé en el calendario igual y lo anoté en el archivo.
+
+En las notas del archivo también quedó que el jueves 31 (Nochevieja) el mercado abre normal pero no hay sesiones, y que el viernes 1 (Año Nuevo) el mercado está cerrado.
+
+No mandé nada por WhatsApp; el parte lo manda la fase 3.
+[Mon 12/28/2026 13:21:44.43] Fase 2 terminada tras 1 intento(s) 
+[2026-12-28 13:21:46] aviso a Guillermo: OK
+[2026-12-28 13:21:46] parte a Guillermo: enviado
+[Mon 12/28/2026 13:21:47.39] Finalizado (codigo 0) 
+ 
