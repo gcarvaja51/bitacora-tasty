@@ -41,6 +41,8 @@ PUERTO = int(os.environ.get("TV_PUERTO", "9223"))
 PREFIJO = os.environ.get("MAESTRO_SIMBOLO", "CME_MINI:MES")     # MES1! o el contrato (MESH2027…)
 STOP = RAIZ / "clic_maestro.STOP"
 TICK = 0.25
+USD_PUNTO = 5.0          # MES: $5 por punto
+COMISION_LADO = 0.94     # 28-dic: comisión estimada de Tradovate por contrato y lado (la de la hoja MFFU real, medida el 20-dic)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
                     handlers=[logging.FileHandler(RAIZ / "clic_maestro.log", encoding="utf-8"), logging.StreamHandler(sys.stdout)])
@@ -117,6 +119,35 @@ JS_LINEAS = r"""(async () => { try {
   return out;
 } catch (e) { return {error: String(e && e.message || e)}; } })()"""
 
+# 28-dic-2026 (Guillermo: "me marca sl y tp como órdenes limit, no problem, lo que no veo es cuánto es la pérdida potencial o ganancia
+# potencial, que sí lo veo cuando la posición es un tp o sl normal en tv"): TradingView solo muestra ese P&L en los brackets
+# (positionPL / bracketsPL de sus ajustes) y con Tradovate el stop, la mitad y el TP son órdenes sueltas. El vigilante escribe la
+# cifra pegada a cada orden de salida del MES, en todos los gráficos de MES de la pestaña: una línea horizontal transparente con el
+# texto a la derecha, debajo de la línea (las OPC van arriba). Solo dibujo: bloqueada y sin guardarse en la plantilla. Sus textos
+# empiezan con «MES · »; una que ya no está en la lista se borra. L = [{k, tag, precio, texto, color}].
+JS_ETIQ_MES = r"""(async () => { try {
+  const a = window.TradingViewApi, PRE = '%(pre)s', L = %(l)s, ahora = Math.floor(Date.now() / 1000);
+  let n = 0;
+  for (let i = 0; i < a.chartsCount(); i++) { const c = a.chart(i); if (!String(c.symbol()).startsWith(PRE)) continue;
+    const hay = {};
+    for (const s of c.getAllShapes()) { if (s.name !== 'horizontal_line') continue;
+      try { const sh = c.getShapeById(s.id), t = String(sh.getProperties().text || '');
+            if (!t.startsWith('MES · ')) continue;
+            const x = L.find((y) => t.startsWith(y.tag));
+            if (!x || hay[x.k]) c.removeEntity(s.id); else hay[x.k] = sh; } catch (e) {} }
+    for (const x of L) {
+      const sh = hay[x.k];
+      if (sh) { try { if (Math.abs(sh.getPoints()[0].price - x.precio) > 0.01) sh.setPoints([{time: ahora, price: x.precio}]);
+                     const pr = sh.getProperties(); if (pr.text !== x.texto || pr.textcolor !== x.color) sh.setProperties({text: x.texto, textcolor: x.color}); } catch (e) {} }
+      else { let id = c.createShape({time: ahora, price: x.precio}, {shape: 'horizontal_line', text: x.texto, lock: true, disableSelection: true,
+               disableSave: true, disableUndo: true, overrides: {linecolor: 'rgba(0,0,0,0)', linewidth: 1, linestyle: 2, showLabel: true, showPrice: false,
+               textcolor: x.color, fontsize: 12, bold: true, horzLabelsAlign: 'right', vertLabelsAlign: 'top'}});
+             if (id && id.then) id = await id; }
+      n++; }
+  }
+  return n;
+} catch (e) { return {error: String(e && e.message || e)}; } })()"""
+
 # Tablero de las opciones (como el de octubre): HTML encima de TradingView, se arrastra por la cabecera (posición guardada en la
 # página). El botón deja una marca que el vigilante recoge y manda a la Bitácora.
 JS_TABLERO = r"""(() => { try {
@@ -126,7 +157,19 @@ JS_TABLERO = r"""(() => { try {
     if (x !== e.offsetLeft || y !== e.offsetTop) { e.style.left = x + 'px'; e.style.top = y + 'px'; localStorage.setItem('maestroOpcPos', JSON.stringify({x, y})); } };
   let el = document.getElementById('maestroOpc');
   if (!filas) { if (el) el.remove(); return 'oculto'; }
-  if (!el) { el = document.createElement('div'); el.id = 'maestroOpc';
+  // 28-dic (Guillermo: "hagamos el cambio"): ese día un clic sin querer en CERRAR OPCIONES cerró el vertical a los 9 s de abrir (el
+  // cuadro aparece de golpe sobre el gráfico). Ahora el botón pide un segundo clic: el primero lo pone en «¿CERRAR? clic otra vez»
+  // por 5 s y solo el segundo (desde medio segundo después) cierra; los clics de los primeros 3 s desde que aparece no cuentan. El
+  // estado vive en el cuadro y no en el botón, porque el botón se redibuja cada vez que cambian los números. Un cuadro de la versión
+  // anterior (clic único) se rehace.
+  if (el && el.dataset.v !== '2') { el.remove(); el = null; }
+  const pintarBoton = (el) => { const b = el.querySelector('.mo-cerrar'); if (!b) return; const ahora = Date.now();
+    let txt = b.dataset.etq || 'CERRAR OPCIONES', fondo = '#c62828';
+    if (ahora - (+el.dataset.cerrando || 0) < 15000) txt = 'CERRANDO…';
+    else if (ahora - (+el.dataset.armado || 0) < 5000) { txt = '¿CERRAR? clic otra vez'; fondo = '#ef6c00'; }
+    if (b.textContent !== txt) b.textContent = txt;
+    b.style.background = fondo; };
+  if (!el) { el = document.createElement('div'); el.id = 'maestroOpc'; el.dataset.v = '2';
     const pos = JSON.parse(localStorage.getItem('maestroOpcPos') || '{"x":70,"y":120}');
     el.style.cssText = 'position:fixed;z-index:99999;left:' + pos.x + 'px;top:' + pos.y + 'px;background:rgba(19,23,34,.94);' +
       'border:1px solid #2a2e39;border-radius:8px;padding:8px 10px;font:12px -apple-system,Segoe UI,Arial;color:#d1d4dc;min-width:250px;box-shadow:0 4px 14px rgba(0,0,0,.4)';
@@ -136,8 +179,15 @@ JS_TABLERO = r"""(() => { try {
       const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); fijar(el);
         localStorage.setItem('maestroOpcPos', JSON.stringify({x: el.offsetLeft, y: el.offsetTop})); };
       document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
-    el.addEventListener('click', (ev) => { const b = ev.target.closest('.mo-cerrar'); if (!b || b.dataset.ya) return;
-      b.dataset.ya = '1'; b.textContent = 'CERRANDO…'; window.__mCerrarOpc = Date.now(); });
+    el.addEventListener('click', (ev) => { if (!ev.target.closest('.mo-cerrar')) return; const ahora = Date.now();
+      if (ahora - (+el.dataset.cerrando || 0) < 15000) return;                     // el cierre ya se pidió
+      if (ahora - (+el.dataset.btnDesde || ahora) < 3000) return;                  // recién aparecido: un clic sin querer no cuenta
+      const arm = +el.dataset.armado || 0;
+      if (ahora - arm < 5000) {
+        if (ahora - arm < 500) return;                                             // un doble clic rápido no confirma
+        el.dataset.cerrando = String(ahora); delete el.dataset.armado; window.__mCerrarOpc = ahora;
+      } else { el.dataset.armado = String(ahora); setTimeout(() => pintarBoton(el), 5050); }
+      pintarBoton(el); });
     // 14-dic (Guillermo: "se queda la información en el tv MES con el tema del cierre, bórralo"): QUITAR esconde el resumen del
     // vertical cerrado en el acto; el vigilante recoge la marca y no lo vuelve a dibujar.
     el.addEventListener('click', (ev) => { if (!ev.target.closest('.mo-quitar')) return; window.__mQuitarOpc = Date.now(); el.remove(); });
@@ -148,8 +198,11 @@ JS_TABLERO = r"""(() => { try {
       : '<div style="display:flex;justify-content:space-between;gap:14px;line-height:1.6"><span style="color:#8a94a6">' + f[0] +
         '</span><b style="color:' + (f[2] || '#d1d4dc') + '">' + f[1] + '</b></div>').join('') +
     (boton === 'QUITAR' ? '<div class="mo-quitar" style="margin-top:7px;text-align:center;background:#363a45;color:#d1d4dc;font-weight:700;border-radius:5px;padding:6px;cursor:pointer;letter-spacing:.5px">QUITAR</div>' : '') +
-    (boton && boton !== 'QUITAR' ? '<div class="mo-cerrar" style="margin-top:7px;text-align:center;background:#c62828;color:#fff;font-weight:700;border-radius:5px;padding:6px;cursor:pointer;letter-spacing:.5px">' + boton + '</div>' : '');
+    (boton && boton !== 'QUITAR' ? '<div class="mo-cerrar" data-etq="' + boton + '" style="margin-top:7px;text-align:center;background:#c62828;color:#fff;font-weight:700;border-radius:5px;padding:6px;cursor:pointer;letter-spacing:.5px">' + boton + '</div>' : '');
+  if (!(boton && boton !== 'QUITAR')) { delete el.dataset.btnDesde; delete el.dataset.armado; delete el.dataset.cerrando; }
+  else if (!el.dataset.btnDesde) el.dataset.btnDesde = String(Date.now());
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  pintarBoton(el);
   return 'ok';
 } catch (e) { return 'err ' + e; } })()"""
 
@@ -443,6 +496,14 @@ class TV:
     def lineas(self, modo, q):
         return self._eval(JS_LINEAS % {"pre": PREFIJO, "modo": modo, "q": json.dumps(q, ensure_ascii=False)})
 
+    def etiquetas(self, lista):
+        return self._eval(JS_ETIQ_MES % {"pre": PREFIJO, "l": json.dumps(lista, ensure_ascii=False)})
+
+    def estado_orden(self, oid):
+        """28-dic: estado de una orden en TradingView por su id: 1 cancelada, 2 llena, 6 viva; None si no se sabe."""
+        r = self.accion(f"const o = ((await br.orders()) || []).find(x => x.id === '{oid}'); return o ? o.status : null;")
+        return r if isinstance(r, int) and not isinstance(r, bool) else None
+
     def tablero(self, filas, boton=None):
         return self._eval(JS_TABLERO % {"filas": json.dumps(filas, ensure_ascii=False), "boton": json.dumps(boton)})
 
@@ -557,6 +618,20 @@ def usd(v, signo=True):
     return f"{'+' if signo and v > 0 else '-' if v < 0 else ''}${abs(v):,.0f}"
 
 
+# 28-dic-2026 (Guillermo: "pongamos: si cierras ya y pongamos un rango, es decir 2 valores 30 - 40 asi se que el cierre estaria
+# entre esos dos valores"): el cuadro OPCIONES mostraba «P&L ahora» (a mitad de precio) y «Si cierras ya» (al natural) por
+# separado. Ahora va una sola fila con los dos: el natural (cerrar ya a mercado) y el medio; el cierre real cae entre ambos (la
+# escalera de salida empieza cerca del medio y baja hacia el natural). Verde si los dos ganan, rojo si los dos pierden, amarillo
+# si uno de cada lado. Devuelve [texto, color].
+def rango_cierre(natural, medio):
+    vals = sorted(v for v in (natural, medio) if v is not None)
+    if not vals:
+        return ["—"]
+    lo, hi = vals[0], vals[-1]
+    color = "#26a69a" if lo >= 0 else "#ef5350" if hi < 0 else "#f5c242"
+    return [usd(lo) if lo == hi else f"{usd(lo)} a {usd(hi)}", color]
+
+
 def toast(titulo, texto):
     log.info("🔔 %s — %s", titulo, texto)
 
@@ -596,6 +671,8 @@ class Maestro:
         self.ult_conf = 0          # luces de confluencia en TradingView (cada 30 s)
         self.c_visto = None        # 16-dic: última vez que la Bitácora tenía abierta en C la posición de TV (None = todavía no la vio)
         self.c_vivo = False        # la Bitácora ya simuló la cuenta C (tras un despliegue tarda unos segundos)
+        self.etiq_firma = None     # 28-dic: lo último que se dibujó de las etiquetas de ganancia / pérdida del MES (y cuándo)
+        self.etiq_t = 0
 
     # niveles que TradingView tiene ahora en las órdenes de la posición
     def niveles_tv(self, ords, lado):
@@ -711,12 +788,110 @@ class Maestro:
                 continue
             if objetivo <= 0:
                 log.info("   %s sin contratos que cubrir: cancelar %s → %s", clave[:2].upper(), o["id"], self.tv.cancelar(o["id"]))
+                self.sis.pop(clave, None)   # 28-dic: la canceló el vigilante, no Guillermo (revisar_borradas no la cuenta)
             else:
                 log.info("   %s: %s → %s MES → %s", clave[:2].upper(), int(o["qty"]), objetivo, self.tv.mover_orden(o["id"], qty=objetivo))
+
+    def revisar_borradas(self, ords):
+        """28-dic (Guillermo: "borro el tp de mitad de contratos en tv y en discord data siguen apareciendo... en tv cambio la
+        cantidad de contratos del limit y después vuelve y me pone la cantidad original"): lo que se borra en TradingView también se
+        quita en C. Mitad cancelada → C sin mitad y, con Tradovate, el TP pasa a cubrir todos los contratos (lo que intentaba hacer a
+        mano; su edición nunca llegó a Tradovate). TP cancelado (con Tradovate) → C sin TP, para que C no se cierre sola en un nivel
+        que ya no existe y arrastre la posición real (la cierra a los 20 s). Se pregunta el estado de la orden por su id (1 =
+        cancelada; una llena es 2 y no se toca) y solo con el stop vivo: sin stop, la posición se está cerrando y Tradovate cancela
+        las demás solo. Si la Bitácora no contesta, bitacora() lanza y se reintenta en la vuelta siguiente."""
+        vivas = {o["id"] for o in ords}
+        ordenes = self.sis.get("modo") == "ordenes"
+        if ordenes and self.sis.get("sl_id") not in vivas:
+            return
+        if not ordenes and not any(o["pt"] == 2 and o["type"] in (3, 4) for o in ords):
+            return
+        lado = self.pos["lado"]
+        mid = self.sis.get("mitad_id")
+        if mid and mid not in vivas and self.sis.get("mitad") is not None and self.tv.estado_orden(mid) == 1:
+            r = bitacora({"tipo": "ajustar", "lado": lado, "quitarMitad": True})
+            log.info("✂  mitad borrada en TV (orden %s) → C sin mitad → %s", mid, "ok" if r.get("ok") else r.get("error"))
+            self.sis.pop("mitad_id", None)
+            self.sis.pop("mitad_q", None)
+            self.sis["mitad"] = None
+            q = int(round(self.pos["qty"]))
+            if ordenes:
+                self.tp_por_todo(q)
+            toast("Clic maestro: mitad borrada en TV", "la cuenta C tampoco tiene mitad" + (f"; el TP cubre los {q} MES" if ordenes else ""))
+        tid = self.sis.get("tp_id")
+        if ordenes and tid and tid not in vivas and self.sis.get("tp") is not None and self.tv.estado_orden(tid) == 1:
+            r = bitacora({"tipo": "ajustar", "lado": lado, "meta": None})
+            log.info("✂  TP borrado en TV (orden %s) → C sin TP → %s", tid, "ok" if r.get("ok") else r.get("error"))
+            self.sis.pop("tp_id", None)
+            self.sis["tp"] = None
+            self.sis["tp_mano"] = True   # lo que hace Guillermo en TV manda: C no vuelve a poner el TP
+            toast("Clic maestro: TP borrado en TV", "la cuenta C tampoco tiene TP: sale con el stop o a mano")
+
+    def tp_por_todo(self, q):
+        """28-dic: sin mitad, el TP de TradingView cubre todos los contratos (C cierra todo en el TP). Si TradingView no cambia la
+        cantidad, se reemplaza la orden (cancelar y poner otra por todos al mismo precio), solo si el TP sigue vivo y la posición
+        sigue igual."""
+        tid = self.sis.get("tp_id")
+        if not tid or q <= 0:
+            return
+        res = self.tv.mover_orden(tid, qty=q)
+        d, o = {}, None
+        for _ in range(8):
+            time.sleep(0.25)
+            d = self.tv.leer()
+            o = next((x for x in (d.get("ord") or []) if x["id"] == tid), None)
+            if o and int(o["qty"]) == q:
+                log.info("   TP por todos: %s MES a %s → %s", q, o["lim"], res)
+                return
+        pos = (d.get("pos") or [None])[0]
+        igual = pos is not None and int(round(pos["qty"])) == q and (pos["side"] > 0) == (self.pos["lado"] == "C")
+        if not o or not igual:
+            log.info("   TP por todos: no cambió (%s) y el TP ya no está o la posición cambió: no lo reemplazo", res)
+            return
+        log.info("   TP por todos: TradingView no cambió la cantidad (%s) → lo reemplazo", res)
+        sal, sal_n = ("V", -1) if self.pos["lado"] == "C" else ("C", 1)
+        log.info("   cancelar TP %s → %s", tid, self.tv.cancelar(tid))
+        self.sis.pop("tp_id", None)
+        res2, oid = self.tv.orden_nueva(lambda: self.tv.limite(self.pos["sym"], sal, q, o["lim"]),
+                                        lambda x: x["type"] == 1 and x["side"] == sal_n)
+        self.sis["tp_id"] = oid
+        log.info("   TP nuevo %s MES a %s → %s (orden %s)", q, o["lim"], res2, oid)
+
+    def etiquetas_mes(self, ords):
+        """28-dic: cuánto da cada orden de salida del MES si se llena, desde el precio promedio de la posición y ya con comisiones
+        (COMISION_LADO por contrato y lado), escrito en el gráfico (JS_ETIQ_MES). Con Tradovate el stop, la mitad y el TP; en Paper
+        solo la mitad (TradingView ya muestra la de sus brackets). Sin posición (ords None) se borran. Solo se redibuja si algo
+        cambió, o cada 30 s por si se recargó el gráfico."""
+        lista = []
+        if ords is not None and self.pos:
+            dx, avg = (1 if self.pos["lado"] == "C" else -1), float(self.pos["avg"])
+
+            def fila(k, nombre, oid, campo):
+                o = next((x for x in ords if x["id"] == oid), None) if oid else None
+                if not o or o.get(campo) is None:
+                    return
+                q, px = int(o["qty"]), float(o[campo])
+                pnl = dx * (px - avg) * q * USD_PUNTO - q * 2 * COMISION_LADO
+                lista.append({"k": k, "tag": f"MES · {nombre} ", "precio": px, "texto": f"MES · {nombre} {q} → {usd(pnl)}",
+                              "color": "#26a69a" if pnl >= 0 else "#ef5350"})
+            if self.sis.get("modo") == "ordenes":
+                fila("sl", "SL", self.sis.get("sl_id"), "stop")
+                fila("tp", "TP", self.sis.get("tp_id"), "lim")
+            fila("mi", "½", self.sis.get("mitad_id"), "lim")
+        firma = json.dumps(lista, sort_keys=True, ensure_ascii=False)
+        if firma == self.etiq_firma and time.time() - self.etiq_t < 30:
+            return
+        self.etiq_t = time.time()
+        r = self.tv.etiquetas(lista)
+        if isinstance(r, dict) and r.get("error"):
+            log.warning("etiquetas del MES: %s", r["error"])
+            return
+        self.etiq_firma = firma
 
     def sincronizar(self, ords):
         """TV ↔ C: lo que movió Guillermo en TV va a C; lo que movió C (stop que sigue, ajustes en Discord data) va a TV."""
         lado = self.pos["lado"]
+        self.revisar_borradas(ords)
         tp_tv, sl_tv, mi_tv = self.niveles_tv(ords, lado)
         aj = {}
         if tp_tv is not None and self.sis.get("tp") is not None and abs(tp_tv - self.sis["tp"]) >= TICK / 2:
@@ -792,6 +967,8 @@ class Maestro:
                          o.get("lim") if o.get("lim") is not None else o.get("stop"), self.tv.cancelar(o["id"]))
         self.sis.pop("mitad_id", None)
         self.sis.pop("mitad_q", None)
+        self.sis.pop("tp_id", None)   # 28-dic: las cancela el vigilante antes de cerrar: revisar_borradas no las cuenta como borradas
+        self.sis.pop("sl_id", None)
 
     def barrer(self):
         """11-dic (Guillermo: "cuando cierro la posición en MES, se queda abierta la orden limit de cierre de 3 contratos... al cerrar
@@ -893,8 +1070,7 @@ class Maestro:
         cred = "crédito" if t["credito"] else "débito"
         filas = [[f"OPCIONES · {t['estructura']} {t['strikes']}"],
                  ["Entrada", f"{cred} {t['prima']:.2f} × {t['contratos']}"],
-                 ["P&L ahora", f"{usd(t.get('pnl'))}{pct_txt(t.get('pct'))}", "#26a69a" if (t.get("pnl") or 0) >= 0 else "#ef5350"],
-                 ["Si cierras ya", usd(t.get("pnlNatural"))]]
+                 ["Si cierras ya", *rango_cierre(t.get("pnlNatural"), t.get("pnl"))]]
         for k, nom in (("tp", "En el TP"), ("sl", "En el stop")):
             e = r.get(k)
             if e:
@@ -1141,6 +1317,7 @@ class Maestro:
                 if ahora - self.ult_sync >= 2:
                     self.ult_sync = ahora
                     self.sincronizar(d["ord"])
+                    self.etiquetas_mes(d["ord"])
         elif self.pos:
             self.planos += 1
             if self.planos >= 2:                  # dos lecturas planas seguidas (no un parpadeo de TV)
@@ -1149,6 +1326,8 @@ class Maestro:
         elif time.time() < getattr(self, "barrer_hasta", 0) and d.get("ord"):
             if self.barrer():
                 self.barrer_hasta = 0
+        if not p and self.pos is None:
+            self.etiquetas_mes(None)      # 28-dic: sin posición no quedan etiquetas del MES
         if ahora - self.ult_opc >= 2:
             self.ult_opc = ahora
             try:

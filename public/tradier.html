@@ -2255,13 +2255,23 @@ async function cargarLibroFondeo() {
       const barra = (txt, val, tope, malo) => { const pct = tope ? Math.max(0, Math.min(100, 100 * val / tope)) : 0, col = malo ? (pct > 80 ? 'var(--red)' : pct > 50 ? '#f59e0b' : 'var(--green)') : (pct >= 100 ? 'var(--green)' : '#60a5fa');
         return `<div style="font-size:10px;color:var(--muted);margin-top:5px;display:flex;justify-content:space-between"><span>${txt}</span><span>${usdL(val)} / ${usdL(tope)}</span></div><div style="height:6px;background:var(--border);border-radius:3px"><div style="height:6px;width:${pct.toFixed(0)}%;background:${col};border-radius:3px"></div></div>`; };
       const ganV = (c.saldoVivo ?? c.saldo) - ini;
-      const cumple = barra('Meta de ganancia', Math.max(0, ganV), cfg.meta || 3000, false)
+      // 28-dic (Guillermo: "revisa bien para ver como gestionamos la segunda etapa"): ya fondeada no hay meta, consistencia ni días
+      // mínimos; la tarjeta muestra lo que falta para el próximo retiro (colchón + mínimo), el drawdown, el piso (se congela en
+      // inicial + 100) y lo retirado en la simulación (CONFIG.retiros: todo lo que pase del colchón, uno por día, 90 % para Guillermo)
+      const fond = c.fase === 'FONDEADA', ganF = ganV + (fond ? (c.retirado || 0) : 0), sgL = (x) => (x >= 0 ? '+' : '') + usdL(x);
+      const reparto = Math.round(100 * ((cfg.retiros && cfg.retiros.reparto) || 0.9));
+      const cumple = (fond
+          ? barra(`Próximo retiro (colchón ${usdL(cfg.colchon || 2100)} + mínimo ${usdL(cfg.retiroMin || 500)})`, Math.max(0, ganV), (cfg.colchon || 2100) + (cfg.retiroMin || 500), false)
+          : barra('Meta de ganancia', Math.max(0, ganV), cfg.meta || 3000, false))
         + barra('Drawdown usado', Math.max(0, (cfg.drawdown || 2000) - (c.aPiso ?? cfg.drawdown ?? 2000)), cfg.drawdown || 2000, true)
         + barra('Límite diario usado hoy', Math.max(0, -hoyPnl), (cfg.topesTodas && cfg.topesTodas.limiteDiario) || cfg.limiteDiario || 1000, true)
-        + (c.maxDiaPermitido ? barra(`Consistencia: mejor día ${c.consistenciaOk ? '✓' : '⚠'}`, c.mejorDia || 0, c.maxDiaPermitido, true) : '')
-        + `<div style="font-size:10px;color:var(--muted);margin-top:5px">Días operados ${c.diasOperados ?? 0} de ${c.diasMin ?? cfg.diasMin ?? 4}</div>`;
+        + (fond
+          ? `<div style="font-size:10px;color:var(--muted);margin-top:5px">Aprobada el ${escL(c.aprobada || '')} · piso ${usdL(c.piso)}${c.piso >= ini + 100 ? ' (congelado)' : ' (se congela en ' + usdL(ini + 100) + ')'}</div>`
+            + `<div style="font-size:10px;color:var(--muted);margin-top:3px">Retirado (simulado) ${usdL(c.retirado || 0)}${c.retirado ? ' · te llegan ' + usdL(c.retiradoNeto || 0) + ' (' + reparto + ' %) en ' + (c.retiros || []).length + ' retiro' + ((c.retiros || []).length === 1 ? '' : 's') : ''}</div>`
+          : (c.maxDiaPermitido ? barra(`Consistencia: mejor día ${c.consistenciaOk ? '✓' : '⚠'}`, c.mejorDia || 0, c.maxDiaPermitido, true) : '')
+            + `<div style="font-size:10px;color:var(--muted);margin-top:5px">Días operados ${c.diasOperados ?? 0} de ${c.diasMin ?? cfg.diasMin ?? 4}</div>`);
       return `<div class="kpi" style="cursor:pointer;border-top:3px solid #f472b6" onclick="LH.grupos=['${escL(g)}'];nav('history',document.querySelector('.nav-item[onclick*=&quot;history&quot;]'))"><div class="kpi-label" style="color:#f472b6">${escL(g)}</div>`
-        + `<div class="kpi-val" style="color:${colorL(v - ini)}">${usdL(v)}</div><div class="kpi-sub">${escL(c.nombre || '')}<br>${(v - ini >= 0 ? '+' : '') + usdL(v - ini)} · ${c.trades ?? 0} operaciones${c.aciertoPct != null ? ' · ' + c.aciertoPct + '% ganadas' : ''} · ${escL(c.fase || '')}</div>${cumple}</div>`; }).join('');
+        + `<div class="kpi-val" style="color:${colorL(v - ini)}">${usdL(v)}</div><div class="kpi-sub">${escL(c.nombre || '')}<br>${sgL(ganF)}${fond ? ' en la fondeada' + (c.retirado ? ' (con lo retirado)' : '') : ''} · ${c.trades ?? 0} operaciones${c.aciertoPct != null ? ' · ' + c.aciertoPct + '% ganadas' : ''} · ${escL(c.fase || '')}</div>${cumple}</div>`; }).join('');
     // 21-dic: la cuenta REAL de MFFU (Tradovate, reportes CSV) en su propia tarjeta, primero
     try {
       const r = await (await fetch('/api/mffu-real')).json();

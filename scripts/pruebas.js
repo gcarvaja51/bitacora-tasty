@@ -3152,6 +3152,69 @@ seccion('Prueba de fondeo: freno de 2 pérdidas seguidas en D2 y D4 (src/fondeo_
     JSON.stringify({ t: r.trades.map((t) => [t.hora, t.motivo, t.usd]), s: r.saltadas }));
 }
 
+seccion('Prueba de fondeo: la fondeada simula los retiros y las noticias T1 de 2027 (src/fondeo_demo.js, 2026-12-28)');
+{
+  const { cerrarDia, cuentaNueva, CONFIG: CF, CUENTAS } = require('../src/fondeo_demo');
+  const calR = require('../src/calendario_nyse');
+  const B = CUENTAS.find((c) => c.id === 'B');
+  const dia = (fecha, pnl) => ({ fecha, pnl, trades: pnl ? [{ usd: pnl }] : [], saltadas: [], tt: null, r30: null, quemada: false });
+  const fondeada = (saldo) => ({ ...cuentaNueva(B, '2026-12-01'), fase: 'FONDEADA', aprobada: '2026-12-22', saldo, maxEOD: saldo, piso: 50100, ultimoTrade: '2026-12-24' });
+  let c = fondeada(52000); cerrarDia(c, dia('2026-12-28', 800));
+  chequear('Retiro: 52.000 + 800 al cierre → retira 700 (lo que pasa del colchón de 2.100), te llegan 630 y el piso sigue en 50.100',
+    c.saldo === 52100 && c.retiros?.length === 1 && c.retiros[0].monto === 700 && c.retiros[0].neto === 630 && c.piso === 50100 && c.dias.at(-1).retiro === 700,
+    JSON.stringify({ saldo: c.saldo, retiros: c.retiros, piso: c.piso }));
+  c = fondeada(52000); cerrarDia(c, dia('2026-12-28', 400));
+  chequear('Retiro: si lo que pasa del colchón no llega a $500, no se retira', c.saldo === 52400 && !c.retiros, JSON.stringify({ saldo: c.saldo, retiros: c.retiros }));
+  c = fondeada(52000); cerrarDia(c, dia('2026-12-24', 800));
+  chequear('Retiro: no retroactivo (antes del 28-dic no se retira)', c.saldo === 52800 && !c.retiros, JSON.stringify({ saldo: c.saldo, retiros: c.retiros }));
+  c = { ...cuentaNueva(B, '2026-12-01'), saldo: 52500, maxEOD: 52500, ultimoTrade: '2026-12-24' }; cerrarDia(c, dia('2026-12-28', 700));
+  chequear('Retiro: en evaluación no se retira', c.fase === 'EVALUACION' && c.saldo === 53200 && !c.retiros, JSON.stringify({ fase: c.fase, saldo: c.saldo, retiros: c.retiros }));
+  c = { ...cuentaNueva(B, '2026-12-01'), saldo: 52400, maxEOD: 52400, ultimoTrade: '2026-12-24',
+        dias: ['2026-12-21', '2026-12-22', '2026-12-23'].map((f) => ({ fecha: f, pnl: 800, n: 1, fase: 'EVALUACION' })) };
+  cerrarDia(c, dia('2026-12-28', 800));
+  chequear('Retiro: el día que aprueba tampoco (el saldo vuelve a $50.000)', c.aprobada === '2026-12-28' && c.fase === 'FONDEADA' && c.saldo === 50000 && !c.retiros, JSON.stringify({ aprobada: c.aprobada, saldo: c.saldo, retiros: c.retiros }));
+  const fechasT1 = Object.keys(CF.noticiasT1), malas = fechasT1.filter((f) => !calR.esDiaDeMercado(f));
+  chequear('Noticias T1: todas caen en día de mercado', !malas.length, malas.join());
+  const en30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  chequear('Noticias T1: el calendario cubre al menos 30 días más (si se pone rojo, cargar el año siguiente)', CF.noticiasT1Hasta >= en30 && fechasT1.every((f) => f <= CF.noticiasT1Hasta), `hasta ${CF.noticiasT1Hasta}`);
+  chequear('Noticias T1 de 2027: empleo del 8-ene a las 8:30 y FOMC del 27-ene a las 2:00 pm', (CF.noticiasT1['2027-01-08'] || []).includes('08:30') && (CF.noticiasT1['2027-01-27'] || []).includes('14:00'),
+    JSON.stringify({ e: CF.noticiasT1['2027-01-08'], f: CF.noticiasT1['2027-01-27'] }));
+}
+
+seccion('Clic maestro: la mitad o el TP borrados en TradingView también se quitan en C (src/fondeo_demo.js + scripts/clic_maestro.py, 2026-12-28)');
+{
+  const { simularDia, CUENTAS, FondeoDemo, CONFIG: CF } = require('../src/fondeo_demo');
+  const C = CUENTAS.find((c) => c.id === 'C');
+  const velas = []; for (let m = 570; m <= 630; m++) { const p = m < 600 ? 7000 : 7000 + (m - 600); velas.push({ hora: `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, o: p, h: p + 0.5, l: p - 0.5, c: p }); }
+  const est = { saldo: 50000, piso: 48000, fase: 'EVALUACION' }, op = (d) => ({ completo: true, cierreMin: 960, decisiones: d });
+  // desde el 3-dic C no abre en los primeros 30 min de NY: la entrada va a las 10:05 (7.005; mitad 7.010, TP 7.015)
+  const tv = (ajustes) => ({ fecha: '2026-12-28', tt: 0, lado: 'C', fin: 604, decision: 'aprobar', at: 605, precio: 7005, contratos: 3, metaPts: 10, mitadPts: 5, origen: 'tv', ajustes });
+  const ver = (r) => JSON.stringify(r.trades.map((t) => [t.motivo, t.contratos, t.salida]));
+  let r = simularDia(C, '2026-12-28', [], velas, est, op([tv([])]));
+  chequear('C con 3 MES de TV: cierra 2 en la mitad (+5) y 1 en el TP (+10)', r.trades.length === 2 && r.trades[0].contratos === 2 && /mitad/.test(r.trades[0].motivo) && r.trades[1].contratos === 1 && r.trades[1].salida === 7015, ver(r));
+  r = simularDia(C, '2026-12-28', [], velas, est, op([tv([{ at: 606, quitarMitad: true }])]));
+  chequear('Mitad borrada en TV: C ya no la cierra y el TP saca los 3', r.trades.length === 1 && r.trades[0].contratos === 3 && r.trades[0].salida === 7015 && !/mitad/.test(r.trades[0].motivo), ver(r));
+  r = simularDia(C, '2026-12-28', [], velas, est, op([tv([{ at: 606, meta: null }])]));
+  chequear('TP borrado en TV: C no cierra en el TP viejo (la mitad sí, el resto sigue)', r.trades.length === 2 && /mitad/.test(r.trades[0].motivo) && r.trades[1].salida !== 7015, ver(r));
+  const fakeA = { sesionAhora: () => ({ dia: '2026-12-28' }), cal: { minutosET: () => 600 }, guardar() {}, tick() {}, ultimoPrecio: () => ({ precio: 7466 }),
+    estado: { decisiones: [{ fecha: '2026-12-28', tt: 0, lado: 'C', fin: 733, decision: 'aprobar' }] },
+    vivo: { C: { abiertas: [{ lado: 'C', senal: '12:13', parcialHecho: false, mitad: 7473.25 }] } } };
+  let a = FondeoDemo.prototype.ajustar.call(fakeA, { fecha: '2026-12-28', tt: 0, lado: 'C', fin: 733, quitarMitad: true });
+  chequear('ajustar con quitarMitad: guarda el ajuste', a.ok && a.ajuste.quitarMitad === true && fakeA.estado.decisiones[0].ajustes.length === 1, JSON.stringify(a));
+  fakeA.vivo.C.abiertas[0] = { lado: 'C', senal: '12:13', parcialHecho: true, sinMitad: true, mitad: null };
+  a = FondeoDemo.prototype.ajustar.call(fakeA, { fecha: '2026-12-28', tt: 0, lado: 'C', fin: 733, quitarMitad: true });
+  chequear('ajustar con quitarMitad: una entrada que ya no tiene mitad no se ajusta otra vez', !a.ok && /ya no tiene mitad/.test(a.error), JSON.stringify(a));
+  const srv = require('fs').readFileSync(require('path').join(__dirname, '..', 'server.js'), 'utf8');
+  chequear('Servidor: la mitad que se pone en TV es del tamaño de la de C (hacia arriba: 2 de 3)', srv.includes('Math.ceil(contratos * CONFIG_FONDEO.parcialFrac)') && !srv.includes('Math.floor(contratos / 2)') && Math.ceil(3 * CF.parcialFrac) === 2);
+  chequear('Servidor: el ajuste del vigilante le pasa quitarMitad a C', srv.includes("mitad: b.mitad, ...(b.quitarMitad ? { quitarMitad: true } : {}) });"));
+  const py = 'C:/Users/gcarv/AppData/Local/Programs/Python/Python314/python.exe', pyTest = require('path').join(__dirname, 'pruebas_clic_maestro.py');
+  if (require('fs').existsSync(py) && require('fs').existsSync(pyTest)) {
+    const rr = require('child_process').spawnSync(py, [pyTest], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' }, timeout: 60000 });
+    const fallasPy = String(rr.stdout || '').split(/\r?\n/).filter((l) => l.startsWith('FALLA'));
+    chequear('Vigilante (scripts/pruebas_clic_maestro.py): mitad y TP borrados, TP por todos y etiquetas de ganancia / pérdida', rr.status === 0 && !fallasPy.length, fallasPy.join(' | ') || String(rr.stderr || '').slice(-300));
+  } else console.log('  (vigilante: este equipo no tiene el Python del clic maestro; se salta)');
+}
+
 seccion('HIRO: velas de 1 min del SPX de respaldo (src/hiro.js, 2026-12-28)');
 {
   // Guillermo (28-dic): "porque no tomamos la informacion demo de trading view....ahi los datos estan en linea"; "hazlo ya". Con

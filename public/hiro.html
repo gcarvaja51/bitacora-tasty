@@ -2780,7 +2780,7 @@ function pintarCuentaC(c) {
   const bC = esMes() ? baseVista() : baseMes;   // 4-dic: la base del eje (mesData.base), no la de la cuenta: el stop 7340 salía como 7340,88
   for (const a of abiertas) {
     const fin = +a.senal.slice(0, 2) * 60 + +a.senal.slice(3, 5);
-    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt || 'manual'}</b> <b>${a.contratos} MES abiertos</b>${a.parcialHecho && !a.extra ? ' (mitad ya cerrada)' : ''} · ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
+    html += `<div class="filaC"><b>${a.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'} ${a.tt || 'manual'}</b> <b>${a.contratos} MES abiertos</b>${a.parcialHecho && !a.extra ? (a.sinMitad ? ' (sin mitad)' : ' (mitad ya cerrada)') : ''} · ${a.hora} en <span title="precio del MES (base MES−SPX ${baseMes})">MES</span> ${a.entrada} → ${a.actual} · ${sp(a.pts)} ${sg(a.usd)} · stop ${a.stop}${a.stop !== a.stop0 ? ' (móvil)' : ''} · ${a.meta != null ? 'meta ' + a.meta : a.parcialHecho ? 'runner' : 'mitad en ' + a.mitad}`
       + (a.manual ? ' <span style="color:#f5a623">✋ cerrándose…</span>' : `<button class="xC" data-tt="${a.tt}" data-l="${a.lado}" data-fin="${fin}" title="Cerrar esta entrada al precio de este minuto">✕</button>`) + '</div>';
     // 1-dic (Guillermo): stop, take profit y mitad se ARRASTRAN con el mouse (↕); sin take profit, una línea tenue a 40 pts para ponerlo
     const ls = [[a.entrada - bC, '#a78bfa', `C${a.tt || 'M'} entrada · ${a.contratos} MES${enMes(a.entrada)}`, 0, 1, null],

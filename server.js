@@ -18339,7 +18339,9 @@ app.post('/api/maestro/evento', async (req, res) => {
         .catch((e) => maestro.anotar({ tipo: 'vertical', lado, ok: false, error: e.message }));
       const d = CONFIG_FONDEO.cuentaC, dx = lado === 'C' ? 1 : -1, tick = (x) => Math.round(x * 4) / 4;
       const niveles = { stop: tick(precio - dx * CONFIG_FONDEO.stopPts), mitad: d.mitadPts != null ? tick(precio + dx * d.mitadPts) : null, meta: d.metaPts != null ? tick(precio + dx * d.metaPts) : null,
-                        mitadContratos: d.mitadPts != null ? Math.floor(contratos / 2) : 0 };
+                        // 28-dic: la mitad del mismo tamaño que cierra la cuenta C (hacia arriba: con 3 contratos, 2 en la mitad y 1 en el TP,
+                        // regla de Guillermo del 1-dic). Era Math.floor: con 3 contratos TV ponía 1 en la mitad mientras C cerraba 2.
+                        mitadContratos: d.mitadPts != null && contratos > 1 ? Math.ceil(contratos * CONFIG_FONDEO.parcialFrac) : 0 };
       maestro.anotar({ tipo: 'abrir', lado, contratos, precio, senal: sen, cuentaC: dec.ok ? 'registrada' : dec.error, ms: Date.now() - t0 });
       if (dec.ok && Number.isFinite(+b.t)) {   // 13-dic: la hora del fill de TV manda sobre la del aviso
         const h = fondeoDemo.corregirHoraTv({ lado, tMs: +b.t });
@@ -18379,8 +18381,8 @@ app.post('/api/maestro/evento', async (req, res) => {
       // solo a la entrada original: las agregadas no tienen mitad)
       const patas = fondeoDemo.abiertasTv().filter((a) => a.lado === lado), base = patas[patas.length - 1];   // la más vieja = la original
       for (const otra of patas.slice(0, -1)) fondeoDemo.decidir({ fecha, tt: otra.tt, lado, fin: otra.fin, decision: 'ajustar', stop: b.stop, fijo: !!b.fijo, ...('meta' in b ? { meta: b.meta } : {}) });
-      const r = fondeoDemo.decidir({ fecha, tt: base.tt, lado, fin: base.fin, decision: 'ajustar', stop: b.stop, fijo: !!b.fijo, ...('meta' in b ? { meta: b.meta } : {}), mitad: b.mitad });
-      maestro.anotar({ tipo: 'ajustar', lado, stop: b.stop ?? null, meta: b.meta ?? null, mitad: b.mitad ?? null, ok: !!r.ok, error: r.error || null });
+      const r = fondeoDemo.decidir({ fecha, tt: base.tt, lado, fin: base.fin, decision: 'ajustar', stop: b.stop, fijo: !!b.fijo, ...('meta' in b ? { meta: b.meta } : {}), mitad: b.mitad, ...(b.quitarMitad ? { quitarMitad: true } : {}) });
+      maestro.anotar({ tipo: 'ajustar', lado, stop: b.stop ?? null, meta: b.meta ?? null, mitad: b.mitad ?? null, ...(b.quitarMitad ? { quitarMitad: true } : {}), ...('meta' in b && b.meta === null ? { sinTp: true } : {}), ok: !!r.ok, error: r.error || null });
       return res.json(r);
     }
     if (b.tipo === 'cerrar') {

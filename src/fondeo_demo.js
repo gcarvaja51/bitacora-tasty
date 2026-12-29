@@ -21,6 +21,10 @@ const CONFIG = {
   saldoInicial: 50000, meta: 3000, drawdown: 2000, consistencia: 0.30, diasMin: 4,
   limiteDiario: 1000, topeDiario: 800, contratos: 2, usdPunto: 5, stopPts: 20, metaPts: null, comision: 1.9,   // MFFU, Futures Instrument List: MES "Total Cost Round Trip" $1,90 (1-dic; antes 1,5 estimada)
   colchon: 2100, retiroMin: 500, rangoSombra: 40,
+  // 28-dic (Guillermo: "simulemos los retiros también"): ya fondeada, al cierre de cada día se retira todo lo que pase del colchón
+  // si llega al mínimo de $500 (la escala de la clase de Emerson: ganancia 2.600 → retira 500 · 3.100 → 1.000 · 5.100 → 3.000), uno
+  // por día (MFFU: cada 24 h); a Guillermo le llega el 90 %. No retroactivo: desde la sesión del 28-dic.
+  retiros: { desde: '2026-12-28', reparto: 0.9 },
   // 1-dic (Guillermo: "el cierre de las posiciones debe ser a las 3:55 pm más tardar, para que no haya lío con la plataforma"):
   // plano a las 3:55 pm (MFFU liquida a las 4:10). En media jornada MFFU NO liquida y quema la cuenta: plano 5 min antes del cierre
   // de la bolsa (12:55). El día de MFFU va de 6 pm de la víspera a 4:10 pm (ahí se mide el saldo de cierre).
@@ -28,7 +32,25 @@ const CONFIG = {
   inactividadDias: 7,   // MFFU: al menos un trade cada 7 días calendario, en evaluación y fondeada
   // Noticias T1 (MFFU, News Trading Policy, calendario oficial 2026): en FONDEADA nada abierto ni órdenes de 2 min antes a 2 min
   // después. En evaluación están permitidas. Las de las 8:30 caen antes de nuestra primera entrada; las de las 2 pm no.
-  noticiasT1: { '2026-12-04': ['08:30'], '2026-12-09': ['14:00'], '2026-12-10': ['08:30'], '2026-12-30': ['14:00'] },
+  // 28-dic: 2027 completo (Guillermo: "ok" a cargarlas; sin esto la regla dejaba de aplicar el 1-ene). Empleo y CPI del calendario
+  // oficial del BLS (8:30, bls.gov/schedule/news_release/empSit.htm y cpi.htm); FOMC del calendario revisado de la Fed del 12-nov-2026
+  // (decisión a las 2 pm del segundo día; el 26–27 de octubre es una reunión de estrategia sin decisión: no va); minutas FOMC a las
+  // 2 pm, tres semanas después de cada decisión (la Fed no las publica por adelantado: confirmarlas al acercarse). Cuando se acerque
+  // `noticiasT1Hasta`, la batería de pruebas se pone roja: hay que cargar el año siguiente.
+  noticiasT1: { '2026-12-04': ['08:30'], '2026-12-09': ['14:00'], '2026-12-10': ['08:30'], '2026-12-30': ['14:00'],
+    '2027-01-08': ['08:30'], '2027-01-13': ['08:30'], '2027-01-27': ['14:00'],
+    '2027-02-05': ['08:30'], '2027-02-11': ['08:30'], '2027-02-17': ['14:00'],
+    '2027-03-05': ['08:30'], '2027-03-10': ['08:30'], '2027-03-17': ['14:00'],
+    '2027-04-02': ['08:30'], '2027-04-07': ['14:00'], '2027-04-13': ['08:30'], '2027-04-28': ['14:00'],
+    '2027-05-07': ['08:30'], '2027-05-12': ['08:30'], '2027-05-19': ['14:00'],
+    '2027-06-04': ['08:30'], '2027-06-09': ['14:00'], '2027-06-10': ['08:30'], '2027-06-30': ['14:00'],
+    '2027-07-02': ['08:30'], '2027-07-14': ['08:30'], '2027-07-28': ['14:00'],
+    '2027-08-06': ['08:30'], '2027-08-11': ['08:30'], '2027-08-18': ['14:00'],
+    '2027-09-03': ['08:30'], '2027-09-14': ['08:30'], '2027-09-15': ['14:00'],
+    '2027-10-06': ['14:00'], '2027-10-08': ['08:30'], '2027-10-14': ['08:30'],
+    '2027-11-05': ['08:30'], '2027-11-10': ['08:30'], '2027-11-17': ['14:00'],
+    '2027-12-03': ['08:30'], '2027-12-08': ['14:00'], '2027-12-10': ['08:30'] },
+  noticiasT1Hasta: '2027-12-31',
   maxContratos: 30,   // MFFU Rapid 50K: 3 ES / 30 MES de posición máxima
   // 1-dic (Guillermo: "sin meta, pero cuando encontremos un resultado de 100 dólares por contrato cerramos la mitad y la otra
   // mitad la dejamos correr — el runner"; y "si el precio sube +10 el stop también sube 10"): SIN meta fija. El stop arranca a 20
@@ -357,7 +379,7 @@ function senales(modo, fecha, previas, velasDia, cerrada, decisiones = []) {
     // minutos guardados en hora real de NY; se pasan a minutos de sesión (la noche, desde las 6 pm, va primero)
     // 1-dic (Guillermo: "era más para saber que todo estuviera bien, esa no cuenta"): una entrada excluida no se simula ni cuenta
     const lista = decisiones.filter((d) => d.fecha === fecha && d.decision === 'aprobar' && !d.excluida && msDeReal(d.at) - msDeReal(d.fin) <= VENCE_MIN && d.precio)
-      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad, ...(a.fijo ? { fijo: true } : {}) })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, ...(d.origen ? { origen: d.origen } : {}), contratos: d.contratos || CONFIG.contratos, ...(d.metaPts != null ? { metaPts: d.metaPts } : {}), ...(d.mitadPts != null ? { mitadPts: d.mitadPts } : {}), ses: true,
+      .map((d) => ({ fin: msDeReal(d.at) + 1, horaClic: hm(d.at), hm: hm(d.fin), c: d.precio, ajustes: (d.ajustes || []).map((a) => ({ fin: msDeReal(a.at) + 1, stop: a.stop, meta: a.meta, tieneMeta: 'meta' in a, mitad: a.mitad, ...(a.fijo ? { fijo: true } : {}), ...(a.quitarMitad ? { quitarMitad: true } : {}) })), lado: d.lado, orden: 1, reentrada: false, tt: d.tt, ...(d.origen ? { origen: d.origen } : {}), contratos: d.contratos || CONFIG.contratos, ...(d.metaPts != null ? { metaPts: d.metaPts } : {}), ...(d.mitadPts != null ? { mitadPts: d.mitadPts } : {}), ses: true,
         ...(d.suma ? { suma: d.suma } : {}), ...(d.sinMitad ? { sinMitad: true } : {}),
         manual: d.cierre && Number.isFinite(d.cierre.precio) ? { fin: msDeReal(d.cierre.at) + (d.cierre.inmediato ? 0 : 1), m: msDeReal(d.cierre.at), precio: d.cierre.precio } : null }));
     // 16-dic: correcciones con los fills reales de TradingView (CONFIG.correccionesTv)
@@ -536,6 +558,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
         if (aj.stop != null) { p.stop = aj.stop; p.stopManual = true; p.trailDist = Math.max(0, dir(p) * (p.mejor - aj.stop)); if (aj.fijo) p.stopFijo = true; }
         if (aj.tieneMeta) p.meta = aj.meta;
         if (aj.mitad != null && !p.parcialHecho) p.mitad = aj.mitad;   // 1-dic: la línea de la mitad también se mueve
+        if (aj.quitarMitad && !p.parcialHecho) { p.mitad = null; p.parcialHecho = true; p.sinMitad = true; }   // 28-dic: mitad borrada en TV
       }
       const d = dir(vivas[0]), extremo = d > 0 ? v.l : v.h;
       // 8-dic (Guillermo, informe de futuros): recorrido máximo a favor (MFE) y en contra (MAE) en puntos, solo para medir; no decide
@@ -639,7 +662,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     const cu = cuenta.modo !== 'validada' && C.cierresUnicosAB.find((x) => x.cuenta === cuenta.id && x.fecha === fecha && x.desde === s.fin);
     if (cu) s = { ...s, manual: { fin: msDeReal(cu.at) + 1, precio: cu.precio } };
     const mt = reglaAB ? (C.reglaAB.metaPorTT[tts] ?? C.reglaAB.metaPts) : s.metaPts != null ? s.metaPts : metaDe(fecha);   // C: meta congelada en la decisión
-    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : s.mitadPts != null ? r2(s.c + d * s.mitadPts) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}), ...(s.ciar ? { stopFijo: true, ...(s.mitadPts == null ? { mitad: null, parcialHecho: true } : {}) } : {}), ...(s.sinMitad ? { mitad: null, parcialHecho: true } : {}), ...(s.fija ? { fija: true } : {}) });
+    pos.push({ ...key, entrada: r2(s.c), stop: r2(s.c - d * C.stopPts), stop0: r2(s.c - d * C.stopPts), mejor: r2(s.c), meta: mt != null ? r2(s.c + d * mt) : null, mitad: reglaAB && C.reglaAB.mitadPorTT[tts] != null ? r2(s.c + d * C.reglaAB.mitadPorTT[tts]) : s.mitadPts != null ? r2(s.c + d * s.mitadPts) : C.parcialPts ? r2(s.c + d * C.parcialPts) : null, desde: s.fin, contratos: ctr, reentrada: !!s.reentrada, ...(s.manual ? { manual: s.manual } : {}), ...(s.ajustes && s.ajustes.length ? { ajustes: s.ajustes } : {}), ...(s.ciar ? { stopFijo: true, ...(s.mitadPts == null ? { mitad: null, parcialHecho: true } : {}) } : {}), ...(s.sinMitad ? { mitad: null, parcialHecho: true, sinMitad: true } : {}), ...(s.fija ? { fija: true } : {}) });
   }
   avanzar(24 * 60);
   // 3-dic: un cierre manual ya pedido se asienta en el acto, aunque la vela de su minuto todavía no haya llegado
@@ -655,6 +678,7 @@ function simularDia(cuenta, fecha, previas, velasDia, estado, { completo, cierre
     if (aj.stop != null) { p.stop = aj.stop; p.stopManual = true; p.trailDist = Math.max(0, dir(p) * (p.mejor - aj.stop)); p.ajustePendiente = true; }
     if (aj.tieneMeta) { p.meta = aj.meta; p.ajustePendiente = true; }
     if (aj.mitad != null && !p.parcialHecho) { p.mitad = aj.mitad; p.ajustePendiente = true; }
+    if (aj.quitarMitad && !p.parcialHecho) { p.mitad = null; p.parcialHecho = true; p.sinMitad = true; p.ajustePendiente = true; }
   }
   if (pos.length) {   // en vivo: posiciones abiertas con su resultado flotante
     const u = velas[velas.length - 1];
@@ -704,6 +728,15 @@ function cerrarDia(cta, dia) {
     if (gan >= C.meta && operados >= C.diasMin && mejor <= C.consistencia * gan) {
       cta.aprobada = dia.fecha; cta.fase = 'FONDEADA'; cta.saldo = C.saldoInicial; cta.maxEOD = C.saldoInicial; cta.piso = C.saldoInicial - C.drawdown;
     }
+  } else if (C.retiros && dia.fecha >= C.retiros.desde) {
+    // 28-dic: retiro simulado (ver CONFIG.retiros). Solo es posible con el saldo en 52.600 o más, y desde 52.100 el piso ya está
+    // congelado en inicial + 100: el retiro baja el saldo pero no mueve el piso. Un día de aprobación no llega acá (saldo recién reiniciado).
+    const disp = r2(cta.saldo - C.saldoInicial - C.colchon);
+    if (disp >= C.retiroMin) {
+      cta.saldo = r2(cta.saldo - disp);
+      (cta.retiros = cta.retiros || []).push({ fecha: dia.fecha, monto: disp, neto: r2(disp * C.retiros.reparto), saldo: cta.saldo });
+      cta.dias[cta.dias.length - 1].retiro = disp;
+    }
   }
 }
 
@@ -737,8 +770,10 @@ function resumen(cta, hoy) {
     consistenciaOk: cta.fase !== 'EVALUACION' || gan <= 0 || mejor <= C.consistencia * gan,
     diasOperados: operados, diasMin: C.diasMin,
     retiroDisponible: cta.fase === 'FONDEADA' ? r2(Math.max(0, cta.saldo - C.saldoInicial - C.colchon)) : null,
+    // 28-dic: retiros simulados de la fondeada (CONFIG.retiros); la ganancia de la fondeada se muestra con lo retirado sumado
+    retiros: cta.retiros || [], retirado: r2((cta.retiros || []).reduce((x, r) => x + r.monto, 0)), retiradoNeto: r2((cta.retiros || []).reduce((x, r) => x + r.neto, 0)),
     trades: todas.length, ganadas, aciertoPct: todas.length ? Math.round((100 * ganadas) / todas.length) : null,
-    dias: cta.dias.map((d, i) => ({ fecha: d.fecha, pnl: d.pnl, n: opsDias[i].length, piernas: d.n, tt: d.tt, r30: d.r30, fase: d.fase, quemada: d.quemada, pausa: d.pausa || null, trades: d.trades, operaciones: opsDias[i], saltadas: d.saltadas })),
+    dias: cta.dias.map((d, i) => ({ fecha: d.fecha, pnl: d.pnl, n: opsDias[i].length, piernas: d.n, tt: d.tt, r30: d.r30, fase: d.fase, quemada: d.quemada, pausa: d.pausa || null, retiro: d.retiro || null, trades: d.trades, operaciones: opsDias[i], saltadas: d.saltadas })),
     hoy: hoy ? { ...hoy, operaciones: opsHoy } : null,
   };
 }
@@ -1013,7 +1048,7 @@ class FondeoDemo {
     if ((decision === 'aprobar' || decision === 'manual') && this.enStop('C')) return { ok: false, error: `la cuenta C está en STOP desde las ${hmS(this.enStop('C').m)} (reanúdala en Prueba de fondeo)` };
     if (decision === 'excluir') return this.excluir({ fecha, tt, lado, fin, nota });
     if (decision === 'manual') return this.entradaManual({ fecha, lado, contratos, nota, precioTv, origen });
-    if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta, mitad: arguments[0].mitad, fijo: arguments[0].fijo });
+    if (decision === 'ajustar') return this.ajustar({ fecha, tt, lado, fin, stop: arguments[0].stop, meta: arguments[0].meta, mitad: arguments[0].mitad, fijo: arguments[0].fijo, quitarMitad: arguments[0].quitarMitad });
     if (!['aprobar', 'rechazar'].includes(decision) || !['C', 'V'].includes(lado) || ![5, 15].includes(+tt) || !Number.isFinite(+fin)) return { ok: false, error: 'datos inválidos' };   // tt 0 = manual: solo por decision 'manual'
     // 10-dic (clic maestro): si la aprobación se ejecutó en TradingView, la entrada va al precio del fill de TV
     const tv = Number.isFinite(+precioTv) && +precioTv > 0 ? { precio: r2(+precioTv), fuente: 'tv' } : null;
@@ -1080,7 +1115,7 @@ class FondeoDemo {
     return { ok: true, decision: d };
   }
   // 1-dic: mover el stop y/o el take profit de una entrada abierta de la cuenta C. meta: número = TP, null/'' = quitar el TP.
-  ajustar({ fecha, tt, lado, fin, stop, meta, mitad, fijo }) {
+  ajustar({ fecha, tt, lado, fin, stop, meta, mitad, fijo, quitarMitad }) {
     const hoy = this.sesionAhora().dia, at = this.cal.minutosET();
     if (fecha !== hoy) return { ok: false, error: 'solo se ajusta lo de la sesión en curso' };
     const d = this.estado.decisiones.find((x) => x.fecha === fecha && x.tt === +tt && x.lado === lado && x.fin === +fin && x.decision === 'aprobar');
@@ -1107,7 +1142,14 @@ class FondeoDemo {
       if (!Number.isFinite(mi) || dd * (mi - precio) <= 0) return { ok: false, error: `la mitad tiene que quedar ${lado === 'C' ? 'por encima' : 'por debajo'} del precio actual (${precio})` };
       aj.mitad = mi;
     }
-    if (!('stop' in aj) && !('meta' in aj) && !('mitad' in aj)) return { ok: false, error: 'nada que ajustar' };
+    // 28-dic (Guillermo: "borro el tp de mitad de contratos en tv y en discord data siguen apareciendo"): la mitad que se borra en
+    // TradingView también se quita en C (la pide el vigilante al ver la orden cancelada). Desde el minuto siguiente el TP o el stop
+    // cierran todos los contratos, como en TradingView, donde el vigilante pone el TP por todos.
+    if (quitarMitad) {
+      if (abierta.parcialHecho) return { ok: false, error: abierta.sinMitad ? 'esa entrada ya no tiene mitad' : 'la mitad ya se cerró' };
+      aj.quitarMitad = true;
+    }
+    if (!('stop' in aj) && !('meta' in aj) && !('mitad' in aj) && !aj.quitarMitad) return { ok: false, error: 'nada que ajustar' };
     (d.ajustes = d.ajustes || []).push(aj);
     this.guardar(); this.tick();   // la página vuelve a pedir el estado al instante; el ajuste ya se ve como pendiente
     return { ok: true, ajuste: aj, precio };

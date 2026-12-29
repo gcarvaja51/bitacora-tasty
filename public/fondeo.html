@@ -149,7 +149,8 @@ function curva(c, cfg) {
   for (const d of c.dias) {
     if (d.fase === 'FONDEADA' && fase !== 'FONDEADA') { fase = 'FONDEADA'; s = cfg.saldoInicial; maxE = s; P.push({ f: 'Fondeada: saldo reiniciado', fl: 'fond.', s, piso: piso() }); }
     s += d.pnl; maxE = Math.max(maxE, s);
-    P.push({ f: d.fecha, fl: fl(d.fecha), pnl: d.pnl, n: d.n, s, piso: piso() });
+    if (d.retiro) s -= d.retiro;   // 28-dic: retiro simulado de la fondeada (baja el saldo; el piso ya está congelado en inicial + 100)
+    P.push({ f: d.fecha + (d.retiro ? ' · retiro ' + usd(d.retiro) : ''), fl: fl(d.fecha), pnl: d.pnl, n: d.n, s, piso: piso() });
   }
   if (c.hoy) P.push({ f: c.hoy.fecha + ' (en curso)', fl: fl(c.hoy.fecha) + '*', pnl: c.hoy.pnl, n: opsDe(c.hoy).length, s: c.saldoVivo, piso: c.piso, vivo: true });
   // 16-dic (Guillermo: "realmente es como si tuviéramos una cuenta con 2000 dólares"): se muestra sobre el capital en riesgo
@@ -186,18 +187,24 @@ function tablaOpsC(c, fecha, ops, saltadas) {
 }
 function tarjeta(c, cfg) {
   const badge = c.estado === 'QUEMADA' ? `<span class="badge b-mal">QUEMADA ${c.fechaEstado || ''}${c.motivoEstado ? ' · ' + c.motivoEstado : ''}</span>` : c.fase === 'FONDEADA' ? `<span class="badge b-fon">APROBADA ${c.aprobada} · fondeada</span>` : `<span class="badge b-act">EVALUACIÓN · desde ${c.inicio}</span>`;
-  const gan = c.gananciaViva ?? (c.saldo - cfg.saldoInicial);   // incluye hoy (cerrado y abierto) mientras el día no se asienta
+  const ganSaldo = c.gananciaViva ?? (c.saldo - cfg.saldoInicial);   // incluye hoy (cerrado y abierto) mientras el día no se asienta
+  // 28-dic: ya fondeada, la ganancia se muestra con lo retirado en la simulación sumado (el retiro baja el saldo, no es pérdida)
+  const fond = c.fase === 'FONDEADA', gan = ganSaldo + (fond ? (c.retirado || 0) : 0);
   const pctMeta = Math.max(0, Math.min(100, (100 * gan) / cfg.meta));
-  const pctPiso = Math.max(0, Math.min(100, (100 * c.aPiso) / (cfg.drawdown + Math.max(0, gan))));
+  const pctPiso = Math.max(0, Math.min(100, (100 * c.aPiso) / (cfg.drawdown + Math.max(0, ganSaldo))));
   // 11-dic: botón STOP / REANUDAR por cuenta (solo en vivo)
   const st = modo === 'vivo' ? (datos.stops || []).find((x) => x.cuenta === c.id) : null;
   const bStop = modo !== 'vivo' || c.estado === 'QUEMADA' ? '' : st ? `<button class="bStop reanudar" data-c="${c.id}" data-a="reanudar" title="En STOP desde las ${st.hora} (${st.dia})${st.soloEntradas ? ' · las abiertas siguen' : st.precio != null ? ' · cerró en ' + p1(st.precio) : ''}">▶ Reanudar</button>` : `<button class="bStop" data-c="${c.id}" data-a="stop" title="${c.etiqueta || c.id} no abre nada nuevo hasta reanudar; lo abierto sigue con su stop y su meta">⏹ STOP</button>`;
   let html = `<div class="card${st ? ' detenida' : ''}"><div class="titulo"><b>${c.etiqueta || c.id} · ${c.nombre}</b>${st ? `<span class="badge b-mal">EN STOP desde ${st.hora}</span>` : ''}${badge}${bStop}</div>
     <div class="kpis"><div class="kpi"><div class="l">Saldo sobre ${usd(cfg.drawdown)}${c.hoy ? ' (en vivo)' : ''}</div><div class="v">${usd(aBase(cfg, c.saldoVivo))}</div></div>
-      <div class="kpi"><div class="l">Ganancia${c.hoy ? ' (con hoy)' : ''} · rentabilidad</div><div class="v">${sg(gan)} <span class="${gan >= 0 ? 'pos' : 'neg'}" style="font-size:.8em">${rentab(cfg, gan)}</span></div></div>
+      <div class="kpi"><div class="l">Ganancia${fond ? ' en la fondeada' + (c.retirado ? ' (con lo retirado)' : '') : ''}${c.hoy ? ' (con hoy)' : ''} · rentabilidad</div><div class="v">${sg(gan)} <span class="${gan >= 0 ? 'pos' : 'neg'}" style="font-size:.8em">${rentab(cfg, gan)}</span></div></div>
       <div class="kpi"><div class="l">Trades · acierto</div><div class="v">${c.trades} · ${c.aciertoPct ?? '—'}%</div></div></div>`;
   if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Meta ${usd(cfg.meta)}</span><b>${c.faltaMeta > 0 ? 'faltan ' + usd(c.faltaMeta) : 'meta alcanzada'}</b></div><div class="barra"><i style="width:${pctMeta}%;background:var(--pos)"></i></div>`;
   else html += `<div class="fila"><span>Retiro disponible (sobre colchón ${usd(cfg.colchon)})</span><b>${usd(c.retiroDisponible)}</b></div><div class="barra"><i style="width:${Math.min(100, (100 * Math.max(0, c.saldo - cfg.saldoInicial)) / (cfg.colchon + cfg.retiroMin))}%;background:var(--vio)"></i></div>`;
+  if (fond) {
+    const n = (c.retiros || []).length, rep = Math.round(100 * ((cfg.retiros && cfg.retiros.reparto) || 0.9));
+    html += `<div class="fila"><span title="Simulación: al cierre de cada día se retira todo lo que pase del colchón si llega a ${usd(cfg.retiroMin)} (uno por día); te llega el ${rep} %">Retirado (simulado)</span><b>${n ? `${usd(c.retirado)} · te llegan ${usd(c.retiradoNeto)} (${rep} %) en ${n} retiro${n === 1 ? '' : 's'}` : 'todavía nada'}</b></div>`;
+  }
   html += `<div class="fila"><span>Distancia al piso del drawdown (piso en ${sg(c.piso - cfg.saldoInicial)} de ganancia)</span><b class="${c.aPiso < 500 ? 'neg' : ''}">${usd(c.aPiso)}</b></div><div class="barra"><i style="width:${pctPiso}%;background:${c.aPiso < 500 ? 'var(--neg)' : 'var(--amar)'}"></i></div>`;
   if (c.fase === 'EVALUACION') html += `<div class="fila"><span>Días operados</span><b>${c.diasOperados} / ${c.diasMin}</b></div>
     <div class="fila"><span>Mejor día · máximo permitido (consistencia 30 %)</span><b class="${c.consistenciaOk ? '' : 'neg'}">${usd(c.mejorDia)} · ${usd(c.maxDiaPermitido)}</b></div>`;
@@ -226,7 +233,7 @@ function tarjeta(c, cfg) {
   for (const d of [...c.dias].reverse()) {
     const k = c.id + d.fecha;
     const conNota = modo === 'vivo' && d.trades.some((t) => notas[claveOp(c, d.fecha, t)]);
-    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${conNota ? ' 📝' : ''}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td>${conTt ? `<td>${d.tt ? d.tt + 'm' : '—'}</td>` : ''}<td>${d.n}</td><td>${sg(d.pnl)}</td></tr>`;
+    html += `<tr class="dia" data-k="${k}"><td>${d.fecha}${conNota ? ' 📝' : ''}${d.quemada ? ' <span class="neg">(quemada ' + d.quemada + ')</span>' : ''}${d.pausa ? ' <span class="neg">(límite diario ' + d.pausa + ')</span>' : ''}</td><td>${d.fase === 'FONDEADA' ? 'fondeada' : 'eval.'}</td>${conTt ? `<td>${d.tt ? d.tt + 'm' : '—'}</td>` : ''}<td>${d.n}</td><td>${sg(d.pnl)}${d.retiro ? ` <span class="dim" title="Retiro simulado al cierre del día">· retiro ${usd(d.retiro)}</span>` : ''}</td></tr>`;
     if (abiertos[k] && c.id === 'C') html += `<tr class="det"><td colspan="${nCol}">${opsDe(d).length || d.saltadas.length ? tablaOpsC(c, d.fecha, opsDe(d), d.saltadas) : '<span class="dim">Sin señales ese día.</span>'}</td></tr>`;
     else if (abiertos[k]) {
       for (const t of rev(opsDe(d))) html += `<tr class="det"><td colspan="${nCol}">${t.hora} ${t.lado === 'C' ? '▲ COMPRA' : '▼ VENTA'}${t.reentrada ? ' +' + (t.orden - 1) : ''}${t.extra ? ' (extra)' : ''} ${t.contratos} ${c.instr || 'MES'} en ${p1(t.entrada)} → ${salidasTxt(t)} ${t.pts > 0 ? '+' : ''}${p1(t.pts)} pts · ${sg(t.usd)}${modo === 'vivo' ? bNota(claveOp(c, d.fecha, t), `${c.id} · ${d.fecha} ${t.hora} ${t.lado === 'C' ? 'compra' : 'venta'} en ${p1(t.entrada)}`) : ''}</td></tr>`;
@@ -348,7 +355,7 @@ function pintar() {
     `Límite diario de pérdida ${usd(cfg.limiteDiario)} (add-on DLL): al tocarlo, contando lo no realizado, se cierra todo y no se abre nada más ese día (pausa, no quema la cuenta) · en evaluación, tope diario de ganancia +${usd(cfg.topeDiario)} para cuidar la consistencia`,
     `De noche (6:30 pm – 9:30 am) A y B toman señales de precio y EMAs del MES con filtro de volatilidad: <b>A</b> 15m con ATR 15m ≥ ${cfg.noche ? cfg.noche.A.atrMin : 12} pts · <b>B</b> 5m con ATR 5m ≥ ${cfg.noche ? cfg.noche.B.atrMin : 6} pts, sin 8 pm–2 am ni 8–9:30 am (estudio de 8 noches; se revisa con más datos)`,
     `A y B: una posición a la vez (una de la noche sigue viva de día hasta su stop o meta) · C: varias del mismo lado, nunca compra y venta a la vez (MFFU prohíbe cobertura), máximo ${cfg.maxContratos} MES · última señal 3:00 pm · <b>todo plano a las 3:55 pm</b> (MFFU liquida a las 4:10; se deja margen para no tener líos con la plataforma); en media jornada a las 12:55, porque MFFU no liquida y quema la cuenta · el día de MFFU va de 6 pm de la víspera a 4:10 pm (ahí se mide el saldo de cierre)`,
-    'Al aprobar: la cuenta vuelve a $50.000 como fondeada (drawdown EOD que se bloquea en $50.100, colchón $2.100, retiro mínimo $500) · Noticias T1 (FOMC y minutas, empleo, CPI): permitidas en evaluación; ya fondeada, la prueba cierra todo y no abre nada de 2 min antes a 2 min después (dic: 4 empleo 8:30 · 9 FOMC 2:00 pm · 10 CPI 8:30 · 30 minutas 2:00 pm) · ya fondeada, un día de +$10.000 pasa la cuenta a Live a la fuerza y se pierde el excedente',
+    'Al aprobar: la cuenta vuelve a $50.000 como fondeada, sin meta, consistencia ni días mínimos (drawdown EOD que se congela en $50.100 cuando el saldo llega a $52.100, colchón $2.100, retiro mínimo $500) · desde el 28-dic la prueba <b>simula los retiros</b>: al cierre de cada día retira todo lo que pase del colchón si llega a $500 (uno por día) y te llega el 90 % · Noticias T1 (FOMC y minutas, empleo, CPI): permitidas en evaluación; ya fondeada, la prueba cierra todo y no abre nada de 2 min antes a 2 min después (calendario de 2027 cargado: empleo y CPI a las 8:30, FOMC y minutas a las 2:00 pm) · ya fondeada, un día de +$10.000 pasa la cuenta a Live a la fuerza y se pierde el excedente',
     cfg.aperturas ? 'Desde el 3-dic (apertura de NY): <b>5 min antes de cada apertura</b> (Asia 7 pm, Londres 3 am y NY 9:30 am, hora de NY en invierno) las tres cuentas cierran lo abierto y no abren nada hasta que abra la bolsa, para no comerse el golpe de volatilidad' : '',
     cfg.topesTodas ? `<b>Todas las cuentas</b> (A · PB-15, B · PB-15+5, C · PB-Manual, D1 · CIAR-5, D2 · CIAR-2 y D4 · CIAR-2 Filtro) desde la sesión del lunes 14-dic: <b>topes diarios de −${usd(cfg.topesTodas.limiteDiario)} y +${usd(cfg.topesTodas.gananciaDiaria)}</b> (lo cerrado + lo abierto): al tocar cualquiera se cierra todo y no se abre más ese día; reemplazan el límite de ${usd(cfg.limiteDiario)}, el tope de +${usd(cfg.topeDiario)} por consistencia y los topes propios de C y D2 (los días anteriores quedan como estaban).` : '',
     cfg.topesC ? `Cuenta <b>C</b> del 11 al 13-dic: <b>topes diarios de −${usd(cfg.topesC.limiteDiario)} y +${usd(cfg.topesC.gananciaDiaria)}</b> (lo cerrado + lo abierto): al tocar cualquiera se cierra todo y no se abre más ese día; reemplazan el límite de ${usd(cfg.limiteDiario)} y el tope de +${usd(cfg.topeDiario)} por consistencia.` : '',
