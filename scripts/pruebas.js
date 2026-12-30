@@ -2836,6 +2836,170 @@ seccion('Mapa institucional de Pipe para Discord data (src/mapa_pipe.js, 27-dic)
   chequear('MAPA PIPE: si ya hay uno más nuevo, el viejo deja de ser vigente', mp.estado(tmp, '2026-12-30', '2026-12-30').vigente === false
     && mp.estado(tmp, '2027-01-04', '2027-01-03').relacion === 'del_dia');
 }
+// 30-dic: se acabó el saldo de la API de Anthropic y la foto del mapa de esa noche se dio por «ilegible» a los 3 intentos (6 minutos);
+// nadie se enteró. Ahora un fallo del SERVICIO deja la foto pendiente (no ilegible), se reintenta sola y avisa por ntfy.
+seccion('La API de IA del servidor: fallos del servicio, fotos pendientes y avisos (src/api_ia.js + src/mapa_pipe.js, 30-dic)');
+{
+  const ia = require('../src/api_ia');
+  const mp = require('../src/mapa_pipe');
+  const fsA = require('fs'), osA = require('os'), pathA = require('path');
+  const tmpA = (p) => fsA.mkdtempSync(pathA.join(osA.tmpdir(), p));
+  const err = (status, message, extra = {}) => Object.assign(new Error(message), { status }, extra);
+  const motivo = (e) => { const c = ia.clasificar(e); return c ? c.motivo : null; };
+
+  // — clasificar: ¿culpa del servicio o de la foto? —
+  const cSaldo = ia.clasificar(err(400, '400 Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'));
+  chequear('API IA: «credit balance is too low» (400) es falta de saldo y es urgente', cSaldo && cSaldo.motivo === 'sin_credito' && cSaldo.urgente === true, JSON.stringify(cSaldo));
+  chequear('API IA: un límite de uso de la cuenta (400) es de la cuenta, no de la foto', motivo(err(400, '400 You have reached your specified API usage limits.')) === 'cuenta');
+  chequear('API IA: otro 400 (imagen inválida), 413 y 422 son de la foto: no se tratan como falla del servicio',
+    motivo(err(400, '400 Could not process image')) === null && motivo(err(413, '413 too large')) === null && motivo(err(422, '422 x')) === null);
+  chequear('API IA: 401 y 403 son la llave, 404 es el modelo (todos urgentes)',
+    motivo(err(401, '401 invalid x-api-key')) === 'llave' && motivo(err(403, '403 x')) === 'llave' && motivo(err(404, '404 model')) === 'modelo'
+    && ia.clasificar(err(401, 'x')).urgente && ia.clasificar(err(404, 'x')).urgente);
+  chequear('API IA: 429 es límite y 500/529 son caída, y esos no son urgentes (pueden ser un tropiezo de minutos)',
+    motivo(err(429, '429 rate')) === 'limite' && motivo(err(529, '529 overloaded')) === 'caida' && motivo(err(500, '500 x')) === 'caida'
+    && !ia.clasificar(err(429, 'x')).urgente && !ia.clasificar(err(529, 'x')).urgente);
+  chequear('API IA: sin código HTTP, una conexión caída es red; sin llave configurada es la llave',
+    motivo(Object.assign(new Error('Connection error.'), { name: 'APIConnectionError' })) === 'red'
+    && motivo(Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' })) === 'red'
+    && motivo(new Error('Could not resolve authentication method. Expected either apiKey or authToken to be set.')) === 'llave');
+  chequear('API IA: un error propio de la lectura (la IA se negó, no era JSON) y un TypeError NO son del servicio',
+    motivo(Object.assign(new Error('respuesta no es JSON'), { contenido: true })) === null && motivo(new TypeError('Cannot read properties of undefined')) === null && motivo(null) === null);
+
+  // — avisador: una vez, sin repetirse a cada intento —
+  let t = Date.parse('2026-12-30T15:00:00Z');   // 10:00 NY
+  const sal = [];
+  const archivoA = pathA.join(tmpA('apiia-'), 'a.json');
+  const av = ia.crearAvisador({ archivo: archivoA, enviar: (m) => sal.push(m), ahora: () => t });
+  av.falla(err(400, '400 Your credit balance is too low'), 'mapa de Pipe');
+  chequear('API IA: sin saldo avisa al primer fallo, con el origen', sal.length === 1 && /saldo/i.test(sal[0].title) && /mapa de Pipe/.test(sal[0].message), JSON.stringify(sal));
+  t += 2 * 60000; av.falla(err(400, '400 Your credit balance is too low'), 'fotos de Alejandro');
+  chequear('API IA: el fallo de 2 minutos después NO repite el aviso (pero suma el origen al incidente)', sal.length === 1 && av.incidente().origenes.length === 2);
+  t += 4 * 3600000; av.falla(err(400, '400 Your credit balance is too low'), 'mapa de Pipe');   // 14:02 NY
+  chequear('API IA: a las 4 horas, de día, lo recuerda', sal.length === 2);
+  t = Date.parse('2026-12-31T08:00:00Z'); av.falla(err(400, '400 Your credit balance is too low'), 'mapa de Pipe');   // 3:00 NY
+  chequear('API IA: de madrugada (3:00 NY) no recuerda aunque hayan pasado más de 4 horas', sal.length === 2);
+  av.recuperado('mapa de Pipe', 'Mapa de Pipe cargado para el 2026-12-31: 13 niveles.');
+  chequear('API IA: al volver manda un solo «✅» con el detalle y cierra el incidente', sal.length === 3 && /✅/.test(sal[2].title) && /13 niveles/.test(sal[2].message) && av.incidente() === null);
+  chequear('API IA: sin incidente, una lectura buena no manda nada', (av.recuperado('x'), sal.length === 3));
+
+  const sal2 = [], t0 = Date.parse('2026-12-30T15:00:00Z'); let t2 = t0;
+  const av2 = ia.crearAvisador({ archivo: pathA.join(tmpA('apiia-'), 'b.json'), enviar: (m) => sal2.push(m), ahora: () => t2 });
+  av2.falla(err(529, '529 overloaded'), 'fotos de Alejandro');
+  t2 = t0 + 10 * 60000; av2.falla(err(529, '529 overloaded'), 'fotos de Alejandro');
+  chequear('API IA: una caída del servicio NO avisa en los primeros 15 minutos (puede ser un tropiezo)', sal2.length === 0);
+  t2 = t0 + 16 * 60000; av2.falla(err(529, '529 overloaded'), 'fotos de Alejandro');
+  chequear('API IA: pasados 15 minutos sí avisa', sal2.length === 1 && /no responde/i.test(sal2[0].title));
+  const sal3 = [];
+  const av3 = ia.crearAvisador({ archivo: pathA.join(tmpA('apiia-'), 'c.json'), enviar: (m) => sal3.push(m), ahora: () => t0 });
+  av3.falla(err(529, '529 overloaded'), 'x'); av3.recuperado('x');
+  chequear('API IA: un tropiezo corto (cayó y volvió sin avisar) tampoco avisa al volver', sal3.length === 0 && av3.incidente() === null);
+  // un despliegue a media falla no vuelve a avisar lo ya avisado: el estado está en disco
+  const salP = [], archivoP = pathA.join(tmpA('apiia-'), 'p.json');
+  const avA = ia.crearAvisador({ archivo: archivoP, enviar: (m) => salP.push(m), ahora: () => t0 });
+  avA.falla(err(400, '400 Your credit balance is too low'), 'mapa de Pipe');
+  const avB = ia.crearAvisador({ archivo: archivoP, enviar: (m) => salP.push(m), ahora: () => t0 + 120000 });
+  avB.falla(err(400, '400 Your credit balance is too low'), 'mapa de Pipe');
+  chequear('API IA: tras un reinicio no repite el aviso (el incidente vive en disco)', salP.length === 1, JSON.stringify(salP.map((m) => m.title)));
+  avB.recuperado('mapa de Pipe');
+  chequear('API IA: y tras el reinicio, al volver la API manda su «✅»', salP.length === 2 && /✅/.test(salP[1].title));
+  const avX = ia.crearAvisador({ archivo: pathA.join(tmpA('apiia-'), 'x.json'), enviar: () => { throw new Error('ntfy caído'); }, ahora: () => t0 });
+  let lanzo = false; try { avX.falla(err(400, '400 Your credit balance is too low'), 'x'); } catch { lanzo = true; }
+  chequear('API IA: si el ntfy falla, el aviso nunca tumba a quien lo llama', lanzo === false);
+
+  // — la foto del mapa: un fallo del servicio la deja PENDIENTE, no ilegible —
+  pruebasAsync.push((async () => {
+    const lectOk = (niv = 2) => ({ es_mapa: true, fecha: '2026-12-30', cierre: 7393.4, zona_desde: 7376.74, zona_hasta: 7400, ms: 5, modelo: 'm',
+      niveles: [7450, 7400, 7350, 7300].slice(0, niv).map((p) => ({ desde: p, hasta: p, tipo: p >= 7400 ? 'resistencia' : 'soporte', etiqueta: `n${p}` })) });
+    const sinSaldo = async () => { throw err(400, '400 Your credit balance is too low'); };
+    const foto = (id, mensajeAt) => ({ id, mensajeAt, texto: '', b64: 'AAAA', mime: 'image/jpeg' });
+    const DIA = '2026-12-30T01:15:00Z';   // el martes 29 a las 20:15 NY: es del miércoles 30
+
+    const d1 = tmpA('mapapipe-a-');
+    let r; for (let i = 0; i < 5; i++) r = await mp.procesar(d1, foto('F1', DIA), { leer: sinSaldo });
+    chequear('MAPA PIPE: sin saldo la foto queda PENDIENTE — 5 intentos seguidos y nunca ILEGIBLE (antes lo era al tercero)',
+      r.estado === 'PENDIENTE' && r.servicio.motivo === 'sin_credito' && !mp.visto(d1, 'F1'), JSON.stringify(r).slice(0, 160));
+    chequear('MAPA PIPE: la pendiente queda guardada con sus intentos, y el listado no trae la imagen',
+      mp.pendientes(d1).length === 1 && mp.pendientes(d1)[0].intentos === 5 && !('b64' in mp.pendientes(d1)[0]) && mp.pendientes(d1, { conImagen: true })[0].b64 === 'AAAA');
+    let rr = await mp.reintentarPendientes(d1, { leer: async () => lectOk(), ahora: Date.parse('2026-12-30T14:00:00Z') });
+    chequear('MAPA PIPE: al volver el saldo la pendiente se lee sola y el mapa queda como el de la sesión',
+      rr.resultados.length === 1 && rr.resultados[0].estado === 'MAPA' && rr.quedan === 0 && mp.visto(d1, 'F1') && mp.estado(d1, '2026-12-30', '2026-12-30').relacion === 'del_dia', JSON.stringify(rr).slice(0, 200));
+    chequear('MAPA PIPE: leída una vez, la misma foto ya no se vuelve a leer (REPETIDA)', (await mp.procesar(d1, foto('F1', DIA), { leer: sinSaldo })).estado === 'REPETIDA');
+
+    // varias pendientes: de la más vieja a la más nueva, y la última (el mapa corregido) es la que queda
+    const d2 = tmpA('mapapipe-b-');
+    await mp.procesar(d2, foto('P2', '2026-12-30T01:20:57Z'), { leer: sinSaldo });
+    await mp.procesar(d2, foto('P1', '2026-12-30T01:15:58Z'), { leer: sinSaldo });
+    chequear('MAPA PIPE: las pendientes salen de la más vieja a la más nueva', mp.pendientes(d2).map((p) => p.id).join() === 'P1,P2');
+    let n = 0;
+    rr = await mp.reintentarPendientes(d2, { leer: async () => lectOk(++n === 1 ? 4 : 2), ahora: Date.parse('2026-12-30T14:00:00Z') });
+    const e2 = mp.estado(d2, '2026-12-30', '2026-12-30');
+    chequear('MAPA PIPE: el mapa que queda es el de la foto más nueva (reemplaza al anterior)',
+      rr.resultados.length === 2 && e2.mapa.alertId === 'P2' && e2.mapa.niveles.length === 2 && e2.mapa.reemplazo && e2.mapa.reemplazo.alertId === 'P1', JSON.stringify(e2.mapa && e2.mapa.reemplazo));
+
+    // el servicio sigue caído: se prueba una sola vez por ciclo y las demás esperan
+    const d3 = tmpA('mapapipe-c-');
+    for (const id of ['Q1', 'Q2', 'Q3']) await mp.procesar(d3, foto(id, DIA), { leer: sinSaldo });
+    let llamadas = 0;
+    rr = await mp.reintentarPendientes(d3, { leer: async () => { llamadas++; throw err(400, '400 Your credit balance is too low'); }, ahora: Date.parse('2026-12-30T14:00:00Z') });
+    chequear('MAPA PIPE: con el servicio caído se prueba UNA vez por ciclo (no insiste con cada foto) y todas siguen pendientes',
+      llamadas === 1 && rr.quedan === 3 && rr.servicio && rr.servicio.motivo === 'sin_credito', `llamadas ${llamadas}, quedan ${rr.quedan}`);
+
+    // una pendiente de más de 36 horas ya no sirve
+    rr = await mp.reintentarPendientes(d3, { leer: async () => lectOk(), ahora: Date.parse('2026-12-31T20:00:00Z') });
+    chequear('MAPA PIPE: una pendiente de más de 36 h se descarta (ya no sirve para la sesión)', rr.descartadas.length === 3 && rr.resultados.length === 0 && mp.pendientes(d3).length === 0, JSON.stringify(rr).slice(0, 160));
+
+    // fallos de la FOTO: 3 y ya es ilegible
+    const d4 = tmpA('mapapipe-d-');
+    const mala = async () => { throw Object.assign(new Error('respuesta no es JSON'), { contenido: true }); };
+    const a1 = await mp.procesar(d4, foto('X1', DIA), { leer: mala }), a2 = await mp.procesar(d4, foto('X1', DIA), { leer: mala }), a3 = await mp.procesar(d4, foto('X1', DIA), { leer: mala });
+    chequear('MAPA PIPE: una foto que de verdad no se lee falla dos veces (ERROR) y a la tercera es ILEGIBLE y queda vista',
+      a1.estado === 'ERROR' && a1.intentos === 1 && a2.estado === 'ERROR' && a2.intentos === 2 && a3.estado === 'ILEGIBLE' && mp.visto(d4, 'X1'), `${a1.estado} ${a2.estado} ${a3.estado}`);
+    chequear('MAPA PIPE: un error de la imagen (400 que no es de saldo) cuenta como foto ilegible, no como falla del servicio',
+      (await mp.procesar(d4, foto('X2', DIA), { leer: async () => { throw err(400, '400 Could not process image'); } })).estado === 'ERROR');
+    const nm = await mp.procesar(d4, foto('C1', DIA), { leer: async () => ({ es_mapa: false, fecha: '', cierre: 0, zona_desde: 0, zona_hasta: 0, niveles: [], ms: 3 }) });
+    chequear('MAPA PIPE: el calendario económico (no es el mapa) queda leído y visto: NO_ES_MAPA', nm.estado === 'NO_ES_MAPA' && mp.visto(d4, 'C1') && mp.pendientes(d4).length === 0);
+
+    // dos veces la misma foto a la vez
+    const d5 = tmpA('mapapipe-e-');
+    let soltar; const lenta = () => new Promise((ok) => { soltar = () => ok(lectOk()); });
+    const p1 = mp.procesar(d5, foto('L1', DIA), { leer: lenta });
+    const p2 = await mp.procesar(d5, foto('L1', DIA), { leer: lenta });
+    soltar();
+    chequear('MAPA PIPE: la misma foto no se lee dos veces a la vez (EN_CURSO) y la primera termina bien', p2.estado === 'EN_CURSO' && (await p1).estado === 'MAPA');
+  })());
+
+  // — aviso de las 9:00 am: ¿hay mapa de hoy? —
+  pruebasAsync.push((async () => {
+    const d = tmpA('mapapipe-f-');
+    const lect = { es_mapa: true, fecha: '2026-12-29', cierre: 7400, zona_desde: 7376, zona_hasta: 7400, niveles: [{ desde: 7450, hasta: 7450, tipo: 'resistencia', etiqueta: 'a' }] };
+    mp.guardar(d, mp.normalizar(lect, '2026-12-29'), { alertId: 'ayer', mensajeAt: '2026-12-29T02:00:00Z' });
+    const base = { hoy: '2026-12-30', min: 9 * 60 + 5, mercado: true };
+    const a = mp.avisoFaltante(d, base);
+    chequear('MAPA PIPE 9 am: sin mapa de hoy en un día de mercado avisa que no llegó, y dice cuál sigue a la vista',
+      a && /No llegó/.test(a.titulo) && /29-dic/.test(a.mensaje), JSON.stringify(a));
+    chequear('MAPA PIPE 9 am: no avisa antes de las 9:00 ni desde las 11:00', mp.avisoFaltante(d, { ...base, min: 8 * 60 + 59 }) === null && mp.avisoFaltante(d, { ...base, min: 11 * 60 }) === null);
+    chequear('MAPA PIPE 9 am: ni en un día sin mercado (fin de semana o feriado), ni si ya se avisó hoy',
+      mp.avisoFaltante(d, { ...base, mercado: false }) === null && mp.avisoFaltante(d, { ...base, yaAvisado: true }) === null);
+    await mp.procesar(d, { id: 'pend1', mensajeAt: '2026-12-30T01:15:00Z', texto: '', b64: 'AAAA' }, { leer: async () => { throw err(400, '400 Your credit balance is too low'); } });
+    const b = mp.avisoFaltante(d, base);
+    chequear('MAPA PIPE 9 am: si hay fotos esperando a la IA lo dice (y por qué), en vez de «no llegó»',
+      b && /sigue sin leerse/.test(b.titulo) && /1 foto/.test(b.mensaje) && /sin_credito/.test(b.mensaje), JSON.stringify(b));
+    mp.guardar(d, mp.normalizar({ ...lect, fecha: '2026-12-30' }, '2026-12-30'), { alertId: 'hoy', mensajeAt: '2026-12-30T01:30:00Z' });
+    chequear('MAPA PIPE 9 am: con el mapa de hoy cargado no avisa', mp.avisoFaltante(d, base) === null);
+    mp.marcarAvisoFaltante(d, '2026-12-30');
+    chequear('MAPA PIPE 9 am: el aviso de hoy queda anotado (una vez por día)', !!mp.leerAvisos(d).faltante['2026-12-30']);
+  })());
+
+  // — el servidor lo usa —
+  const srvIA = fsA.readFileSync(pathA.join(__dirname, '..', 'server.js'), 'utf8');
+  chequear('API IA: el endpoint del mapa lee con procesar(), contesta 202 si queda pendiente y ya no lleva el contador viejo de fallos',
+    /mapaPipe\.procesar\(DATA_DIR/.test(srvIA) && /r\.estado === 'PENDIENTE' \? 202 : 200/.test(srvIA) && !srvIA.includes('mapaPipeFallos'));
+  chequear('API IA: el ciclo de reintento y del aviso de las 9:00 corre cada 2 minutos y no en MODO_PRUEBAS',
+    /if \(!MODO_PRUEBAS\) \{ setTimeout\(cicloMapaPipe, 45000\); setInterval\(cicloMapaPipe, 120000\); \}/.test(srvIA));
+  chequear('API IA: las otras tres lecturas con IA (fotos y niveles de Alejandro, rolls de Sigma) avisan cuando falla el servicio',
+    srvIA.includes("avisoIA.falla(e, 'fotos de Alejandro')") && srvIA.includes("avisoIA.falla(e, 'niveles de Alejandro')") && srvIA.includes("avisoIA.falla(e, 'rolls y ajustes de Sigma')"));
+}
 seccion('Noticias de 3 estrellas: entradas congeladas de T-2 a T+2 (src/noticias.js, 22-dic)');
 {
   const nt = require('../src/noticias');

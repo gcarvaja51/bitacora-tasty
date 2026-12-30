@@ -8,9 +8,14 @@
 // POST /api/ironballs/pipe-mapa; este módulo la lee con Claude, descarta lo que no es el mapa y guarda los niveles por la sesión
 // a la que se refiere el título, en DATA_DIR/mapa_pipe/<AAAA-MM-DD>.json. SOLO SE DIBUJAN en Discord data (SPX y MES 24h):
 // no abren ni cierran nada.
+// 30-dic (se acabó el saldo de la API y la foto del mapa se dio por «ilegible» a los 3 intentos): si la IA falla por culpa del SERVICIO
+// (sin saldo, llave, límite, caída, red: `clasificar` de api_ia.js) la foto no se pierde: queda guardada en `mapa_pipe/pendientes/` y el
+// servidor la reintenta sola cada 2 minutos hasta 36 h. Solo una foto que de verdad no se puede leer (3 fallos de contenido) se da por
+// ilegible. Y si a las 9:00 am de un día de mercado no hay mapa para la sesión, avisa (`avisoFaltante`).
 const fs = require('fs');
 const path = require('path');
 const calendario = require('./calendario_nyse');
+const { clasificar } = require('./api_ia');
 
 const MODELO = process.env.MAPA_PIPE_MODELO_VISION || process.env.IRONBALLS_MODELO_VISION || 'claude-opus-5-5';
 const TIPOS = ['resistencia', 'soporte', 'pivote'];
@@ -81,10 +86,11 @@ async function leerMapa({ b64, mime = 'image/jpeg' }) {
       { type: 'text', text: PROMPT },
     ] }],
   });
-  if (r.stop_reason === 'refusal') throw new Error('el modelo rechazó la imagen');
+  // `contenido: true` = culpa de la foto, no del servicio (api_ia.clasificar lo deja pasar): cuenta para darla por ilegible
+  if (r.stop_reason === 'refusal') throw Object.assign(new Error('el modelo rechazó la imagen'), { contenido: true });
   const txt = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
   let j;
-  try { j = JSON.parse(txt); } catch { throw new Error(`respuesta no es JSON (${r.stop_reason}): ${txt.slice(0, 120)}`); }
+  try { j = JSON.parse(txt); } catch { throw Object.assign(new Error(`respuesta no es JSON (${r.stop_reason}): ${txt.slice(0, 120)}`), { contenido: true }); }
   return { ...j, ms: Date.now() - t0, modelo: r.model };
 }
 
@@ -200,4 +206,139 @@ function estado(DATA_DIR, fecha, hoy = calendario.fechaET()) {
   return { fecha, relacion: null, mapa: null };
 }
 
-module.exports = { MODELO, ESQUEMA, leerMapa, sesionDe, normalizar, visto, marcarVisto, guardar, estado };
+// ── Leer una foto sin perderla (30-dic) ──────────────────────────────────────────────────────────────────────────────────────────
+const MAX_FALLOS = 3;                // fallos de CONTENIDO (la foto no se pudo leer) antes de darla por ilegible
+const MAX_HORAS_PENDIENTE = 36;      // una foto pendiente más vieja que esto se descarta: ya no sirve para la sesión
+const fallos = {}, enCurso = new Set();   // en memoria: un reinicio vuelve a contar desde cero
+
+const dirPend = (DATA_DIR) => path.join(dir(DATA_DIR), 'pendientes');
+const archivoPend = (DATA_DIR, id) => path.join(dirPend(DATA_DIR), `${String(id).replace(/[^A-Za-z0-9_.-]/g, '_')}.json`);
+
+/** Deja la foto guardada para reintentarla (una por id; conserva desde cuándo espera y cuenta los intentos). */
+function guardarPendiente(DATA_DIR, foto, motivo) {
+  const f = archivoPend(DATA_DIR, foto.id);
+  let previo = null;
+  try { previo = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* primera vez */ }
+  const ahora = new Date().toISOString();
+  fs.mkdirSync(dirPend(DATA_DIR), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify({
+    id: String(foto.id), mensajeAt: foto.mensajeAt, texto: String(foto.texto || '').slice(0, 300), mime: foto.mime || 'image/jpeg', b64: foto.b64,
+    desde: (previo && previo.desde) || ahora, intentos: ((previo && previo.intentos) || 0) + 1, motivo, ultimo: ahora,
+  }));
+}
+function quitarPendiente(DATA_DIR, id) { try { fs.unlinkSync(archivoPend(DATA_DIR, id)); } catch { /* ya no estaba */ } }
+
+/** Las fotos que esperan, de la más vieja a la más nueva (la última manda: un mapa corregido reemplaza al anterior). Sin la imagen salvo `conImagen`. */
+function pendientes(DATA_DIR, { conImagen = false } = {}) {
+  let nombres;
+  try { nombres = fs.readdirSync(dirPend(DATA_DIR)).filter((n) => n.endsWith('.json')); } catch { return []; }
+  const lista = [];
+  for (const n of nombres) {
+    try {
+      const p = JSON.parse(fs.readFileSync(path.join(dirPend(DATA_DIR), n), 'utf8'));
+      if (!conImagen) delete p.b64;
+      lista.push(p);
+    } catch { /* archivo a medio escribir: el próximo ciclo lo ve completo */ }
+  }
+  return lista.sort((a, b) => new Date(a.mensajeAt) - new Date(b.mensajeAt));
+}
+
+/**
+ * Lee UNA foto de Pipe y, si es el mapa, lo deja guardado. `leer` es la lectura con Claude (se inyecta para probar sin gastar saldo).
+ * Devuelve { estado, motivo, … } donde estado es:
+ *   MAPA · NO_ES_MAPA   leída (con el calendario económico u otra foto, NO_ES_MAPA): queda vista y no se vuelve a leer.
+ *   REPETIDA            ya se había leído.
+ *   EN_CURSO            se está leyendo ahora mismo.
+ *   PENDIENTE           falló el SERVICIO (sin saldo, llave, límite, caída, red): la foto queda guardada y NO se da por vista ni cuenta
+ *                       como fallo suyo; `servicio` trae la clasificación. La reintenta `reintentarPendientes`.
+ *   ERROR               falló la lectura de ESTA foto (intento n de 3): quien la mandó reintenta.
+ *   ILEGIBLE            3 fallos de contenido seguidos: se da por vista y se deja de intentar.
+ */
+async function procesar(DATA_DIR, foto, { leer = leerMapa } = {}) {
+  const id = String(foto.id);
+  if (visto(DATA_DIR, id)) { quitarPendiente(DATA_DIR, id); return { estado: 'REPETIDA', motivo: 'esa foto ya se leyó' }; }
+  if (enCurso.has(id)) return { estado: 'EN_CURSO', motivo: 'esa foto se está leyendo' };
+  enCurso.add(id);
+  try {
+    const l = await leer({ b64: String(foto.b64), mime: String(foto.mime || 'image/jpeg') });
+    const m = normalizar(l, sesionDe(foto.mensajeAt));
+    if (!m.esMapa) {
+      marcarVisto(DATA_DIR, id, { esMapa: false, fecha: m.fecha, mensajeAt: foto.mensajeAt });
+      quitarPendiente(DATA_DIR, id); delete fallos[id];
+      return { estado: 'NO_ES_MAPA', motivo: 'la foto no es el mapa institucional del SPX', ms: l.ms };
+    }
+    const r = guardar(DATA_DIR, m, { alertId: id, mensajeAt: foto.mensajeAt, texto: foto.texto, ms: l.ms, modelo: l.modelo });
+    marcarVisto(DATA_DIR, id, { esMapa: true, fecha: m.fecha, mensajeAt: foto.mensajeAt });
+    quitarPendiente(DATA_DIR, id); delete fallos[id];
+    return { estado: 'MAPA', motivo: `${m.niveles.length} niveles para el ${m.fecha}${r.reemplazo ? ' (reemplaza al anterior)' : ''}`, mapa: m, ms: l.ms, ...r };
+  } catch (e) {
+    const sv = clasificar(e);
+    if (sv) {
+      guardarPendiente(DATA_DIR, { ...foto, id }, sv.motivo);
+      return { estado: 'PENDIENTE', motivo: `la IA no respondió (${sv.motivo}): la foto queda guardada y se reintenta sola`, servicio: sv, error: e.message };
+    }
+    const n = (fallos[id] = (fallos[id] || 0) + 1);
+    if (n >= MAX_FALLOS) {
+      marcarVisto(DATA_DIR, id, { esMapa: false, error: e.message, mensajeAt: foto.mensajeAt });
+      quitarPendiente(DATA_DIR, id); delete fallos[id];
+      return { estado: 'ILEGIBLE', motivo: `${MAX_FALLOS} intentos fallidos: ${e.message}`, error: e.message };
+    }
+    return { estado: 'ERROR', motivo: e.message, error: e.message, intentos: n };
+  } finally {
+    enCurso.delete(id);
+  }
+}
+
+/**
+ * Reintenta las fotos pendientes, de la más vieja a la más nueva. Si el servicio sigue caído se detiene en la primera (no insiste con
+ * las demás). Una que lleva más de `maxHoras` desde que Pipe la mandó se descarta. Devuelve { resultados, descartadas, servicio, quedan }.
+ */
+async function reintentarPendientes(DATA_DIR, { leer = leerMapa, ahora = Date.now(), maxHoras = MAX_HORAS_PENDIENTE } = {}) {
+  const res = { resultados: [], descartadas: [], servicio: null, quedan: 0 };
+  for (const p of pendientes(DATA_DIR, { conImagen: true })) {
+    if ((ahora - new Date(p.mensajeAt)) / 3600000 > maxHoras) { quitarPendiente(DATA_DIR, p.id); res.descartadas.push(p.id); continue; }
+    const r = await procesar(DATA_DIR, p, { leer });
+    res.resultados.push({ id: p.id, ...r });
+    if (r.estado === 'PENDIENTE') { res.servicio = r.servicio; break; }
+  }
+  res.quedan = pendientes(DATA_DIR).length;
+  return res;
+}
+
+// ── Aviso de las 9:00 am: ¿está el mapa de hoy? ───────────────────────────────────────────────────────────────────────────────────
+const archivoAvisos = (DATA_DIR) => path.join(dir(DATA_DIR), '_avisos.json');
+function leerAvisos(DATA_DIR) { try { return JSON.parse(fs.readFileSync(archivoAvisos(DATA_DIR), 'utf8')); } catch { return {}; } }
+/** Anota que ya se avisó (una vez por día; guarda los últimos 30). */
+function marcarAvisoFaltante(DATA_DIR, fecha) {
+  const a = leerAvisos(DATA_DIR);
+  a.faltante = { ...(a.faltante || {}), [fecha]: new Date().toISOString() };
+  for (const k of Object.keys(a.faltante).sort().slice(0, -30)) delete a.faltante[k];
+  fs.mkdirSync(dir(DATA_DIR), { recursive: true });
+  fs.writeFileSync(archivoAvisos(DATA_DIR), JSON.stringify(a, null, 2));
+}
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fechaCorta = (f) => `${+f.slice(8, 10)}-${MESES[+f.slice(5, 7) - 1]}`;
+
+/**
+ * ¿Hay que avisar de que el mapa de Pipe de hoy no está? Solo en un día de mercado, de 9:00 a 11:00 ET, una vez por día, y si no hay
+ * mapa de ESA sesión (el último que mandó Pipe sigue dibujándose en Discord data, y justo por eso nadie lo notaría). Devuelve null o
+ * { titulo, mensaje }. Distingue las dos causas: fotos que llegaron y esperan a la IA, o ninguna foto.
+ *   hoy = fecha NY · min = minutos ET · mercado = ¿día de mercado? · yaAvisado = ¿ya se avisó hoy?
+ */
+function avisoFaltante(DATA_DIR, { hoy, min, mercado, yaAvisado = false, desde = 9 * 60, hasta = 11 * 60 }) {
+  if (!mercado || yaAvisado || min < desde || min >= hasta) return null;
+  const e = estado(DATA_DIR, hoy, hoy);
+  if (e.relacion === 'del_dia') return null;
+  const vigente = e.mapa ? ` En Discord data se sigue viendo el último mapa (el del ${fechaCorta(e.mapa.fecha)}).` : '';
+  const pend = pendientes(DATA_DIR);
+  if (pend.length) {
+    const motivos = [...new Set(pend.map((p) => p.motivo))].join(', ');
+    return { titulo: '⚠️ El mapa de Pipe de hoy sigue sin leerse', mensaje: `Para la sesión de hoy no hay mapa cargado: ${pend.length} foto${pend.length > 1 ? 's' : ''} de Pipe esperan ser leída${pend.length > 1 ? 's' : ''} porque la IA no respondió (${motivos}). Se leen solas apenas se arregle.${vigente}` };
+  }
+  return { titulo: '⚠️ No llegó el mapa de Pipe de hoy', mensaje: `Para la sesión de hoy no hay mapa cargado. O Pipe no lo mandó anoche, o el lector del PC no lo recogió (revisarlo).${vigente}` };
+}
+
+module.exports = {
+  MODELO, ESQUEMA, MAX_FALLOS, MAX_HORAS_PENDIENTE, leerMapa, sesionDe, normalizar, visto, marcarVisto, guardar, estado,
+  procesar, pendientes, reintentarPendientes, leerAvisos, marcarAvisoFaltante, avisoFaltante,
+};

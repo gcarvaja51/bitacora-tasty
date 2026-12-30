@@ -179,3 +179,6 @@ scripts/mes_respaldo_yahoo.log.1
 clic_maestro.json
 clic_real.json
 fondeo_demo.json
+
+# 30-dic: estado de los avisos de falla de la API de IA (src/api_ia.js), vive en DATA_DIR
+api_ia_avisos.json

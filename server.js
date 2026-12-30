@@ -9078,6 +9078,18 @@ function libroIronBalls() {
   return { capital: CAPITAL_LIBRO_IRONBALLS, saldo, realizado, reservado, disponible: +(saldo - reservado).toFixed(2) };
 }
 
+// 30-dic (se acabó el saldo de la API de Anthropic y nadie se enteró): las lecturas con IA del servidor —el mapa de Pipe, las fotos y los
+// niveles de Alejandro, los rolls de Sigma— avisan por ntfy cuando falla el SERVICIO (sin saldo, llave, límite, caída, red) y cuando vuelve.
+// src/api_ia.js clasifica el error y no repite el aviso; el estado vive en DATA_DIR/api_ia_avisos.json. Solo en Railway: en local no manda
+// nada (API_IA_AVISO_APAGADO=1 lo calla). Quien llama solo hace `avisoIA.falla(e, 'origen')` o `avisoIA.recuperado()`: nunca lanza.
+const apiIA = require('./src/api_ia');
+const avisoIA = apiIA.crearAvisador({
+  archivo: path.join(DATA_DIR, 'api_ia_avisos.json'),
+  enviar: (m) => (IS_PRODUCTION && !MODO_PRUEBAS && process.env.API_IA_AVISO_APAGADO !== '1')
+    ? ntfyFondeo({ conTildes: true, priority: 4, tags: ['warning'], ...m })
+    : console.log(`[API_IA] (sin ntfy fuera de Railway) ${m.title}`),
+  log: (s) => console.error('[API_IA]', s),
+});
 const { crearLibroSenales } = require('./src/libro_senales');
 const decisionCierre = require('./src/decision_cierre');
 const URL_PUBLICA = (process.env.URL_PUBLICA || 'https://web-production-23473.up.railway.app').replace(/\/$/, '');
@@ -9116,7 +9128,11 @@ const libroSenales = crearLibroSenales({
   // Rolls/ajustes en foto o texto libre (2026-11-18): los lee Claude y el libro los aplica a la posición del demo.
   interpretar: async ({ texto, imagenB64, mime }) => {
     const sg = require('./src/sigma_gestion');
-    const { lectura, ms } = await sg.interpretarGestion({ texto, imagenB64, mime });
+    let leida;
+    try { leida = await sg.interpretarGestion({ texto, imagenB64, mime }); }
+    catch (e) { avisoIA.falla(e, 'rolls y ajustes de Sigma'); throw e; }   // 30-dic: sin saldo/caída → ntfy; el error sigue su camino
+    avisoIA.recuperado('rolls y ajustes de Sigma');
+    const { lectura, ms } = leida;
     const g = sg.aGestiones(lectura);
     console.log(`[LIBRO_SENALES] gestión leída por Claude en ${ms} ms: ${g.ok ? g.gestiones.map((x) => `${x.activo} ${x.accion} cierra ${x.cerrar.length} abre ${x.abrir.length}`).join(' | ') : g.motivo}`);
     return g;
@@ -9364,7 +9380,10 @@ app.post('/api/ironballs/ale', async (req, res) => {
 // Discord data (src/niveles_alejandro.js). Solo dibujo. GET ?fecha= ; POST (clave de Iron Balls) para cargar una foto o texto pasado.
 const nivelesAle = require('./src/niveles_alejandro');
 async function registrarNivelesAle({ fecha, alertId, mensajeAt, texto, imagenB64, mime }) {
-  const l = await nivelesAle.leerFotoNiveles({ b64: imagenB64, mime: mime || 'image/jpeg' });
+  let l;
+  try { l = await nivelesAle.leerFotoNiveles({ b64: imagenB64, mime: mime || 'image/jpeg' }); }
+  catch (e) { avisoIA.falla(e, 'niveles de Alejandro'); throw e; }   // 30-dic: sin saldo/caída → ntfy; el error sigue su camino
+  avisoIA.recuperado('niveles de Alejandro');
   const niveles = l.es_niveles ? l.niveles : [];
   const r = nivelesAle.guardar(DATA_DIR, fecha, niveles, { alertId, mensajeAt, texto, fuente: 'foto' });
   console.log(`[NIVELES_ALE] ${fecha}: ${niveles.map((n) => n.precio).join(', ')} (${l.ms} ms)`);
@@ -9390,48 +9409,89 @@ app.post('/api/niveles-alejandro', async (req, res) => {
 // 27-dic (Guillermo: "pipe envia en el grupo de operaciones iron balls un mapa institucional en SPX, traducelo a MES tambien y
 // pintemoslo en discord data... ponlo como rutina"): el mapa institucional de Pipe (src/mapa_pipe.js). El lector del PC manda
 // cada foto de Pipe de la noche (18:00–9:30 NY); aquí se lee con Claude UNA vez por foto y, si es el mapa del SPX, se guarda por
-// la sesión de su título. Solo dibujo en Discord data. Una foto que falla 3 veces se da por ilegible (no se reintenta sin fin).
+// la sesión de su título. Solo dibujo en Discord data.
+// 30-dic (se acabó el saldo de la API y la foto de esa noche se dio por «ilegible» en 6 minutos): una foto que falla porque el SERVICIO
+// no responde (sin saldo, llave, límite, caída, red) NO es ilegible: queda guardada en DATA_DIR/mapa_pipe/pendientes/ (el lector la da
+// por entregada) y `cicloMapaPipe` la reintenta sola cada 2 minutos hasta 36 h, con ntfy al fallar y al volver. Solo una foto que de
+// verdad no se puede leer (3 fallos de contenido) se da por ilegible, y también avisa. A las 9:00 am avisa si no hay mapa de la sesión.
 const mapaPipe = require('./src/mapa_pipe');
-const mapaPipeFallos = {}, mapaPipeEnCurso = new Set();
 app.get('/api/mapa-pipe', (req, res) => {
   const f = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.fecha || '')) ? req.query.fecha : calendario.fechaET();
-  res.json({ ok: true, ...mapaPipe.estado(DATA_DIR, f, calendario.fechaET()) });
+  res.json({ ok: true, ...mapaPipe.estado(DATA_DIR, f, calendario.fechaET()), pendientes: mapaPipe.pendientes(DATA_DIR) });
 });
+// Lo que pasa DESPUÉS de leer una foto (registro y avisos). `silencioso` = viene de un lote de reintentos: el «✅ volvió» lo manda el lote.
+function despuesDeLeerMapa(id, r, { silencioso = false } = {}) {
+  try {
+    if (r.estado === 'MAPA') {
+      const m = r.mapa;
+      const lista = m.niveles.map((n) => (n.alto === n.bajo ? n.alto : `${n.bajo}-${n.alto}`)).join(', ');
+      console.log(`[MAPA_PIPE] ${m.fecha}: ${lista}${m.zona ? ` · zona ${m.zona.bajo}-${m.zona.alto}` : ''} (${r.ms} ms)`);
+      logStrategyEvent({ strategyFamily: 'IRONBALLS', stage: 'MAPA_PIPE', passed: true,
+        reason: `Mapa de Pipe para el ${m.fecha}: ${m.niveles.length} niveles${m.zona ? `, zona de decisión ${m.zona.bajo}-${m.zona.alto}` : ''}` });
+      if (!silencioso) avisoIA.recuperado('mapa de Pipe', `Mapa de Pipe cargado para el ${m.fecha}: ${m.niveles.length} niveles${r.reemplazo ? ' (reemplaza al anterior)' : ''}.`);
+    } else if (r.estado === 'NO_ES_MAPA') {
+      console.log(`[MAPA_PIPE] ${id}: no es el mapa (${r.ms} ms)`);
+      if (!silencioso) avisoIA.recuperado('mapa de Pipe');
+    } else if (r.estado === 'PENDIENTE') {
+      console.error(`[MAPA_PIPE] ${id}: la IA no respondió (${r.servicio.motivo}): ${r.error}`);
+      avisoIA.fallaClasificada(r.servicio, 'mapa de Pipe');
+    } else if (r.estado === 'ILEGIBLE') {
+      console.error(`[MAPA_PIPE] ${id}: ilegible tras ${mapaPipe.MAX_FALLOS} intentos: ${r.error}`);
+      avisoIA.suelto({ title: '⚠️ Una foto de Pipe no se pudo leer', message: `Se intentó ${mapaPipe.MAX_FALLOS} veces y la IA no logró leerla (no es un problema de saldo). Si era el mapa de hoy, hay que revisarla a mano.` });
+    } else if (r.estado === 'ERROR') {
+      console.error(`[MAPA_PIPE] ${id} intento ${r.intentos}: ${r.error}`);
+    }
+  } catch (e) { console.error('[MAPA_PIPE] después de leer:', e.message); }
+}
 app.post('/api/ironballs/pipe-mapa', async (req, res) => {
   const clave = process.env.IRONBALLS_TOKEN, dada = String(req.get('x-ironballs-token') || '');
   if (!clave || dada.length !== clave.length || !require('crypto').timingSafeEqual(Buffer.from(dada), Buffer.from(clave))) return res.status(401).json({ ok: false, error: 'clave inválida' });
   const { alertId, mensajeAt, texto, imagenB64, mime } = req.body || {};
   if (!alertId || !mensajeAt || isNaN(new Date(mensajeAt)) || !imagenB64) return res.status(400).json({ ok: false, error: 'faltan alertId, mensajeAt (ISO) e imagenB64' });
   const id = String(alertId);
-  if (mapaPipe.visto(DATA_DIR, id)) return res.json({ ok: true, estado: 'REPETIDA', motivo: 'esa foto ya se leyó' });
-  if (mapaPipeEnCurso.has(id)) return res.status(409).json({ ok: false, error: 'esa foto se está leyendo' });
-  mapaPipeEnCurso.add(id);
   try {
-    const l = await mapaPipe.leerMapa({ b64: String(imagenB64), mime: String(mime || 'image/jpeg') });
-    const m = mapaPipe.normalizar(l, mapaPipe.sesionDe(mensajeAt));
-    mapaPipe.marcarVisto(DATA_DIR, id, { esMapa: m.esMapa, fecha: m.fecha, mensajeAt });
-    if (!m.esMapa) {
-      console.log(`[MAPA_PIPE] ${id}: no es el mapa (${l.ms} ms)`);
-      return res.json({ ok: true, estado: 'NO_ES_MAPA', motivo: 'la foto no es el mapa institucional del SPX' });
-    }
-    const r = mapaPipe.guardar(DATA_DIR, m, { alertId: id, mensajeAt, texto, ms: l.ms, modelo: l.modelo });
-    const lista = m.niveles.map((n) => (n.alto === n.bajo ? n.alto : `${n.bajo}-${n.alto}`)).join(', ');
-    console.log(`[MAPA_PIPE] ${m.fecha}: ${lista}${m.zona ? ` · zona ${m.zona.bajo}-${m.zona.alto}` : ''} (${l.ms} ms)`);
-    logStrategyEvent({ strategyFamily: 'IRONBALLS', stage: 'MAPA_PIPE', passed: true,
-      reason: `Mapa de Pipe para el ${m.fecha}: ${m.niveles.length} niveles${m.zona ? `, zona de decisión ${m.zona.bajo}-${m.zona.alto}` : ''}` });
-    res.json({ ok: true, estado: 'MAPA', motivo: `${m.niveles.length} niveles para el ${m.fecha}${r.reemplazo ? ' (reemplaza al anterior)' : ''}`, ...r });
+    const r = await mapaPipe.procesar(DATA_DIR, { id, mensajeAt, texto, b64: String(imagenB64), mime: String(mime || 'image/jpeg') });
+    despuesDeLeerMapa(id, r);
+    // 2xx = «la foto quedó en manos del servidor» (el lector la da por entregada): leída, repetida, ilegible o PENDIENTE (guardada
+    // para reintentarla). Solo un fallo de esa lectura (intento n de 3) devuelve 500 y el lector la manda de nuevo en su ciclo siguiente.
+    if (r.estado === 'EN_CURSO') return res.status(409).json({ ok: false, error: 'esa foto se está leyendo' });
+    if (r.estado === 'ERROR') return res.status(500).json({ ok: false, error: r.error });
+    const { mapa, error, servicio, ...cuerpo } = r;
+    res.status(r.estado === 'PENDIENTE' ? 202 : 200).json({ ok: true, ...cuerpo, ...(servicio ? { servicio: servicio.motivo } : {}) });
   } catch (e) {
-    const n = (mapaPipeFallos[id] = (mapaPipeFallos[id] || 0) + 1);
-    console.error(`[MAPA_PIPE] ${id} intento ${n}: ${e.message}`);
-    if (n >= 3) {
-      mapaPipe.marcarVisto(DATA_DIR, id, { esMapa: false, error: e.message, mensajeAt });
-      return res.json({ ok: true, estado: 'ILEGIBLE', motivo: `3 intentos fallidos: ${e.message}` });
-    }
-    res.status(500).json({ ok: false, error: e.message });   // el lector reintenta en el ciclo siguiente
-  } finally {
-    mapaPipeEnCurso.delete(id);
+    console.error(`[MAPA_PIPE] ${id}: ${e.message}`);
+    res.status(500).json({ ok: false, error: e.message });
   }
 });
+// Reintenta las fotos pendientes y, a las 9:00 am de un día de mercado, avisa si no hay mapa de la sesión. Cada 2 minutos, solo en producción.
+let cicloMapaPipeEnCurso = false;
+async function cicloMapaPipe() {
+  if (cicloMapaPipeEnCurso) return;
+  cicloMapaPipeEnCurso = true;
+  try {
+    if (mapaPipe.pendientes(DATA_DIR).length) {
+      const r = await mapaPipe.reintentarPendientes(DATA_DIR);
+      for (const x of r.resultados) despuesDeLeerMapa(x.id, x, { silencioso: true });
+      if (r.descartadas.length) console.error(`[MAPA_PIPE] se descartaron por viejas (más de ${mapaPipe.MAX_HORAS_PENDIENTE} h): ${r.descartadas.join(', ')}`);
+      const leidas = r.resultados.filter((x) => x.estado === 'MAPA' || x.estado === 'NO_ES_MAPA');
+      if (leidas.length) {   // el servicio volvió: UN «✅» por todo el lote, con el último mapa cargado
+        const ultimo = leidas.filter((x) => x.estado === 'MAPA').pop();
+        avisoIA.recuperado('mapa de Pipe', ultimo ? `Mapa de Pipe cargado para el ${ultimo.mapa.fecha}: ${ultimo.mapa.niveles.length} niveles${ultimo.reemplazo ? ' (reemplaza al anterior)' : ''}.` : 'Las fotos pendientes ya se leyeron (ninguna era el mapa).');
+      }
+    }
+    if (IS_PRODUCTION && process.env.MAPA_PIPE_AVISO_APAGADO !== '1') {
+      const hoy = calendario.fechaET();
+      const a = mapaPipe.avisoFaltante(DATA_DIR, { hoy, min: calendario.minutosET(), mercado: calendario.esDiaDeMercado(hoy), yaAvisado: !!(mapaPipe.leerAvisos(DATA_DIR).faltante || {})[hoy] });
+      if (a) {
+        mapaPipe.marcarAvisoFaltante(DATA_DIR, hoy);
+        console.error(`[MAPA_PIPE] ${a.titulo}`);
+        await ntfyFondeo({ conTildes: true, title: a.titulo, message: a.mensaje, priority: 4, tags: ['warning'], actions: [{ action: 'view', label: 'Ver Discord data', url: URL_PUBLICA + '/hiro.html' }] });
+      }
+    }
+  } catch (e) { console.error('[MAPA_PIPE] ciclo:', e.message); }
+  finally { cicloMapaPipeEnCurso = false; }
+}
+if (!MODO_PRUEBAS) { setTimeout(cicloMapaPipe, 45000); setInterval(cicloMapaPipe, 120000); }
 
 async function procesarAle({ alertId, mensajeAt, texto, imagenB64, mime, autor, grupo, prueba }) {
   const previa = loadIronBallsAlertas().find(a => a.alertId === alertId);
@@ -9468,7 +9528,8 @@ async function procesarAle({ alertId, mensajeAt, texto, imagenB64, mime, autor, 
     if (cfg.activo === false && !prueba) return terminar('foto', 'APAGADA', 'trading.ironballs.ale.activo = false');
     let leida;
     try { leida = await ironballsAle.leerFoto({ b64: imagenB64, mime }); }
-    catch (e) { return terminar('foto', 'FOTO_ILEGIBLE', `no se pudo leer la foto: ${e.message}`); }
+    catch (e) { avisoIA.falla(e, 'fotos de Alejandro'); return terminar('foto', 'FOTO_ILEGIBLE', `no se pudo leer la foto: ${e.message}`); }   // 30-dic: sin saldo/caída → ntfy
+    avisoIA.recuperado('fotos de Alejandro');
     const p = ironballsAle.armarDesdeFoto(leida.lectura, calendario.fechaET(new Date(mensajeAt)));
     const extra = { lectura: leida.lectura, visionMs: leida.ms, modelo: leida.modelo, parse: { ...p, foto: undefined },
                     ...(textoAle?.control ? { nivelControl: textoAle.control.nivel } : {}) };
