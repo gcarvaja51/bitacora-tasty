@@ -34,6 +34,9 @@
   body.incrustado #libro-cabecera { padding: 10px 24px 0 !important; }
   body.incrustado .content { padding-top: 0 !important; margin-left: 0 !important; }
   body.incrustado .panel { padding-top: 12px !important; }
+  /* 29-dic-2026: hoja «Hoy» de los libros de futuros — una fila por cuenta que se despliega al tocarla */
+  .hoy-fila.exp > td { cursor: pointer; }
+  .hoy-fila.exp:hover > td { background: rgba(255,255,255,.04); }
 </style>
 </head>
 <body>
@@ -1588,7 +1591,7 @@ function setLibro(libro) {
 }
 
 // ── Hojas por libro: datos ──
-const LH = { y: new Date().getFullYear(), m: new Date().getMonth(), dia: null, grupos: [], desde: '', hasta: '', datos: null, at: 0 };   // grupos: los marcados (vacío = todos; 8-dic, varios a la vez)
+const LH = { y: new Date().getFullYear(), m: new Date().getMonth(), dia: null, grupos: [], desde: '', hasta: '', datos: null, at: 0, hoyAbiertas: {} };   // grupos: los marcados (vacío = todos; 8-dic, varios a la vez); hoyAbiertas: cuentas desplegadas en «Hoy» de futuros (29-dic)
 const escL = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const extraL = (f) => (typeof f.extra === 'string' ? f.extra : '');
 const precioL = (v) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(2));
@@ -1900,6 +1903,7 @@ const HOJA_LIBRO = {
   },
 
   today(x) {
+    if (esFuturosL()) return hoyFuturosL(x);   // 29-dic: en futuros, una fila por cuenta que se despliega
     const hoy = x.hoy, cer = cerradosL(x.filas).filter((f) => f.dia === hoy), abHoy = x.filas.filter((f) => f.estado !== 'no_abierto' && f.diaApertura === hoy);
     const ab = abiertasL(x.filas), res = cer.reduce((a, f) => a + (f.neto || 0), 0);
     const no = x.filas.filter((f) => f.estado === 'no_abierto' && (f.diaApertura === hoy || f.dia === hoy));
@@ -1910,6 +1914,61 @@ const HOJA_LIBRO = {
       + (no.length ? tarjetaL('No entraron hoy', tablaL(['Hora', 'Grupo', 'Operación', 'Motivo'], no.map((f) => [horaL(f.abiertaAt || f.cerradaAt), escL(f.grupo), escL(f.descripcion), escL(f.motivo || '')]))) : '');
   },
 };
+
+// 29-dic-2026 (Guillermo: "en la hoja hoy podamos ver claramente el resultado de cada estrategia en el dia... un total que cuando le de
+// click despliegue las filas de los trades ejecutados en esa estrategia"): en los libros de futuros «Hoy» es una tabla con una fila por
+// cuenta (trades cerrados hoy, ganó, perdió, neto del día y lo que sigue abierto); al tocar la cuenta se despliegan sus operaciones y al
+// pie va el total del día. Sale de las mismas filas del libro, así que el total cuadra con «P&L Hoy» del Dashboard. Lo desplegado se
+// recuerda al repintar (filtro de cuentas, «Actualizar»). Solo pantalla.
+const colorCuentaL = (g) => (esGrupoReal(g) ? '#ef4444' : COLOR_GRUPO_L[g] || LIBROS[libroActual].color);
+function hoyFuturosL(x) {
+  const hoy = x.hoy, ab = abiertasL(x.filas), conLat = ab.filter((f) => f.latente != null), lat = conLat.reduce((a, f) => a + f.latente, 0);
+  const cerHoy = cerradosL(x.filas).filter((f) => f.dia === hoy), res = cerHoy.reduce((a, f) => a + (f.neto || 0), 0);
+  const abHoy = x.filas.filter((f) => f.estado !== 'no_abierto' && f.diaApertura === hoy);
+  const no = x.filas.filter((f) => f.estado === 'no_abierto' && (f.diaApertura === hoy || f.dia === hoy));
+  const cuentas = [...new Set(x.filas.map((f) => f.grupo).filter(Boolean))].sort().map((g) => {
+    const mias = x.filas.filter((f) => f.grupo === g);
+    const cer = cerradosL(mias).filter((f) => f.dia === hoy).sort((a, b) => String(a.cerradaAt).localeCompare(String(b.cerradaAt)));
+    const abi = abiertasL(mias).sort((a, b) => String(a.abiertaAt).localeCompare(String(b.abiertaAt)));
+    const con = cer.filter((f) => f.neto != null), la = abi.filter((f) => f.latente != null);
+    return { g, cer, abi, gan: con.filter((f) => f.neto > 0).length, per: con.filter((f) => f.neto < 0).length, neto: con.reduce((a, f) => a + f.neto, 0), lat: la.reduce((a, f) => a + f.latente, 0), nLat: la.length };
+  });
+  const T = cuentas.reduce((a, c) => ({ n: a.n + c.cer.length, gan: a.gan + c.gan, per: a.per + c.per, neto: a.neto + c.neto, ab: a.ab + c.abi.length, lat: a.lat + c.lat, nLat: a.nLat + c.nLat }), { n: 0, gan: 0, per: 0, neto: 0, ab: 0, lat: 0, nLat: 0 });
+  const nada = '<span style="color:var(--muted);">—</span>';
+  const cuenta = (n, color, hay) => (!hay ? nada : n ? `<span style="color:${color};font-weight:700;">${n}</span>` : '<span style="color:var(--muted);">0</span>');
+  const latente$ = (l) => `${netoL(l)} <span style="color:var(--muted);font-size:10px;" title="todavía no está cerrada: no cuenta en el neto del día">latente</span>`;
+  const abiertas = (n, nLat, l) => (n ? `${n}${nLat ? ` · ${latente$(l)}` : ''}` : nada);
+  const detalle = (c) => tablaL(['Abierta', 'Cerrada', 'Operación', 'Entrada', 'Salida', 'Comisiones', 'Neto', 'Motivo'],
+    c.cer.map((f) => [horaL(f.abiertaAt), horaL(f.cerradaAt), escL(f.descripcion), precioL(f.entrada), precioL(f.salida), usdL(f.comisiones), f.neto == null ? '—' : netoL(f.neto), escL(f.motivo || f.nota || '')])
+      .concat(c.abi.map((f) => [horaL(f.abiertaAt), '<span style="color:var(--blue);font-weight:700;">abierta</span>', escL(f.descripcion), precioL(f.entrada), '—', '—',
+        f.latente == null ? '—' : latente$(f.latente), escL(f.nota || 'sigue abierta')])));
+  const th = (c) => `<th style="text-align:left;padding:6px 8px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border);">${c}</th>`;
+  const td = 'padding:7px 8px;border-bottom:1px solid var(--border);';
+  const filas = cuentas.map((c) => {
+    const exp = c.cer.length > 0 || c.abi.length > 0, abierta = exp && !!LH.hoyAbiertas[c.g];
+    return `<tr class="hoy-fila${exp ? ' exp' : ''}" data-g="${escL(c.g)}"${exp ? ' onclick="lhHoyFila(this)" title="Toca para ver sus operaciones de hoy"' : ''}>`
+      + `<td style="${td}"><span class="hoy-flecha" style="display:inline-block;width:16px;color:var(--muted);">${exp ? (abierta ? '▾' : '▸') : ''}</span><span style="color:${colorCuentaL(c.g)};">●</span> <b>${escL(c.g)}</b>${exp ? '' : ' <span style="color:var(--muted);font-size:11px;">sin operaciones hoy</span>'}</td>`
+      + `<td style="${td}">${c.cer.length ? c.cer.length : nada}</td><td style="${td}">${cuenta(c.gan, 'var(--green)', c.cer.length)}</td><td style="${td}">${cuenta(c.per, 'var(--red)', c.cer.length)}</td>`
+      + `<td style="${td}">${c.cer.length ? netoL(c.neto) : nada}</td><td style="${td}">${abiertas(c.abi.length, c.nLat, c.lat)}</td></tr>`
+      + (exp ? `<tr class="hoy-detalle" style="${abierta ? '' : 'display:none;'}"><td colspan="6" style="padding:2px 0 10px 24px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.02);">${detalle(c)}</td></tr>` : '');
+  }).join('');
+  const tdT = 'padding:8px;border-top:2px solid var(--border2, var(--border));font-weight:700;';
+  const total = `<tr><td style="${tdT}">Total del día</td><td style="${tdT}">${T.n || nada}</td><td style="${tdT}">${cuenta(T.gan, 'var(--green)', T.n)}</td><td style="${tdT}">${cuenta(T.per, 'var(--red)', T.n)}</td>`
+    + `<td style="${tdT}">${T.n ? netoL(T.neto) : nada}</td><td style="${tdT}">${abiertas(T.ab, T.nLat, T.lat)}</td></tr>`;
+  const tabla = cuentas.length
+    ? `<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr>${['Cuenta', 'Trades', 'Ganó', 'Perdió', 'Neto del día', 'Abiertas ahora'].map(th).join('')}</tr></thead><tbody>${filas}${total}</tbody></table>`
+    : '<div style="color:var(--muted);font-size:12px;padding:6px 0;">Este libro todavía no tiene operaciones.</div>';
+  const botones = `<span style="display:flex;gap:6px;"><button class="btn" onclick="lhHoyTodas(true)" style="font-size:11px;">Abrir todas</button><button class="btn" onclick="lhHoyTodas(false)" style="font-size:11px;">Cerrar todas</button></span>`;
+  return `<div class="kpi-row cols-4">${kpiL('Resultado de hoy', usdL(res), `${cerHoy.length} cerradas, ${cerHoy.filter((f) => f.neto > 0).length} ganadas`, colorL(res))}${kpiL('Abiertos hoy', abHoy.length)}${kpiL('Abiertas ahora', ab.length, conLat.length ? `latente ${usdL(lat)}` : '')}${kpiL('No entraron hoy', no.length)}</div>`
+    + sinAsentarL(cerHoy.filter((f) => f.neto == null).length)
+    + `<div class="card" style="margin-bottom:16px;"><div class="card-header"><span>Resultado por cuenta <span style="color:var(--muted);font-size:10px;margin-left:6px;">${hoy} · toca una cuenta para ver sus operaciones</span></span>${botones}</div><div class="table-wrap" style="padding:8px 12px;">${tabla}</div></div>`
+    + tarjetaL('Abiertas ahora', tablaAbiertasL(ab))
+    + (no.length ? tarjetaL('No entraron hoy', tablaL(['Hora', 'Grupo', 'Operación', 'Motivo'], no.map((f) => [horaL(f.abiertaAt || f.cerradaAt), escL(f.grupo), escL(f.descripcion), escL(f.motivo || '')]))) : '');
+}
+function lhHoyMarcar(tr, abre) { const det = tr.nextElementSibling, fl = tr.querySelector('.hoy-flecha'); if (!det || !det.classList.contains('hoy-detalle')) return;
+  det.style.display = abre ? '' : 'none'; if (fl) fl.textContent = abre ? '▾' : '▸'; LH.hoyAbiertas[tr.dataset.g] = abre; }
+function lhHoyFila(tr) { const det = tr.nextElementSibling; lhHoyMarcar(tr, !!det && det.style.display === 'none'); }
+function lhHoyTodas(abre) { document.querySelectorAll('#lh-cuerpo tr.hoy-fila.exp').forEach((tr) => lhHoyMarcar(tr, abre)); }
 
 // 16-dic-2026 (Guillermo: "en la hoja que dice curvas, hazla similar a la que tenemos en pruebas de fondeo y cuando tomo el icono
 // de todas, que se vean todas las curvas y el acumulado"): en los libros de futuros la hoja Curvas dibuja, como /fondeo.html,
