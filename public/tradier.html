@@ -127,7 +127,9 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
     </div>
 
     <div id="panel-libro-senales" class="panel">
-      <div class="kpi-row cols-4" id="sen-kpis"></div>
+      <!-- 29-dic-2026: Dashboard común de los libros (como el de la Tasty real: 6 tarjetas, curva de capital, abiertas y últimas). Lo propio del libro va debajo -->
+      <div id="dc-senales"></div>
+      <div class="kpi-row" id="sen-kpis" style="grid-template-columns:repeat(2,1fr);"></div>
       <div class="card" style="margin-bottom:16px;"><div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <span>Abiertas en el demo <span id="sen-n-abiertas" style="color:var(--blue);"></span></span>
         <select id="sen-profe" onchange="cargarLibroSenales()" style="background:var(--card2);color:var(--bright);border:1px solid var(--border2);border-radius:6px;padding:4px 8px;font-size:11px;"><option value="">Todos los profes</option></select>
@@ -138,7 +140,8 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
     </div>
 
     <div id="panel-libro-ironballs" class="panel">
-      <div class="kpi-row cols-4" id="ib-kpis"></div>
+      <div id="dc-ironballs"></div>
+      <div class="kpi-row" id="ib-kpis" style="grid-template-columns:repeat(2,1fr);"></div>
       <div class="card" style="margin-bottom:16px;"><div class="card-header">Abiertas</div><div class="table-wrap" id="ib-abiertas" style="padding:8px 12px;"></div></div>
       <div class="card"><div class="card-header">Historial <span style="color:var(--muted);font-size:10px;margin-left:6px;">Pipe (Canal Oficial y Chat VIP) y Alejandro/Emerson (Operaciones)</span></div><div class="table-wrap" id="ib-historial" style="padding:8px 12px;"></div></div>
     </div>
@@ -153,6 +156,8 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
 
     <!-- 8-dic-2026: futuros de la prueba de fondeo (A, B, C y D) como libro de la Demo Tasty. El detalle vive en /fondeo.html -->
     <div id="panel-libro-fondeo" class="panel">
+      <div id="dc-fondeo"></div>
+      <div class="filter-label" style="margin:2px 0 10px;">POR CUENTA · REGLAS DE MFFU</div>
       <div class="kpi-row cols-4" id="fd-kpis"></div>
       <div class="card"><div class="card-header">Cómo leerlo</div><div style="padding:12px 16px;color:var(--muted);font-size:12px;line-height:1.6">Las cuentas de la prueba de fondeo (A · PB-15, B · PB-15+5, C · PB-Manual, D1 · CIAR-5, D2 · CIAR-2 y D4 · CIAR-2 Filtro en MES, $5 por punto; D1 MNQ · CIAR-5 en MNQ, el Micro Nasdaq, $2 por punto; reglas de MyFundedFutures) están en todas las hojas del menú: Calendario, Posiciones, Historial, Reportes, Curvas y Hoy. Arriba de cada hoja marcas una cuenta, varias o todas para verlas juntas o separadas. El día es el de la sesión de MFFU (6 pm de la víspera a 5 pm). Reglas, saldos y aprobación: <a href="/fondeo.html" style="color:#f472b6">Prueba de fondeo</a>.</div></div>
     </div>
@@ -177,15 +182,21 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
           <div class="loader"><div class="spinner"></div></div>
         </div>
       </div>
+      <!-- 29-dic-2026: Dashboard común de los libros (saldo, P&L hoy, realizado, win rate, profit factor, drawdown, curva, abiertas y últimas).
+           Los interruptores siguen arriba de todo (pedido del 28-sep) y las tarjetas por estrategia pasan debajo -->
+      <div id="dc-robot"></div>
       <!-- Cuenta demo del direccional en TastyTrade (2026-11-09) — ver src/ejecutor_tasty.js -->
       <div class="card" style="margin-bottom:16px;">
-        <div class="card-header">Robot SPX · demo TastyTrade
-          <span style="color:var(--muted);font-size:10px;margin-left:6px;">libro de $10.000: llenado cruzando el spread en la cadena real y comisiones reales de TastyTrade</span>
+        <div class="card-header">Por estrategia
+          <span style="color:var(--muted);font-size:10px;margin-left:6px;">Robot SPX · demo TastyTrade: libro de $10.000, llenado cruzando el spread en la cadena real y comisiones reales de TastyTrade</span>
         </div>
         <div class="card-body" id="dash-demo-tasty">
           <div class="loader"><div class="spinner"></div></div>
         </div>
       </div>
+      <!-- Dashboard VIEJO de la cuenta de Tradier (escondido desde el 10-dic; loadDashboardTradier lo oculta). Va envuelto para ocultarlo
+           de un solo golpe sin depender de la posición de cada hijo -->
+      <div id="dash-viejo" style="display:none">
       <div class="filters">
         <span class="filter-label">Estrategia</span>
         <select id="dash-familia" onchange="loadDashboardTradier()">
@@ -273,6 +284,7 @@ if (INCRUSTADO) document.body.classList.add('incrustado');
           </div>
         </div>
       </div>
+      </div><!-- /dash-viejo -->
     </div>
     <!-- ══ CALENDARIO ══════════════════════ -->
     <div id="panel-calendar" class="panel">
@@ -1614,6 +1626,15 @@ function lhMes(d) { LH.m += d; if (LH.m < 0) { LH.m = 11; LH.y--; } if (LH.m > 1
 function lhDia(dia) { LH.dia = LH.dia === dia ? null : dia; lhRepintar(); }
 const esGrupoReal = (g) => /^R · /.test(String(g || ''));   // 21-dic: cuenta real MFFU (src/filas_fondeo.js GRUPO_REAL)
 function lhGrupo(g) { LH.grupos = g === '' ? [] : LH.grupos.includes(g) ? LH.grupos.filter((x) => x !== g) : [...LH.grupos, g]; LH.dia = null; lhRepintar(); }
+// Qué es un «grupo» en cada libro (29-dic: el Robot SPX decía «Sesión»; sus grupos son las estrategias)
+const rotuloGrupoL = (libro) => (libro === 'senales' ? 'Profe' : libro === 'ironballs' ? 'Fuente' : libro === 'us500' || libro === 'fondeo' || libro === 'fondeosim' ? 'Cuenta' : libro === 'robot' ? 'Estrategia' : 'Sesión');
+// 8-dic-2026 (Guillermo: "cualquiera de las 4 estrategias para analizarlas en conjunto o separadas"): botones que se prenden y
+// apagan, uno, varios o todos; antes era una lista de una sola opción. 29-dic: los comparten las hojas (fn = lhGrupo) y el Dashboard (dcGrupo).
+function filtroGruposL(grupos, L, rotulo, fn) {
+  return `<span class="filter-label">${rotulo}</span>` + [['', 'Todos'], ...grupos.map((g) => [g, g])].map(([g, t]) => { const on = g === '' ? !LH.grupos.length : LH.grupos.includes(g);
+    const cl = esGrupoReal(g) ? '#ef4444' : L.color;
+    return `<button onclick="${fn}(this.dataset.g)" data-g="${escL(g)}" title="${esGrupoReal(g) ? 'Cuenta real de MFFU en Tradovate (de los reportes cargados). No entra en Todos ni en el Acumulado' : ''}" style="padding:4px 10px;border-radius:14px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${cl};${on ? `background:${cl};color:#0b0e14;` : `background:transparent;color:${cl};`}">${esGrupoReal(g) ? '🔴 ' : ''}${escL(t)}</button>`; }).join(' ');
+}
 
 function pintarHojaLibro(x) {
   const libro = libroActual, tab = hojaActual, L = LIBROS[libro];
@@ -1623,14 +1644,8 @@ function pintarHojaLibro(x) {
   const simulados = grupos.filter((g) => !esGrupoReal(g));
   if (!LH.grupos.some(esGrupoReal) && LH.grupos.length === simulados.length) LH.grupos = [];
   const filas = x.filas.filter((f) => (!LH.grupos.length ? !esGrupoReal(f.grupo) : LH.grupos.includes(f.grupo)));
-  const rotulo = libro === 'senales' ? 'Profe' : libro === 'ironballs' ? 'Fuente' : libro === 'us500' || libro === 'fondeo' || libro === 'fondeosim' ? 'Cuenta' : 'Sesión';
-  const filtro = grupos.length > 1
-    // 8-dic-2026 (Guillermo: "cualquiera de las 4 estrategias para analizarlas en conjunto o separadas"): botones que se
-    // prenden y apagan, uno, varios o todos; antes era una lista de una sola opción.
-    ? `<span class="filter-label">${rotulo}</span>` + [['', 'Todos'], ...grupos.map((g) => [g, g])].map(([g, t]) => { const on = g === '' ? !LH.grupos.length : LH.grupos.includes(g);
-        const cl = esGrupoReal(g) ? '#ef4444' : L.color;
-        return `<button onclick="lhGrupo(this.dataset.g)" data-g="${escL(g)}" title="${esGrupoReal(g) ? 'Cuenta real de MFFU en Tradovate (de los reportes cargados). No entra en Todos ni en el Acumulado' : ''}" style="padding:4px 10px;border-radius:14px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${cl};${on ? `background:${cl};color:#0b0e14;` : `background:transparent;color:${cl};`}">${esGrupoReal(g) ? '🔴 ' : ''}${escL(t)}</button>`; }).join(' ')
-    : '';
+  const rotulo = rotuloGrupoL(libro);
+  const filtro = grupos.length > 1 ? filtroGruposL(grupos, L, rotulo, 'lhGrupo') : '';
   const cab = `<div class="filters" style="align-items:center;"><span style="font-weight:700;color:${L.color};font-size:13px;">${HOJAS_LIBRO[tab]} · ${L.nombre}</span>${filtro}
     <span style="margin-left:auto;font-size:11px;color:var(--muted);">Capital $${Number(x.capital).toLocaleString('en-US')} · saldo ${usdL(x.saldo)} · resultado neto de comisiones, día de Nueva York</span></div>`;
   $('lh-cuerpo').innerHTML = cab + HOJA_LIBRO[tab]({ ...x, filas, filtrado: LH.grupos.length > 0 });
@@ -2159,10 +2174,9 @@ async function cargarLibroSenales() {
     const sel = $('sen-profe'), profes = [...new Set([...d.abiertas, ...d.historial].map((t) => t.profe))].sort();
     sel.innerHTML = '<option value="">Todos los profes</option>' + profes.map((p) => `<option ${p === filtro ? 'selected' : ''}>${p}</option>`).join('');
     const f = (l) => (filtro ? l.filter((t) => t.profe === filtro) : l);
-    $('sen-kpis').innerHTML = kpiL('Saldo', usdL(d.saldo), `capital $10.000 · disponible ${usdL(d.disponible)}`, colorL(d.saldo - d.capital))
-      + kpiL('P&L hoy · mes', `<span style="color:${colorL(d.pnlHoy)}">${usdL(d.pnlHoy)}</span>`, `mes ${usdL(d.pnlMes)}`)
-      + kpiL('Cerradas', `${d.cerradas}`, d.winRate != null ? `${d.ganadas} ganadas (${d.winRate}%)` : 'sin cierres todavía')
-      + kpiL('Latente (cerrando ya)', usdL(d.latente), `${d.abiertas.length} abiertas · ${d.pendientes.length} esperando entrar`, colorL(d.latente));
+    // 29-dic: el saldo, el P&L de hoy, lo cerrado y el latente pasaron al bloque común de arriba (dc-senales); aquí queda lo propio
+    $('sen-kpis').innerHTML = kpiL('P&L del mes', usdL(d.pnlMes), `hoy ${usdL(d.pnlHoy)}`, colorL(d.pnlMes))
+      + kpiL('Esperando entrar', `${d.pendientes.length}`, 'señales de los profes que todavía no llenan en el demo (esperan hasta 20 min)');
     const pat = (t) => t.patas.map((p) => `${p.q > 0 ? '+' : ''}${p.q} ${p.tipo}${p.strike}`).join(' · ');
     const ab = f(d.abiertas);
     $('sen-n-abiertas').textContent = `(${ab.length})`;
@@ -2186,12 +2200,10 @@ async function cargarLibroSenales() {
 async function cargarLibroIronBalls() {
   $('ib-kpis').innerHTML = '<div style="color:var(--muted)">Cargando…</div>';
   try {
-    const [libros, p, a] = await Promise.all(['/api/libros', '/api/ironballs/demo', '/api/ironballs/ale/demo'].map((u) => fetch(u).then((r) => r.json())));
-    const x = libros.libros.find((l) => l.libro === 'Iron Balls') || {};
-    $('ib-kpis').innerHTML = kpiL('Saldo del libro', usdL(x.saldo), `capital $10.000 · disponible ${usdL(x.disponible)}`, colorL(x.realizado))
-      + kpiL('Pipe', usdL(p.realizado), `${p.trades} cerradas · ${p.pctGanados ?? '—'}% ganadas`, colorL(p.realizado))
-      + kpiL('Alejandro / Emerson', usdL(a.realizado), `${a.trades} cerradas · ${a.pctGanados ?? '—'}% ganadas`, colorL(a.realizado))
-      + kpiL('Abiertas', `${(p.abiertas || []).length + (a.abiertas || []).length}`, 'demo TastyTrade (dry-run)');
+    const [p, a] = await Promise.all(['/api/ironballs/demo', '/api/ironballs/ale/demo'].map((u) => fetch(u).then((r) => r.json())));
+    // 29-dic: el saldo y las abiertas pasaron al bloque común de arriba (dc-ironballs); aquí queda el resultado de cada fuente
+    $('ib-kpis').innerHTML = kpiL('Pipe', usdL(p.realizado), `${p.trades} cerradas · ${p.pctGanados ?? '—'}% ganadas`, colorL(p.realizado))
+      + kpiL('Alejandro / Emerson', usdL(a.realizado), `${a.trades} cerradas · ${a.pctGanados ?? '—'}% ganadas`, colorL(a.realizado));
     const todas = [...(p.lista || []).map((t) => ({ ...t, de: 'Pipe' })), ...(a.lista || []).map((t) => ({ ...t, de: t.enviadoPor || 'Alejandro' }))]
       .filter((t) => !t.prueba).sort((u, v) => String(v.abiertaEn || v.fecha).localeCompare(String(u.abiertaEn || u.fecha)));
     const fila = (t) => [t.fecha || '—', t.de, t.nombre || '', `${t.corto ?? ''}/${t.largo ?? ''}`, t.precioEntrada ?? '—', t.precioSalida ?? '—',
@@ -2243,14 +2255,200 @@ async function cargarLibroManual() {
   } catch (e) { $('man-kpis').innerHTML = `<div style="color:var(--red)">No se pudo cargar: ${e.message}</div>`; }
 }
 
-Object.assign(TABS, { 'libro-hoja': () => cargarHojaLibro(true), 'libro-comparar': cargarComparar, 'libro-senales': cargarLibroSenales, 'libro-ironballs': cargarLibroIronBalls, 'libro-manual': cargarLibroManual, 'libro-us500': cargarLibroUs500, 'libro-fondeo': cargarLibroFondeo, 'libro-fondeosim': () => {} });
+// ══ DASHBOARD COMÚN DE LOS LIBROS (29-dic-2026) ═══════════════════════════════════════════════════════════════════
+// Guillermo: "la bitacora de dinero real tasty tiene un dashboard. toma esa como base y organiza las bitacoras de opciones y de
+// futuros... que sean similares". Mismo esquema del Dashboard de la Tasty real (public/index.html, loadDashboard): el filtro,
+// seis tarjetas (saldo, P&L hoy, P&L realizado, Win Rate, Profit Factor y Max Drawdown), la Curva de Capital con sus tres
+// desplegables (Bar/Line · By Daily/Weekly/Monthly · Acumulado/Periodo) y, lado a lado, Posiciones Abiertas y Últimas Operaciones.
+// Todo sale de /api/libros/filas, las MISMAS filas del Calendario, el Historial y los Reportes: no hay una segunda cuenta de nada
+// (las cifras cuadran con las del servidor: saldo, P&L de hoy, comisiones y peor racha del Robot SPX, medidas el 29-dic).
+// Lo propio de cada libro (interruptores y tarjetas por estrategia, por profe, por cuenta con las barras de MFFU) va debajo.
+// Única diferencia con la Tasty real: «P&L Hoy» en lugar de «P&L Total» (en la demo el total sería igual al realizado).
+// El filtro de grupo es el MISMO de las hojas del libro (LH.grupos): lo que marcas aquí vale en Calendario, Historial, etc. La cuenta
+// REAL de MFFU no entra en «Todos» (como en las hojas). Con el filtro, el Saldo sigue siendo el del libro completo (igual que el
+// Net Liq de la Tasty real) y todo lo demás sigue la selección; la curva pasa a ser el P&L de la selección desde $0.
+const DC_NOMBRE = { robot: 'Robot SPX', senales: 'Señales Sigma', ironballs: 'Iron Balls', fondeo: 'Futuros fondeo' };
+const DC = {}, DC_EXTRA = {}, DC_CER = {};
+const dcEst = (libro) => (DC[libro] = DC[libro] || { chtype: 'bar', period: 'daily', tipo: 'acumulado' });
+const dcR2 = (v) => Math.round(v * 100) / 100;
+
+async function cargarDashboardL(libro) {
+  const c = $('dc-' + libro);
+  if (!c) return;
+  if (!c.innerHTML.trim()) c.innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  try {
+    // /api/libros trae lo que las filas no dicen: lo disponible (margen) y la meta del día del Robot SPX
+    const [x, res] = await Promise.all([filasDeLibro(libro, true), fetch('/api/libros').then((r) => r.json()).catch(() => null)]);
+    const r = res && Array.isArray(res.libros) ? res.libros.find((l) => l.libro === DC_NOMBRE[libro]) : null;
+    DC_EXTRA[libro] = r ? { disponible: r.disponible, metaDia: r.metaDia, metaAlcanzada: r.metaAlcanzada } : {};
+    pintarDashboardL(x, DC_EXTRA[libro]);
+  } catch (e) {
+    c.innerHTML = `<div class="error-box">No se pudo cargar el Dashboard de ${escL(LIBROS[libro].nombre)}: ${escL(e.message)}</div>`;
+  }
+}
+
+// El período de una operación para la curva: su día de sesión, la semana (el lunes que la abre) o el mes
+function dcClave(dia, periodo) {
+  if (periodo === 'monthly') return dia.slice(0, 7);
+  if (periodo === 'weekly') { const d = new Date(dia + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); }
+  return dia;
+}
+function dcEtiqueta(clave, periodo) {
+  const d = new Date((clave.length === 7 ? clave + '-15' : clave) + 'T12:00:00');
+  if (periodo === 'monthly') return d.toLocaleDateString('es-CO', { month: 'short', year: '2-digit' });
+  if (periodo === 'weekly') return 'Sem ' + d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+  return d.toLocaleDateString('es-CO', { month: 'short', day: 'numeric' });
+}
+function dcSerie(cer, est, base) {
+  const por = {};
+  cer.forEach((f) => { const k = dcClave(f.dia, est.period); por[k] = (por[k] || 0) + f.neto; });
+  const claves = Object.keys(por).sort();
+  let run = base;
+  const vals = claves.map((k) => (est.tipo === 'acumulado' ? dcR2((run += por[k])) : dcR2(por[k])));
+  return { claves, vals, etiquetas: claves.map((k) => dcEtiqueta(k, est.period)) };
+}
+
+function pintarDashboardL(x, extra) {
+  const libro = x.clave, c = $('dc-' + libro);
+  if (!c) return;
+  extra = extra || {};
+  const L = LIBROS[libro], est = dcEst(libro);
+  // el filtro de grupo (el mismo de las hojas); la cuenta real de MFFU solo entra si se marca ella
+  const grupos = [...new Set(x.filas.map((f) => f.grupo).filter(Boolean))].sort();
+  LH.grupos = LH.grupos.filter((g) => grupos.includes(g));
+  const simulados = grupos.filter((g) => !esGrupoReal(g));
+  if (!LH.grupos.some(esGrupoReal) && LH.grupos.length === simulados.length) LH.grupos = [];   // todas marcadas = Todos
+  const filtrado = LH.grupos.length > 0;
+  const filas = x.filas.filter((f) => (filtrado ? LH.grupos.includes(f.grupo) : !esGrupoReal(f.grupo)));
+  const cerradas = cerradosL(filas);
+  const cer = cerradas.filter((f) => typeof f.neto === 'number').sort((a, b) => String(a.cerradaAt).localeCompare(String(b.cerradaAt)));
+  const sinAsentar = cerradas.length - cer.length;
+
+  // ── las seis tarjetas ──
+  const real = dcR2(cer.reduce((a, f) => a + f.neto, 0)), com = dcR2(cer.reduce((a, f) => a + (f.comisiones || 0), 0));
+  const hoyL = cer.filter((f) => f.dia === x.hoy), pHoy = dcR2(hoyL.reduce((a, f) => a + f.neto, 0));
+  const gan = cer.filter((f) => f.neto > 0), per = cer.filter((f) => f.neto < 0);
+  const wr = cer.length ? +(100 * gan.length / cer.length).toFixed(1) : null;
+  const gp = gan.reduce((a, f) => a + f.neto, 0), gl = Math.abs(per.reduce((a, f) => a + f.neto, 0));
+  const pf = cer.length ? (gl > 0 ? gp / gl : gp > 0 ? Infinity : null) : null;
+  let acum = 0, pico = 0, caida = 0;   // peor caída del P&L acumulado, operación por operación (la misma «peor racha» que calcula el servidor)
+  cer.forEach((f) => { acum += f.neto; if (acum > pico) pico = acum; if (pico - acum > caida) caida = pico - acum; });
+  // el % se mide sobre el capital de lo marcado: en futuros cada cuenta arriesga lo mismo ($2.000), así que una cuenta sola no se mide contra $14.000
+  const nSim = simulados.length || 1, nSel = LH.grupos.filter((g) => !esGrupoReal(g)).length;
+  const capSel = libro === 'fondeo' && filtrado ? (x.capital / nSim) * (nSel || 1) : x.capital;
+  const ddPct = capSel + pico > 0 ? (100 * caida) / (capSel + pico) : 0;
+  const pctSaldo = x.capital ? (100 * (x.saldo - x.capital)) / x.capital : 0;
+  const subSaldo = `${fp(pctSaldo)} sobre ${fa$(x.capital)}` + (libro === 'fondeo' ? ` · ${nSim} cuentas` : '')
+    + (extra.disponible != null && dcR2(extra.disponible) !== dcR2(x.saldo) ? ` · disponible ${fa$(extra.disponible)}` : '') + (filtrado ? ' · libro completo' : '');
+  const metaTxt = libro === 'robot' && !filtrado && extra.metaDia != null ? ` · ${extra.metaAlcanzada ? '✔ meta del día alcanzada' : 'meta del día ' + fa$(extra.metaDia)}` : '';
+  const kpis = [
+    kpiCard('Saldo', fa$(x.saldo), subSaldo, cc(x.saldo - x.capital)),
+    kpiCard('P&L Hoy', f$(pHoy), `${hoyL.length} operaci${hoyL.length === 1 ? 'ón' : 'ones'} hoy${metaTxt}`, cc(pHoy)),
+    kpiCard('P&L Realizado', f$(real), `${cer.length} operaciones · comisiones ${fa$(com)}${sinAsentar ? ` · ${sinAsentar} sin asentar` : ''}`, cc(real)),
+    kpiCard('Win Rate', wr == null ? '—' : wr + '%', wr == null ? 'sin operaciones cerradas' : benchmark(wr, '≥55% ✓', '<55% ✗', 55), wr == null ? 'dim' : wr >= 55 ? 'pos' : 'neg'),
+    kpiCard('Profit Factor', pf == null ? '—' : pf === Infinity ? '∞' : pf.toFixed(2) + 'x',
+      pf == null ? 'sin operaciones cerradas' : pf === Infinity ? 'sin pérdidas todavía' : benchmark(pf, '≥1.5x ✓', '<1.5x ✗', 1.5), pf == null ? 'dim' : pf >= 1.5 ? 'pos' : 'neg'),
+    kpiCard('Max Drawdown', caida ? f$(-caida) : '$0.00', caida ? `-${ddPct.toFixed(1)}% desde pico` : 'sin caída', caida ? 'neg' : 'dim'),
+  ].join('');
+
+  // ── la curva de capital y sus tres desplegables ──
+  const base = filtrado ? 0 : x.capital;
+  DC_CER[libro] = { cer, base };
+  const menu = (campo, items) => { const id = `dd-${campo}-dc-${libro}`, actual = est[campo];
+    return `<div class="c-dd" id="${id}"><button class="c-dd-btn" onclick="dcToggle('${id}')"><span>${(items.find((i) => i[0] === actual) || items[0])[1]}</span> &#9662;</button>`
+      + `<div class="c-dd-menu" id="${id}-menu" data-dc="1">${items.map(([v, , t]) => `<div class="c-dd-item" onclick="dcSet('${libro}','${campo}','${v}')"><span class="c-dd-chk" style="opacity:${v === actual ? 1 : 0}">&#10003;</span>${t}</div>`).join('')}</div></div>`; };
+  const desplegables = menu('chtype', [['bar', 'Bar', 'BAR'], ['line', 'Line', 'LINE']])
+    + menu('period', [['daily', 'By Daily', 'DAILY'], ['weekly', 'By Weekly', 'WEEKLY'], ['monthly', 'By Monthly', 'MONTHLY']])
+    + menu('tipo', [['acumulado', 'Acumulado', 'ACUMULADO'], ['periodo', 'Periodo', 'PERIODO']]);
+  const rango = cer.length ? `${cer[0].dia} → ${cer[cer.length - 1].dia}` : '';
+
+  // ── posiciones abiertas y últimas operaciones ──
+  const ab = abiertasL(filas).sort((a, b) => String(b.abiertaAt).localeCompare(String(a.abiertaAt)));
+  const conLat = ab.filter((f) => f.latente != null), lat = dcR2(conLat.reduce((a, f) => a + f.latente, 0));
+  const fila = (f, der, cls, fecha) => `<div class="stat-row"><div><span class="td-bright" style="font-size:12px;">${escL(f.descripcion)}</span><span class="dim" style="font-size:10px;margin-left:6px;">${escL(f.grupo)}</span><span class="dim" style="font-size:10px;margin-left:6px;">${fecha}</span></div><div class="${cls} td-mono" style="font-size:12px;">${der}</div></div>`;
+  const listaAb = ab.length ? ab.slice(0, 8).map((f) => fila(f, f.latente == null ? '—' : f$(f.latente), cc(f.latente), fDateShort(f.abiertaAt))).join('')
+      + (ab.length > 8 ? `<div class="dim" style="font-size:11px;padding-top:8px;">+${ab.length - 8} más: están todas en la hoja Posiciones</div>` : '')
+    : '<div class="dim" style="font-size:12px;padding:4px 0;">Sin posiciones abiertas</div>';
+  const rec = cer.slice(-8).reverse();
+  const listaRec = rec.length ? rec.map((f) => fila(f, f$(f.neto), cc(f.neto), horaL(f.cerradaAt))).join('') : '<div class="dim" style="font-size:12px;">Sin operaciones recientes</div>';
+
+  c.innerHTML = (grupos.length > 1 ? `<div class="filters" style="align-items:center;">${filtroGruposL(grupos, L, rotuloGrupoL(libro), 'dcGrupo')}</div>` : '')
+    + `<div class="kpi-row cols-6">${kpis}</div>`
+    + `<div class="card" style="margin-bottom:16px;"><div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">`
+    + `<span>Curva de Capital <span style="color:var(--blue);font-size:10px;margin-left:6px;">${rango}</span><span style="color:var(--muted);font-size:10px;margin-left:6px;">${filtrado ? 'P&amp;L de lo marcado, desde $0' : 'capital ' + fa$(x.capital) + ' + P&amp;L realizado'}</span></span>`
+    + `<div style="display:flex;gap:6px;align-items:center;">${desplegables}</div></div>`
+    + `<div class="card-body chart-wrap"><canvas id="dc-chart-${libro}" height="240"></canvas></div></div>`
+    + `<div class="grid-2b"><div class="card"><div class="card-header"><span>Posiciones Abiertas${ab.length ? ` <span style="color:var(--blue);font-size:10px;margin-left:6px;">${ab.length}</span>` : ''}${conLat.length ? `<span style="color:var(--muted);font-size:10px;margin-left:8px;text-transform:none;letter-spacing:0;">latente <b class="${cc(lat)}">${f$(lat)}</b></span>` : ''}</span></div><div class="card-body">${listaAb}</div></div>`
+    + `<div class="card"><div class="card-header">Últimas Operaciones</div><div class="card-body">${listaRec}</div></div></div>`;
+  dcDibujar(libro);
+}
+
+function dcDibujar(libro) {
+  const key = 'dc_' + libro;
+  if (S.charts[key]) { S.charts[key].destroy(); delete S.charts[key]; }
+  const cv = $('dc-chart-' + libro), d = DC_CER[libro];
+  if (!cv || !d || typeof Chart === 'undefined') return;
+  const est = dcEst(libro), cer = d.cer, base = d.base;
+  if (!cer.length) { cv.parentElement.innerHTML = '<div class="dim" style="font-size:12px;padding:8px 0;">Todavía no hay operaciones cerradas para dibujar.</div>'; return; }
+  const s = dcSerie(cer, est, base), acum = est.tipo === 'acumulado', linea = est.chtype === 'line';
+  const arriba = (v) => (acum ? v >= base : v >= 0);   // verde si el acumulado está sobre el capital de partida (o el período ganó)
+  const datasets = [{ label: 'Capital', data: s.vals,
+    backgroundColor: linea ? 'rgba(19,214,143,.15)' : (cx) => (arriba(s.vals[cx.dataIndex]) ? 'rgba(19,214,143,.8)' : 'rgba(240,79,90,.8)'),
+    borderColor: linea ? '#13d68f' : (cx) => (arriba(s.vals[cx.dataIndex]) ? '#13d68f' : '#f04f5a'),
+    borderWidth: linea ? 2 : 0, borderRadius: linea ? 0 : 3, fill: linea, tension: 0.3, pointRadius: 0, pointHoverRadius: 5, type: est.chtype }];
+  if (acum) datasets.push({ label: 'Capital Inicial', data: Array(s.vals.length).fill(base), borderColor: 'rgba(245,200,66,.35)', borderWidth: 1, borderDash: [6, 4], fill: false, pointRadius: 0, type: 'line' });
+  S.charts[key] = new Chart(cv.getContext('2d'), {
+    type: est.chtype, data: { labels: s.etiquetas, datasets },
+    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { display: false },
+        tooltip: { backgroundColor: '#13161e', borderColor: '#1f2433', borderWidth: 1, titleColor: '#8b96a8', bodyColor: '#c9d3e0',
+          callbacks: { label: (cx) => { if (cx.parsed.y == null || cx.dataset.label === 'Capital Inicial') return null; const v = cx.parsed.y;
+            if (acum && base) { const dif = v - base; return ` ${usdL(v)}  (${dif >= 0 ? '+' : '-'}${fa$(dif)})`; }
+            return ' ' + f$(v); } } } },
+      scales: { x: { ticks: { color: '#4e5a70', font: { family: 'JetBrains Mono', size: 10 }, maxTicksLimit: 12 }, grid: { color: 'rgba(255,255,255,.04)' } },
+        y: { ticks: { color: '#4e5a70', font: { family: 'JetBrains Mono', size: 10 }, callback: (v) => '$' + Math.round(v).toLocaleString() }, grid: { color: 'rgba(255,255,255,.04)' } } } } });
+}
+
+function dcToggle(id) {
+  const m = $(id + '-menu');
+  if (!m) return;
+  document.querySelectorAll('.c-dd-menu[data-dc]').forEach((o) => { if (o !== m) o.style.display = 'none'; });
+  m.style.display = m.style.display === 'block' ? 'none' : 'block';
+}
+document.addEventListener('click', (e) => { if (!e.target.closest || !e.target.closest('.c-dd')) document.querySelectorAll('.c-dd-menu[data-dc]').forEach((m) => { m.style.display = 'none'; }); });
+// repintar con lo que ya está en memoria (cambiar un desplegable o el filtro no vuelve a pedir nada al servidor)
+function dcRepintar(libro) {
+  const x = LH.datos && LH.datos.libros.find((l) => l.clave === libro);
+  if (x && !x.error) pintarDashboardL({ ...x, hoy: LH.datos.hoy }, DC_EXTRA[libro]);
+  if (libro === 'fondeo') pintarTarjetasFondeo();
+}
+function dcSet(libro, campo, valor) { dcEst(libro)[campo] = valor; dcRepintar(libro); }
+function dcGrupo(g) { LH.grupos = g === '' ? [] : LH.grupos.includes(g) ? LH.grupos.filter((x) => x !== g) : [...LH.grupos, g]; LH.dia = null; dcRepintar(libroActual); }
+
+// 29-dic: el Dashboard de Señales Sigma e Iron Balls carga primero el bloque común y luego lo propio del libro; el select de profes
+// de Señales sigue llamando solo a cargarLibroSenales (no repinta el bloque común)
+Object.assign(TABS, { 'libro-hoja': () => cargarHojaLibro(true), 'libro-comparar': cargarComparar, 'libro-senales': () => { cargarDashboardL('senales'); return cargarLibroSenales(); }, 'libro-ironballs': () => { cargarDashboardL('ironballs'); return cargarLibroIronBalls(); }, 'libro-manual': cargarLibroManual, 'libro-us500': cargarLibroUs500, 'libro-fondeo': cargarLibroFondeo, 'libro-fondeosim': () => {} });
 // 8-dic-2026: Dashboard del libro Futuros fondeo — una tarjeta por cuenta (saldo, ganancia, aciertos, fase); clic = sus hojas
+// 29-dic-2026: lo último que trajeron /api/fondeo-demo y /api/mffu-real, para repintar las tarjetas al filtrar sin volver a pedirlo
+let FD_CACHE = null;
 async function cargarLibroFondeo() {
+  cargarDashboardL('fondeo');   // 29-dic: el bloque común (KPIs, curva, abiertas y últimas); las tarjetas por cuenta quedan debajo
   const k = $('fd-kpis'); if (!k) return;
   try {
-    const d = await (await fetch('/api/fondeo-demo')).json(), ini = d.config?.saldoInicial || 50000;
+    const d = await (await fetch('/api/fondeo-demo')).json();
+    let r = null; try { r = await (await fetch('/api/mffu-real')).json(); } catch (e) { /* sin cuenta real: solo las simuladas */ }
+    FD_CACHE = { d, r };
+    pintarTarjetasFondeo();
+  } catch (e) { k.innerHTML = `<div style="color:var(--red);font-size:12px">No se pudo leer la prueba de fondeo: ${escL(e.message)}</div>`; }
+}
+function pintarTarjetasFondeo() {
+  const k = $('fd-kpis'); if (!k || !FD_CACHE) return;
+  try {
+    const d = FD_CACHE.d, ini = d.config?.saldoInicial || 50000;
     const corto = { A: 'A · PB-15', B: 'B · PB-15+5', C: 'C · PB-Manual', D: 'D1 · CIAR-5', D2: 'D2 · CIAR-2', D4: 'D4 · CIAR-2 Filtro', D1MNQ: 'D1 MNQ · CIAR-5' };
-    k.innerHTML = (d.cuentas || []).map((c) => { const g = corto[c.id] || c.id, v = c.saldoVivo ?? c.saldo;
+    // 29-dic: los botones de cuenta del Dashboard (los mismos de las hojas) también filtran estas tarjetas; sin marcar ninguna se ven todas
+    const ver = (g) => !LH.grupos.length || LH.grupos.includes(g);
+    k.innerHTML = (d.cuentas || []).filter((c) => ver(corto[c.id] || c.id)).map((c) => { const g = corto[c.id] || c.id, v = c.saldoVivo ?? c.saldo;
       const cfg = d.config || {}, hoyPnl = (c.hoy?.pnl || 0) + (c.hoy?.abiertas || []).reduce((a, x) => a + (x.usd || 0), 0);
       const barra = (txt, val, tope, malo) => { const pct = tope ? Math.max(0, Math.min(100, 100 * val / tope)) : 0, col = malo ? (pct > 80 ? 'var(--red)' : pct > 50 ? '#f59e0b' : 'var(--green)') : (pct >= 100 ? 'var(--green)' : '#60a5fa');
         return `<div style="font-size:10px;color:var(--muted);margin-top:5px;display:flex;justify-content:space-between"><span>${txt}</span><span>${usdL(val)} / ${usdL(tope)}</span></div><div style="height:6px;background:var(--border);border-radius:3px"><div style="height:6px;width:${pct.toFixed(0)}%;background:${col};border-radius:3px"></div></div>`; };
@@ -2274,8 +2472,8 @@ async function cargarLibroFondeo() {
         + `<div class="kpi-val" style="color:${colorL(v - ini)}">${usdL(v)}</div><div class="kpi-sub">${escL(c.nombre || '')}<br>${sgL(ganF)}${fond ? ' en la fondeada' + (c.retirado ? ' (con lo retirado)' : '') : ''} · ${c.trades ?? 0} operaciones${c.aciertoPct != null ? ' · ' + c.aciertoPct + '% ganadas' : ''} · ${escL(c.fase || '')}</div>${cumple}</div>`; }).join('');
     // 21-dic: la cuenta REAL de MFFU (Tradovate, reportes CSV) en su propia tarjeta, primero
     try {
-      const r = await (await fetch('/api/mffu-real')).json();
-      if (r && r.ok) {
+      const r = FD_CACHE.r;
+      if (r && r.ok && ver('R · MFFU real')) {
         const R = r.reglas || {}, barraR = (txt, val, tope, malo) => { const pct = tope ? Math.max(0, Math.min(100, 100 * val / tope)) : 0, col = malo ? (pct > 80 ? 'var(--red)' : pct > 50 ? '#f59e0b' : 'var(--green)') : (pct >= 100 ? 'var(--green)' : '#60a5fa');
           return `<div style="font-size:10px;color:var(--muted);margin-top:5px;display:flex;justify-content:space-between"><span>${txt}</span><span>${usdL(val)} / ${usdL(tope)}</span></div><div style="height:6px;background:var(--border);border-radius:3px"><div style="height:6px;width:${pct.toFixed(0)}%;background:${col};border-radius:3px"></div></div>`; };
         const g = 'R · MFFU real', gan = r.ganancia || 0;
@@ -5703,8 +5901,6 @@ async function loadDemoTastyTradier() {
     const [r, ejT, ejF] = await Promise.all([api('/api/libros/robot'), api('/api/tendencia/ejecutor').catch(() => ({})),
       api('/api/robot/ejecutor').catch(() => ({}))]);
     const c = r.cuenta || {}, esp = (r.espejo && r.espejo.porEstrategia) || [];
-    const resultado = (c.saldo ?? c.capital ?? 0) - (c.capital ?? 0);
-    const wr = c.cerrados ? Math.round((c.ganadores || 0) / c.cerrados * 100) + '%' : '—';
     const dondeEj = (fam) => ((fam === 'TENDENCIA' ? ejT.modo : (ejF.familias || {})[fam]) === 'tasty_demo' ? 'demo TastyTrade' : 'Tradier (no opera)');
     const NOM = { TENDENCIA: 'Direccional', REVERSION: 'Reversión', NEUTRAL: 'Iron Condor', MEDIODIA: 'Mediodía', BOT_B: 'Bot B (opciones)' };
     const porE = {};
@@ -5720,14 +5916,9 @@ async function loadDemoTastyTradier() {
         + (e && e.cerrados ? `<div class="kpi-sub" style="font-size:10px">incluye ${e.cerrados} copiados de Tradier (espejo, hasta el 1-dic)</div>` : '')
         + `</div>`;
     }).join('');
-    box.innerHTML = `<div class="kpi-row cols-5">${[
-      kpiCard('Saldo', fa$(c.saldo ?? c.capital ?? 0), `${f$(resultado)} sobre ${fa$(c.capital ?? 0)}`, cc(resultado)),
-      kpiCard('Hoy', f$(c.pnlHoy || 0), c.metaDia != null ? (c.metaAlcanzada ? `✔ meta del día ${fa$(c.metaDia)} alcanzada` : `meta del día ${fa$(c.metaDia)}`) : `${c.cerradosHoy || 0} cerrados hoy`, cc(c.pnlHoy || 0)),
-      kpiCard('Disponible', fa$(c.disponible ?? 0), `${fa$(c.reservado ?? 0)} en ${c.abiertos || 0} abierta(s)`, 'dim'),
-      kpiCard('Trades cerrados', c.cerrados || 0, `aciertos ${wr} · comisiones ${fa$(c.comisiones || 0)}`, 'dim'),
-      kpiCard('Peor racha', c.maxDrawdown ? '-' + fa$(c.maxDrawdown) : '$0', 'caída máxima del saldo', c.maxDrawdown ? 'neg' : 'dim'),
-    ].join('')}</div>`
-      + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px">${tarjetas}</div>`
+    // 29-dic-2026: la fila de 5 KPIs (saldo, hoy, disponible, trades, peor racha) pasó al bloque común de arriba (dc-robot);
+    // aquí queda solo lo propio del Robot SPX: una tarjeta por estrategia
+    box.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">${tarjetas}</div>`
       + `<div style="font-size:10px;color:var(--muted);margin-top:8px">Detalle de cada operación en Historial, Calendario y Reportes (filtro por estrategia arriba de cada hoja).</div>`;
     return;
   } catch (e) {
@@ -5758,10 +5949,12 @@ async function loadDashboardTradier() {
   // fallo del resto del Dashboard no los deje con el spinner.
   loadSwitchesTradier();
   loadDemoTastyTradier();
+  cargarDashboardL('robot');   // 29-dic-2026: el bloque común (KPIs, curva, abiertas y últimas) del libro Robot SPX
   // 10-dic-2026: lo de abajo (KPIs, curva y tablas de la cuenta de Tradier) se esconde: Tradier no responde desde el
   // 1-dic y salía vacío. El Dashboard es ahora el libro del demo (loadDemoTastyTradier). El código queda.
-  const pd = $('panel-dashboard');
-  if (pd) [...pd.children].slice(2).forEach((el) => { el.style.display = 'none'; });
+  // 29-dic: el viejo va envuelto en #dash-viejo (antes se escondían los hijos desde el 3.º, y ahora hay uno más arriba)
+  const viejo = $('dash-viejo');
+  if (viejo) viejo.style.display = 'none';
   if (!window.DASH_TRADIER_VIEJO) return;
   try {
     const [bp, curveData, txData, posData] = await Promise.all([
