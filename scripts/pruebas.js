@@ -1907,7 +1907,7 @@ async function humoMnq(base) {
 // final, para que el hueco se vea en vez de suponerse tapado.
 async function humoPost(base = BASE) {
   seccion(`Humo: POST con efectos, contra ${base}`);
-  const cubiertos = new Set(['/api/spx/sigma-levels']);
+  const cubiertos = new Set(['/api/spx/sigma-levels', '/api/capas/discord', '/api/capas/bola8']);
 
   // Valores realistas a proposito: con basura, el filtro de cordura la rechaza
   // antes de llegar al codigo que se quiere probar y la prueba pasaria en falso.
@@ -1965,6 +1965,48 @@ async function humoPost(base = BASE) {
     } catch (e) {
       chequear('la lectura de prueba se borro del historial', false, e.message);
     }
+  }
+
+  // 31-dic: completar la curva de la Bola 8 guardada (POST /api/capas/bola8). Día inventado (2001-02-03): se escribe, se lee y se borra. La
+  // misma ruta que usa el capturador en vivo para guardar la Bola 8 (limpiarBola8) y la puerta nueva: si alguna devolviera 500 se vería aquí.
+  {
+    const dia = '2001-02-03', at = `${dia}T10:01:00-05:00`;
+    const fsH = require('fs'), pathH = require('path');
+    const rutaDia = (x) => pathH.join(__dirname, '..', 'capas', dia + x);
+    const borrar = () => ['.jsonl', '.jsonl.bola8.bak', '.jsonl.tmp'].forEach((x) => { try { fsH.rmSync(rutaDia(x), { force: true }); } catch { /* no estaba */ } });
+    const pj = async (ruta, cuerpo) => {
+      try {
+        const r = await fetch(base + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(20000) });
+        return { st: r.status, j: await r.json().catch(() => null) };
+      } catch (e) { return { st: null, j: null, err: e.message }; }
+    };
+    const leer = async () => { try { return (await (await fetch(`${base}/api/capas?fecha=${dia}`, { signal: AbortSignal.timeout(20000) })).json()).registros || []; } catch { return null; } };
+    const informe = { sesgo: 'bearish', fuerza: 0.47, objetivo1: 7350, objetivo2: 7400, calls: 7350, puts: 7350, precio: 7355.83 };
+    const curva = [[7285, 0.1], [7300, 0.4], [7315, 0.7], [7330, 0.9], [7345, 1], [7360, 0.8]];
+    borrar();
+    try {
+      const a = await pj('/api/capas/discord', { at, spx: 7355.16, bola8: informe });
+      chequear('POST /api/capas/discord guarda una Bola 8 sin curva', a.st === 200 && !!(a.j && a.j.ok), `HTTP ${a.st} ${a.err || ''}`);
+      const mal = await pj('/api/capas/bola8', { fecha: 'x' });
+      chequear('POST /api/capas/bola8 sin fecha ni lecturas responde 400', mal.st === 400, `HTTP ${mal.st}`);
+      const sinDia = await pj('/api/capas/bola8', { fecha: '2001-02-04', lecturas: [] });
+      chequear('...y de un día sin capas responde 404', sinDia.st === 404, `HTTP ${sinDia.st}`);
+      const seco = await pj('/api/capas/bola8', { fecha: dia, probar: true, lecturas: [{ at, bola8: { ...informe, curva } }] });
+      const tras = await leer();
+      chequear('con probar:true dice lo que haría (1 curva) y no escribe nada',
+        seco.st === 200 && seco.j.completadas.length === 1 && !!tras && tras.length === 1 && !((tras[0].bola8 || {}).curva || []).length, `HTTP ${seco.st} ${JSON.stringify(seco.j)}`);
+      const real = await pj('/api/capas/bola8', { fecha: dia, lecturas: [{ at, bola8: { ...informe, curva } }] });
+      const fin = await leer();
+      chequear('completa la curva del informe guardado, sin agregar registros y sin cambiar el resto',
+        real.st === 200 && real.j.completadas.length === 1 && !!fin && fin.length === 1 && fin[0].bola8.curva.length === curva.length && fin[0].bola8.objetivo1 === 7350 && fin[0].spx === 7355.16,
+        `HTTP ${real.st} ${JSON.stringify(real.j)}`);
+      const otra = await pj('/api/capas/bola8', { fecha: dia, lecturas: [{ at, bola8: { ...informe, curva: [[1, 0.5], [2, 0.5]] } }] });
+      const fin2 = await leer();
+      chequear('repetirla con otra curva no pisa la que ya está guardada',
+        otra.st === 200 && otra.j.completadas.length === 0 && !!fin2 && fin2[0].bola8.curva.length === curva.length, `HTTP ${otra.st} ${JSON.stringify(otra.j)}`);
+      chequear('dejó la copia del día de antes de tocarlo (.bola8.bak), sin la curva',
+        fsH.existsSync(rutaDia('.jsonl.bola8.bak')) && !((JSON.parse(fsH.readFileSync(rutaDia('.jsonl.bola8.bak'), 'utf8').split('\n')[0]).bola8 || {}).curva || []).length);
+    } finally { borrar(); }
   }
 
   // Censo de lo que sigue sin cubrir. No falla el push: solo lo hace visible,
@@ -3573,6 +3615,66 @@ seccion('Respaldo de velas: las de 1 min armadas leyendo un gráfico de 2 min (s
   }
 }
 
+seccion('Capas de Discord: la curva de la Bola 8 guardada sin curva se completa sin duplicar ni pisar (src/capas_bola8.js, 31-dic)');
+{
+  const cb = require('../src/capas_bola8');
+  const fsB = require('fs'), pathB = require('path');
+  const informe = (extra = {}) => ({ sesgo: 'bearish', fuerza: 0.47, objetivo1: 7350, objetivo2: 7400, calls: 7350, puts: 7350, precio: 7355.83, ...extra });
+  const curva = [[7285, 0.1], [7300, 0.4], [7315, 0.7], [7330, 0.9], [7345, 1], [7360, 0.8]];
+  const H1 = '2026-12-29T10:01:00-05:00', H2 = '2026-12-29T10:17:00-05:00', H3 = '2026-12-29T10:32:00-05:00';
+  const reg = (at, bola8) => ({ at, spx: 7400, bola8, tradytics: { sentimiento: 'bullish' } });
+
+  // la forma guardada (la usa también el POST de siempre)
+  chequear('Bola 8 guardada: sin sesgo ni objetivo no hay informe',
+    cb.limpiarBola8(null) === null && cb.limpiarBola8({}) === null && cb.limpiarBola8({ fuerza: 0.5 }) === null && cb.limpiarBola8('texto') === null);
+  const lim = cb.limpiarBola8({ ...informe({ sesgo: 'raro' }), fuerza: 'x', curva: [[7300, 0.5], [null, 1], ['a', 2], null, [7310]] });
+  chequear('Bola 8 guardada: un sesgo fuera de la lista y un texto donde va un número quedan en null; la curva solo conserva los puntos válidos',
+    lim.sesgo === null && lim.fuerza === null && lim.objetivo1 === 7350 && JSON.stringify(lim.curva) === '[[7300,0.5]]', JSON.stringify(lim));
+  chequear('Bola 8 guardada: la curva se corta en 120 puntos y sin curva queda []',
+    cb.limpiarBola8({ ...informe(), curva: Array.from({ length: 300 }, (_, i) => [7000 + i, 0.5]) }).curva.length === 120 && cb.limpiarBola8(informe()).curva.length === 0);
+
+  // completar
+  const dia = [reg(H1, informe({ curva: [] })), reg(H2, informe({ objetivo1: 7360, curva })), reg(H3, null)];
+  const copia = JSON.stringify(dia);
+  const r = cb.completarCurvas(dia, [{ at: H1, bola8: informe({ curva }) }]);
+  chequear('Completar curva: el informe sin curva la recibe, y el registro conserva todo lo demás (SPX, Tradytics, objetivos)',
+    r.completadas.length === 1 && r.completadas[0] === '2026-12-29T10:01:00' && JSON.stringify(r.registros[0].bola8.curva) === JSON.stringify(curva)
+    && r.registros[0].spx === 7400 && r.registros[0].tradytics.sentimiento === 'bullish' && r.registros[0].bola8.objetivo1 === 7350 && r.registros.length === 3, JSON.stringify(r.completadas));
+  chequear('Completar curva: no toca los otros registros (mismos objetos) ni muta los de entrada', r.registros[1] === dia[1] && r.registros[2] === dia[2] && JSON.stringify(dia) === copia);
+  const otra = cb.completarCurvas(r.registros, [{ at: H1, bola8: informe({ curva }) }]);
+  chequear('Completar curva: repetir la misma lectura no cambia nada (queda como «ya tiene curva»)',
+    otra.completadas.length === 0 && otra.descartadas.length === 1 && otra.descartadas[0].motivo === 'ya tiene curva' && otra.registros[0] === r.registros[0]);
+  const pisa = cb.completarCurvas(dia, [{ at: H2, bola8: informe({ objetivo1: 7360, curva: [[1, 0.5], [2, 0.5]] }) }]);
+  chequear('Completar curva: nunca pisa una curva que ya existe, aunque la lectura nueva sea otra',
+    pisa.completadas.length === 0 && pisa.descartadas[0].motivo === 'ya tiene curva' && JSON.stringify(pisa.registros[1].bola8.curva) === JSON.stringify(curva));
+  const otroInforme = cb.completarCurvas(dia, [{ at: H1, bola8: informe({ objetivo1: 7000, curva }) }]);
+  chequear('Completar curva: si la hora apunta a OTRO informe (objetivo, sesgo o precio distintos) no se toca',
+    otroInforme.completadas.length === 0 && /no es el mismo informe/.test(otroInforme.descartadas[0].motivo) && otroInforme.registros[0].bola8.curva.length === 0
+    && cb.completarCurvas(dia, [{ at: H1, bola8: informe({ sesgo: 'bullish', curva }) }]).completadas.length === 0
+    && cb.completarCurvas(dia, [{ at: H1, bola8: informe({ precio: 7300, curva }) }]).completadas.length === 0);
+  const sinCurva = cb.completarCurvas(dia, [{ at: H1, bola8: informe() }]);
+  const sinInforme = cb.completarCurvas(dia, [{ at: H1, bola8: null }]);
+  const sinHora = cb.completarCurvas(dia, [{ at: '2026-12-29T10:02:00-05:00', bola8: informe({ curva }) }]);
+  const sinBola = cb.completarCurvas(dia, [{ at: H3, bola8: informe({ curva }) }]);
+  chequear('Completar curva: sin curva en la lectura, sin informe, hora sin registro y registro sin Bola 8 se descartan con su motivo y no cambian nada',
+    [sinCurva, sinInforme, sinHora, sinBola].every((x) => x.completadas.length === 0 && x.descartadas.length === 1 && JSON.stringify(x.registros) === copia)
+    && /no trae curva/.test(sinCurva.descartadas[0].motivo) && /no trae el informe/.test(sinInforme.descartadas[0].motivo)
+    && /ningún registro con esa hora/.test(sinHora.descartadas[0].motivo) && /no tiene Bola 8/.test(sinBola.descartadas[0].motivo),
+    [sinCurva, sinInforme, sinHora, sinBola].map((x) => (x.descartadas[0] || {}).motivo).join(' | '));
+  chequear('Completar curva: la hora se compara hasta los segundos y sin la zona (con o sin «-05:00»)',
+    cb.completarCurvas(dia, [{ at: '2026-12-29T10:01:00', bola8: informe({ curva }) }]).completadas.length === 1
+    && cb.completarCurvas(dia, [{ at: '2026-12-29T10:01:00-04:00', bola8: informe({ curva }) }]).completadas.length === 1
+    && cb.completarCurvas(dia, [{ at: '2026-12-29T10:01:30-05:00', bola8: informe({ curva }) }]).completadas.length === 0);
+  const nada = cb.completarCurvas(null, null);
+  chequear('Completar curva: con datos vacíos o rotos no se cae', nada.registros.length === 0 && nada.completadas.length === 0 && nada.descartadas.length === 0
+    && cb.completarCurvas([{ spx: 1 }, null, { at: '' }], [null, {}, { at: 5 }, { at: '' }]).completadas.length === 0);
+
+  // el servidor lo usa: la puerta pide la clave, guarda copia antes de escribir y no deja el archivo a medias; el POST de siempre usa la misma forma
+  const srvCapas = fsB.readFileSync(pathB.join(__dirname, '..', 'server.js'), 'utf8');
+  chequear('Capas: POST /api/capas/bola8 pide la clave, guarda la copia .bola8.bak antes de escribir y renombra un temporal; el POST de siempre usa la misma forma guardada',
+    /app\.post\('\/api\/capas\/bola8', \(req, res\) => \{\s+if \(capasSinClave\(req, res\)\) return;/.test(srvCapas) && srvCapas.includes("'.bola8.bak'")
+    && /fs\.renameSync\(f \+ '\.tmp', f\)/.test(srvCapas) && srvCapas.includes('bola8: capasBola8.limpiarBola8(b8)'));
+}
 (async () => {
   // Pruebas de unidad asincronas (2026-11-09, ejecutor de TastyTrade): se esperan antes del resumen.
   await Promise.all(pruebasAsync);

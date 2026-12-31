@@ -17542,6 +17542,7 @@ app.get('/api/curve-tradier', async (req, res) => {
 // El bot del PC (gexbot-sombra/confluencia.py) lee cada ~4-5 min GexBot Classic/State, Tradytics, HIRO real y Bola 8
 // desde el Discord de Iron Balls y empuja aquí lo leído. Se guarda por día en DATA_DIR/capas/AAAA-MM-DD.jsonl.
 // Solo datos informativos para dibujar: ninguna estrategia los usa.
+const capasBola8 = require('./src/capas_bola8');   // 31-dic: la forma guardada de la Bola 8 y completar curvas ya guardadas
 const CAPAS_DIR = path.join(DATA_DIR, 'capas');
 const capasCache = { fecha: null, registros: [] };
 // fecha AAAA-MM-DD válida de verdad (auditoría 20-nov: la regex sola aceptaba 2026-02-30)
@@ -17601,8 +17602,7 @@ app.post('/api/capas/discord', (req, res) => {
           .map((q) => [num(q[0]), Array.isArray(q[1]) ? q[1].slice(0, 3).map((c) => Math.max(0, Math.min(255, +c || 0))) : [80, 200, 220]]).filter((q) => q[0] !== null)]).filter((x) => x[0] !== null) : [],
         // columnas del "options profile": [strike, desplazamiento del punto rojo, del verde] en px respecto de su centro
         perfil: Array.isArray(st.perfil) ? st.perfil.slice(0, 80).map((x) => [num(x[0]), num(x[1]), num(x[2])]).filter((x) => x[0] !== null) : [] },
-      bola8: b8.sesgo == null && b8.objetivo1 == null ? null : { sesgo: deLista(b8.sesgo, SENT), fuerza: num(b8.fuerza), objetivo1: num(b8.objetivo1), objetivo2: num(b8.objetivo2), calls: num(b8.calls), puts: num(b8.puts),
-        precio: num(b8.precio), curva: Array.isArray(b8.curva) ? b8.curva.slice(0, 120).map((x) => [num(x[0]), num(x[1])]).filter((x) => x[0] !== null && x[1] !== null) : [] },
+      bola8: capasBola8.limpiarBola8(b8),   // 31-dic: la misma que usa POST /api/capas/bola8 (src/capas_bola8.js)
       tradytics: deLista(tr.sentimiento, SENT) ? { sentimiento: tr.sentimiento, exceso: tr.exceso_prima ? { monto: num(tr.exceso_prima.monto), unidad: String(tr.exceso_prima.unidad || '').slice(0, 2), lado: deLista(tr.exceso_prima.lado, ['puts', 'calls']) } : null,
         spyRango: Array.isArray(tr.spy_rango) ? tr.spy_rango.slice(0, 2).map(num) : null, spy: num(tr.spy), vol: tr.vol ? String(tr.vol).replace(/[<>&"']/g, '').slice(0, 40) : null,
         volDetalle: tr.vol_detalle ? { implicita: num(tr.vol_detalle.implicita), realizada: num(tr.vol_detalle.realizada), relacion: String(tr.vol_detalle.relacion || '').slice(0, 20) } : null } : null,
@@ -17650,6 +17650,30 @@ app.post('/api/capas/gexbot-classic', (req, res) => {
     fs.writeFileSync(f, regs.map((r) => JSON.stringify(r)).join('\n') + '\n');
     if (capasCache.fecha === fecha) capasCache.registros = regs;
     res.json({ ok: true, reemplazadas: n, total: regs.length });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+// 31-dic-2026: completar la curva de la Bola 8 de informes YA guardados que quedaron sin ella. El 29-dic se recuperaron del canal
+// 89 informes perdidos y 38 subieron sin curva (las dos imágenes de cada informe llegaron cruzadas y el lector la buscó en la
+// equivocada). Como gexbot-classic de arriba, pero más estricta: la hora tiene que apuntar a un registro que YA tiene ese informe
+// (mismo sesgo, objetivos y precio) y sin curva; nunca agrega registros ni pisa una curva. Antes de escribir guarda
+// <día>.jsonl.bola8.bak (solo la primera vez: es el estado de antes de tocar) y escribe a un temporal que luego renombra.
+// { fecha, lecturas: [{at, bola8}], probar? }: con probar:true solo cuenta lo que haría. Ver src/capas_bola8.js.
+app.post('/api/capas/bola8', (req, res) => {
+  if (capasSinClave(req, res)) return;
+  try {
+    const { fecha, lecturas, probar } = req.body || {};
+    if (!fechaValida(fecha) || !Array.isArray(lecturas) || lecturas.length > 400) return res.status(400).json({ ok: false, error: 'fecha y lecturas [{at, bola8}] (hasta 400) requeridos' });
+    const f = path.join(CAPAS_DIR, fecha + '.jsonl');
+    if (!fs.existsSync(f)) return res.status(404).json({ ok: false, error: 'sin capas ese día' });
+    const r = capasBola8.completarCurvas(capasDelDia(fecha), lecturas);
+    if (probar !== true && r.completadas.length) {
+      const bak = f + '.bola8.bak';
+      if (!fs.existsSync(bak)) fs.copyFileSync(f, bak);
+      fs.writeFileSync(f + '.tmp', r.registros.map((x) => JSON.stringify(x)).join('\n') + '\n');
+      fs.renameSync(f + '.tmp', f);
+      if (capasCache.fecha === fecha) capasCache.registros = r.registros;
+    }
+    res.json({ ok: true, probar: probar === true, completadas: r.completadas, descartadas: r.descartadas, total: r.registros.length });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 app.post('/api/capas/limpiar', (req, res) => {
