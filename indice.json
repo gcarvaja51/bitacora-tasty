@@ -232,7 +232,7 @@
  },
  "2026-12-21": {
   "ciclos_confluencia": 567,
-  "capas": 1016,
+  "capas": 1391,
   "hiro_minutos": 393,
   "velas_spx": 393,
   "gexbot_propio": 76,
@@ -243,7 +243,7 @@
  },
  "2026-12-22": {
   "ciclos_confluencia": 956,
-  "capas": 1656,
+  "capas": 2274,
   "hiro_minutos": 393,
   "velas_spx": 393,
   "gexbot_propio": 125,
@@ -254,7 +254,7 @@
  },
  "2026-12-23": {
   "ciclos_confluencia": 195,
-  "capas": 777,
+  "capas": 1288,
   "hiro_minutos": 161,
   "velas_spx": 183,
   "gexbot_propio": 0,
@@ -265,7 +265,7 @@
  },
  "2026-12-24": {
   "ciclos_confluencia": 0,
-  "capas": 0,
+  "capas": 14,
   "hiro_minutos": 213,
   "velas_spx": 213,
   "gexbot_propio": 72,
@@ -274,7 +274,51 @@
   "volcado_canales": 0,
   "gamma_propia_minutos": 209
  },
- "2026-12-25": {
+ "2026-12-28": {
+  "ciclos_confluencia": 962,
+  "capas": 1629,
+  "hiro_minutos": 393,
+  "velas_spx": 393,
+  "gexbot_propio": 132,
+  "tradytics_gexz": 18,
+  "sigma_lecturas": 0,
+  "volcado_canales": 0,
+  "gamma_propia_minutos": 389
+ },
+ "2026-12-29": {
+  "ciclos_confluencia": 536,
+  "capas": 815,
+  "hiro_minutos": 393,
+  "velas_spx": 393,
+  "gexbot_propio": 74,
+  "tradytics_gexz": 21,
+  "sigma_lecturas": 0,
+  "volcado_canales": 0,
+  "gamma_propia_minutos": 390
+ },
+ "2026-12-30": {
+  "ciclos_confluencia": 707,
+  "capas": 936,
+  "hiro_minutos": 393,
+  "velas_spx": 393,
+  "gexbot_propio": 130,
+  "tradytics_gexz": 12,
+  "sigma_lecturas": 0,
+  "volcado_canales": 0,
+  "gamma_propia_minutos": 391
+ },
+ "2026-12-31": {
+  "ciclos_confluencia": 1075,
+  "capas": 1090,
+  "hiro_minutos": 393,
+  "velas_spx": 393,
+  "gexbot_propio": 132,
+  "tradytics_gexz": 19,
+  "sigma_lecturas": 0,
+  "volcado_canales": 0,
+  "gamma_propia_minutos": 390
+ },
+ "2027-01-01": {
   "ciclos_confluencia": 0,
   "capas": 0,
   "hiro_minutos": 0,
@@ -282,7 +326,7 @@
   "gexbot_propio": 0,
   "tradytics_gexz": 0,
   "sigma_lecturas": 0,
-  "volcado_canales": 0,
+  "volcado_canales": 23,
   "gamma_propia_minutos": 0
  }
 }
